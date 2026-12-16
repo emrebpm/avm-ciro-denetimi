@@ -197,7 +197,15 @@ export const leases = pgTable(
     declarationDueDay: smallint("declaration_due_day").notNull().default(10),
     auditRight: boolean("audit_right").notNull().default(true),
     documentProtocol: boolean("document_protocol").notNull().default(false), // Z/POS belge ek protokolü
+    /** Sözleşmedeki ceza maddesinin metni (bilgi). Hesap aşağıdaki yapılandırılmış alanlardan yapılır. */
     latePenalty: text("late_penalty"),
+    /** Geç beyan cezası: yok | oran | gunluk_oran | sabit | gunluk_sabit; matrah ve hesap src/domain/penalty.ts. */
+    latePenaltyMethod: text("late_penalty_method").notNull().default("yok"),
+    latePenaltyBasis: text("late_penalty_basis").notNull().default("asgari_kira"),
+    latePenaltyRate: numeric("late_penalty_rate", { precision: 9, scale: 6, mode: "number" }),
+    latePenaltyAmount: numeric("late_penalty_amount", { precision: 14, scale: 2, mode: "number" }),
+    latePenaltyGraceDays: smallint("late_penalty_grace_days").notNull().default(0),
+    latePenaltyCap: numeric("late_penalty_cap", { precision: 14, scale: 2, mode: "number" }),
     /** Muhasebe (e-Defter, mizan, KDV beyannamesi) ve banka kayıtlarına denetim erişimi maddesi. */
     recordsAccess: boolean("records_access").notNull().default(false),
     /** Franchise mağazası: franchise veren, royalty ve reklam fonu oranları (royalty faturasını isteme hakkı). */
@@ -691,6 +699,9 @@ export const accruals = pgTable(
     /** Beyan gelmedi: yalnız asgari kira tahakkuk eder, ciro kirası beyan bekler. */
     declarationMissing: boolean("declaration_missing").notNull().default(false),
     caseId: integer("case_id"),
+    /** Onayda dondurulan geç beyan cezası (taslakta boş; ekranda sözleşmeden hesaplanır). */
+    lateDays: smallint("late_days"),
+    latePenalty: numeric("late_penalty", { precision: 14, scale: 2, mode: "number" }),
     erpRef: text("erp_ref"),
     approvedBy: integer("approved_by"),
     approvedAt: ts("approved_at"),
@@ -1034,4 +1045,61 @@ export const auditPlanItems = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("audit_plan_items_uq").on(t.planId, t.leaseId), index("audit_plan_items_mall_month_idx").on(t.mallId, t.month)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Hukuki takip: ihtarname, cezai şart, tahsilat (göç 0011)             */
+/* ------------------------------------------------------------------ */
+
+export const legalKindEnum = pgEnum("hukuk_turu", ["odeme_ihtari", "beyan_ihtari", "eksik_beyan"]);
+export const legalStatusEnum = pgEnum("hukuk_durumu", ["taslak", "gonderildi", "teblig_edildi", "odendi", "dava", "icra", "kapandi"]);
+
+export type LegalItem = { label: string; period?: string | null; due?: string | null; amount: number; kind: "kira" | "ceza" | "fark" };
+
+export const legalFiles = pgTable(
+  "legal_files",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    caseId: integer("case_id").references(() => cases.id),
+    kind: legalKindEnum("kind").notNull(),
+    status: legalStatusEnum("status").notNull().default("taslak"),
+    title: text("title").notNull(),
+    items: jsonb("items").$type<LegalItem[]>().notNull().default([]),
+    principal: money("principal").notNull(),
+    penalty: money("penalty").notNull().default(0),
+    interestRate: numeric("interest_rate", { precision: 6, scale: 4, mode: "number" }).notNull().default(0),
+    noticeDays: integer("notice_days").notNull().default(30),
+    noticeText: text("notice_text").notNull(),
+    notary: text("notary"),
+    sentAt: day("sent_at"),
+    servedAt: day("served_at"),
+    deadline: day("deadline"),
+    closedAt: ts("closed_at"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("legal_files_lease_idx").on(t.leaseId, t.createdAt), index("legal_files_mall_idx").on(t.mallId, t.status)],
+);
+
+export const legalEvents = pgTable(
+  "legal_events",
+  {
+    id: serial("id").primaryKey(),
+    fileId: integer("file_id")
+      .notNull()
+      .references(() => legalFiles.id, { onDelete: "cascade" }),
+    mallId: integer("mall_id").notNull(),
+    kind: text("kind").notNull(), // olusturuldu | gonderildi | teblig | tahsilat | not | durum
+    body: text("body").notNull(),
+    amount: money("amount"),
+    eventDate: day("event_date").notNull(),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("legal_events_file_idx").on(t.fileId, t.eventDate)],
 );

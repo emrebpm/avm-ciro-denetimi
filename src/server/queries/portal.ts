@@ -7,7 +7,8 @@ import { addDays, addMonths, monthStart, todayIstanbul } from "@/lib/dates";
 import { declarationStatus, periodDueDate, trackingColumns, type PeriodType } from "@/domain/periods";
 import { one, rows } from "./common";
 
-export type PortalUnit = { unit_id: number; unit_code: string; brand: string; mall: string; mall_id: number; lease_id: number; due_day: number; net_m2: number; lease_start: string; lease_end: string };
+export type PortalUnit = { unit_id: number; unit_code: string; brand: string; mall: string; mall_id: number; lease_id: number; due_day: number; net_m2: number; lease_start: string; lease_end: string;
+  pen_method: string; pen_basis: string; pen_rate: number | null; pen_amount: number | null; pen_grace: number; pen_cap: number | null };
 
 /** Kiracının (veya mağaza kullanıcısının) yetkili olduğu aktif birimler. RLS kapsamı otomatik uygular. */
 export async function getPortalUnits(user: AuthUser) {
@@ -19,7 +20,9 @@ const unitsQuery = (tx: Tx, today: string) =>
   rows<PortalUnit>(
     tx,
     sql`select u.id as unit_id, u.code as unit_code, b.name as brand, m.name as mall, m.id as mall_id, l.id as lease_id, l.declaration_due_day as due_day, u.net_m2,
-               l.start_date::text as lease_start, l.end_date::text as lease_end
+               l.start_date::text as lease_start, l.end_date::text as lease_end,
+               l.late_penalty_method as pen_method, l.late_penalty_basis as pen_basis, l.late_penalty_rate::float8 as pen_rate,
+               l.late_penalty_amount::float8 as pen_amount, l.late_penalty_grace_days as pen_grace, l.late_penalty_cap::float8 as pen_cap
         from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
         where l.start_date <= ${today} and l.end_date >= ${addMonths(today, -14)} order by m.id, u.code`,
   );

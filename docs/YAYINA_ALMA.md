@@ -23,7 +23,7 @@ Servis değişkenleri:
 | --- | --- |
 | `DATABASE_OWNER_URL` | `${{Postgres.DATABASE_URL}}` (Railway'in kendi referansı) |
 | `DEMO_MODE` | `true` (giriş ekranında demo hesapları görünür; gerçek müşteri verisinde `false`) |
-| `DEMO_TODAY` | `2026-12-16` (demo verisinin "bugün"ü; gerçek kullanımda silin) |
+| `DEMO_TODAY` | Tanımsız: demo verisi her gece o günün tarihine göre yeniden üretilir. Bir tarihe sabitlemek için `2026-12-16` gibi bir değer verin. |
 | `DATABASE_POOL_SIZE` | `8` |
 | `TZ` | `Europe/Istanbul` |
 | `PORT` | `3000` |

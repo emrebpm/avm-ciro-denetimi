@@ -8,6 +8,7 @@
 import type postgres from "postgres";
 import { addDays, addMonths, monthEnd } from "../../src/lib/dates";
 import { hashString, seededRandom } from "../../src/domain/risk";
+import { buildNoticeText, LEGAL_KIND_INFO, type LegalKind } from "../../src/domain/legal";
 
 type Sql = postgres.Sql;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -174,9 +175,127 @@ export async function seedChannelSales(sql: Sql, today: string) {
 }
 
 /** Tüm ek demo verisi. Her bölüm yalnız tablosu boşsa çalışır. */
+type LeaseRow = {
+  lease_id: number;
+  mall_id: number;
+  tenant_id: number;
+  unit_id: number;
+  brand: string;
+  unit_code: string;
+  mall: string;
+  org: string;
+  tenant: string;
+  tax_no: string | null;
+  tax_office: string | null;
+  contract_no: string;
+  start_date: string;
+  declaration_due_day: number;
+  late_penalty: string | null;
+};
+
+async function leaseByUnit(sql: Sql, unitCode: string): Promise<LeaseRow | undefined> {
+  const [r] = await sql<LeaseRow[]>`
+    select l.id as lease_id, l.mall_id, l.tenant_id, l.unit_id, b.name as brand, u.code as unit_code, m.name as mall, o.name as org,
+           t.legal_name as tenant, t.tax_no, t.tax_office, l.contract_no, l.start_date::text, l.declaration_due_day, l.late_penalty
+    from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
+    join organizations o on o.id = m.org_id join tenants t on t.id = l.tenant_id
+    where u.code = ${unitCode} order by l.end_date desc limit 1`;
+  return r;
+}
+
+/**
+ * Hukuki takip örnekleri: Ev Sanat'a eylül kirası için ödeme ihtarı (tebliğ edildi, süresi doldu) ve
+ * TeknoNokta'nın doğrulanmış vakasından eksik beyan dosyası (noterden gönderildi).
+ */
+async function seedLegalFiles(sql: Sql, today: string) {
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from legal_files`;
+  if (n > 0) return 0;
+  let count = 0;
+  const insert = async (lease: LeaseRow, kind: LegalKind, opts: { caseId?: number | null; created: string; sent?: string; served?: string; items: { label: string; period: string | null; due: string | null; amount: number; kind: "kira" | "ceza" | "fark" }[]; turnoverGap?: number | null; reason: string }) => {
+    const noticeDays = LEGAL_KIND_INFO[kind].noticeDays;
+    const text = buildNoticeText({
+      kind,
+      orgName: lease.org,
+      mallName: lease.mall,
+      tenantName: lease.tenant,
+      taxNo: lease.tax_no,
+      taxOffice: lease.tax_office,
+      brand: lease.brand,
+      unitCode: lease.unit_code,
+      contractNo: lease.contract_no,
+      startDate: lease.start_date,
+      items: opts.items,
+      interestRate: 0.4,
+      noticeDays,
+      today: opts.created,
+      penaltyClause: lease.late_penalty,
+      dueDay: lease.declaration_due_day,
+      caseRef: opts.caseId ? `#${opts.caseId} numaralı denetim vakası` : null,
+      turnoverGap: opts.turnoverGap ?? null,
+    });
+    const principal = opts.items.filter((i) => i.kind !== "ceza").reduce((a, i) => a + i.amount, 0);
+    const status = opts.served ? "teblig_edildi" : opts.sent ? "gonderildi" : "taslak";
+    const deadline = opts.served ? addDays(opts.served, noticeDays) : null;
+    const [f] = await sql<{ id: number }[]>`
+      insert into legal_files (mall_id, tenant_id, unit_id, lease_id, case_id, kind, status, title, items, principal, penalty, interest_rate, notice_days,
+                               notice_text, notary, sent_at, served_at, deadline, created_at, updated_at)
+      values (${lease.mall_id}, ${lease.tenant_id}, ${lease.unit_id}, ${lease.lease_id}, ${opts.caseId ?? null}, ${kind}, ${status},
+              ${`${LEGAL_KIND_INFO[kind].label}: ${lease.brand} ${lease.unit_code}`}, ${JSON.stringify(opts.items)}::jsonb, ${principal}, 0, 0.4, ${noticeDays},
+              ${text}, ${opts.sent ? "Demo 4. Noterliği, yevmiye 20431" : null}, ${opts.sent ?? null}, ${opts.served ?? null}, ${deadline},
+              ${`${opts.created}T09:00:00+03:00`}, ${`${opts.served ?? opts.sent ?? opts.created}T09:00:00+03:00`})
+      returning id`;
+    const events: [string, string, string][] = [[opts.created, "olusturuldu", `Dosya açıldı: ${opts.reason}. İhtarname taslağı hazırlandı.`]];
+    if (opts.sent) events.push([opts.sent, "gonderildi", "Noterden gönderildi: Demo 4. Noterliği, yevmiye 20431"]);
+    if (opts.served && deadline) events.push([opts.served, "teblig", `Muhataba tebliğ edildi. Süre ${noticeDays} gün: son gün ${deadline.split("-").reverse().join(".")}.`]);
+    for (const [d, k, body] of events) await sql`insert into legal_events (file_id, mall_id, kind, body, event_date, created_at) values (${f.id}, ${lease.mall_id}, ${k}, ${body}, ${d}, ${`${d}T09:00:00+03:00`})`;
+    count++;
+  };
+
+  const ev = await leaseByUnit(sql, "D-030");
+  if (ev) {
+    const created = addDays(today, -43);
+    const unpaid = await sql<{ period_start: string; invoice_no: string | null; due_date: string; open: number }[]>`
+      select period_start::text, invoice_no, due_date::text, (amount - paid_amount)::float8 as open
+      from rent_payments where lease_id = ${ev.lease_id} and paid_amount < amount and due_date < ${created} order by due_date`;
+    if (unpaid.length) {
+      const months = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+      await insert(ev, "odeme_ihtari", {
+        created,
+        sent: addDays(today, -41),
+        served: addDays(today, -36),
+        items: unpaid.map((u) => ({ label: `${months[Number(u.period_start.slice(5, 7)) - 1]} ${u.period_start.slice(0, 4)} kira faturası${u.invoice_no ? ` (${u.invoice_no})` : ""}`, period: u.period_start, due: u.due_date, amount: Math.round(u.open * 100) / 100, kind: "kira" as const })),
+        reason: `${unpaid.length} fatura ödenmedi`,
+      });
+    }
+  }
+
+  const tekno = await leaseByUnit(sql, "L-005");
+  if (tekno) {
+    const [c] = await sql<{ id: number; month: string; month_to: string | null; additional_rent: number; additional_turnover: number | null; closed: string }[]>`
+      select id, month::text, month_to::text, additional_rent::float8, additional_turnover::float8, (closed_at at time zone 'Europe/Istanbul')::date::text as closed
+      from cases where lease_id = ${tekno.lease_id} and status = 'kapandi' and decision in ('dogrulandi', 'kismen_dogrulandi') and additional_rent > 0
+      order by closed_at desc limit 1`;
+    if (c) {
+      const created = addDays(c.closed, 3) <= today ? addDays(c.closed, 3) : c.closed;
+      const sent = addDays(created, 2) <= today ? addDays(created, 2) : undefined;
+      await insert(tekno, "eksik_beyan", {
+        caseId: c.id,
+        created,
+        sent,
+        items: [{ label: `Vaka #${c.id} kira farkı`, period: c.month, due: c.closed, amount: c.additional_rent, kind: "fark" }],
+        turnoverGap: c.additional_turnover,
+        reason: `Vaka #${c.id} denetimde doğrulandı`,
+      });
+    }
+  }
+  return count;
+}
+
 export async function seedExtras(sql: Sql, today: string) {
   const payments = await seedRentPayments(sql, today);
   if (payments) console.log(`  ${payments.toLocaleString("tr-TR")} kira faturası ve tahsilat kaydı`);
   const channels = await seedChannelSales(sql, today);
   if (channels) console.log(`  ${channels.toLocaleString("tr-TR")} omnikanal satış satırı`);
+  const legal = await seedLegalFiles(sql, today);
+  if (legal) console.log(`  ${legal} hukuki takip dosyası`);
 }

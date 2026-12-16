@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { homePath } from "@/lib/auth/rbac";
 import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
+import { isPresentationMode } from "@/lib/presentation";
 import { LoginPanel } from "./login-form";
 import { needsSetup } from "@/server/services/organization";
 
@@ -27,6 +28,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   if (user) redirect(homePath(user.role));
   const sp = await searchParams;
   const demo = process.env.DEMO_MODE === "true";
+  // Sunum modunda demo hesapları ve şifre gösterilmez; yalnız "kurgusal veri" ibaresi kalır.
+  const presenting = demo && (await isPresentationMode());
+  const hints = demo && !presenting;
   // Gerçek müşteri ortamı ilk açıldığında henüz kullanıcı yoktur: kurulum ekranına yönlendirilir.
   const setup = !demo && Boolean(process.env.KURULUM_ANAHTARI) && (await needsSetup());
 
@@ -78,11 +82,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
             <strong className="font-semibold">Platform henüz kurulmadı.</strong> İlk yönetici hesabını oluşturmak için kurulum ekranına gidin →
           </a>
         ) : null}
-        <LoginPanel donus={param(sp, "donus")} demoAccounts={demo ? DEMO : []} demoPassword={demo ? "Demo2026!" : undefined} support={BPM.support} />
+        <LoginPanel donus={param(sp, "donus")} demoAccounts={hints ? DEMO : []} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 text-[12px] text-white/60 sm:px-8">
-        <span>© 2026 BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik</span>
+        <span>
+          © 2026 BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik
+          {presenting ? <span className="ml-3 text-white/45">Demo · kurgusal veri</span> : null}
+        </span>
         <span className="flex items-center gap-4">
           <a href={BPM.site} className="hover:text-white">
             bpmturkey.com

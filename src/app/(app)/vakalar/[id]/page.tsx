@@ -16,6 +16,7 @@ import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
+import { FillFieldsButton } from "@/components/forms/fill-fields-button";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 import { Tx } from "@/components/ui/tx";
 import { DOC_ITEMS, DOC_LABEL, docRequestMessage, nextCaseStep, suggestDocuments } from "@/domain/case-flow";
@@ -41,6 +42,11 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const pending = docs.filter((d) => d.status === "beklemede").at(-1);
   const suggested = suggestDocuments(risk?.explanation.map((e) => e.ruleCode) ?? []);
   const defaultMessage = docRequestMessage(c.month, c.month_to);
+  // Belgeden hesaplanan fark: vaka dönemindeki Z raporlarının net toplamı − beyan edilen ciro. Denetçi tek tıkla forma alır.
+  const z = evidence.find((e) => e.kind === "z_raporu");
+  const zGap = z?.net && risk?.declared ? Math.round((z.net - risk.declared) * 100) / 100 : 0;
+  const period = c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month);
+  const zFill: ZFill | null = z?.net && risk && zGap > 0 ? { net: z.net, n: z.n, declared: risk.declared, gap: zGap, basis: `${period} Z raporları (${z.n} adet)` } : null;
 
   return (
     <>
@@ -217,7 +223,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                 ) : next.step === "yerinde" ? (
                   <FieldAuditForm caseId={c.id} />
                 ) : (
-                  <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} />
+                  <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} zFill={zFill} />
                 )}
               </CardBody>
             </Card>
@@ -267,7 +273,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                 ) : null}
                 {next.step !== "karar" ? (
                   <OtherStep title="Doğrudan karar ver ve kapat">
-                    <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} />
+                    <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} zFill={zFill} />
                   </OtherStep>
                 ) : null}
               </div>
@@ -346,7 +352,9 @@ function FieldAuditForm({ caseId }: { caseId: number }) {
   );
 }
 
-function DecisionForm({ caseId, estGap }: { caseId: number; estGap: number | null }) {
+type ZFill = { net: number; n: number; declared: number; gap: number; basis: string };
+
+function DecisionForm({ caseId, estGap, zFill }: { caseId: number; estGap: number | null; zFill: ZFill | null }) {
   return (
     <ActionForm action={decideCase} submitLabel="Kararı kaydet">
       <input type="hidden" name="caseId" value={caseId} />
@@ -364,6 +372,19 @@ function DecisionForm({ caseId, estGap }: { caseId: number; estGap: number | nul
         <p className="text-[12.5px] text-ink-3">
           Model tahmini fark (yalnız bilgi): <span className="num text-ink-2">{formatTL(estGap)}</span>. Doğrulanan tutar belgeden girilir.
         </p>
+      ) : null}
+      {zFill ? (
+        <div className="rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
+          <p>
+            Z raporlarına göre fark: Z net toplamı <span className="num text-ink">{formatTL(zFill.net)}</span> ({zFill.n} rapor) − beyan{" "}
+            <span className="num text-ink">{formatTL(zFill.declared)}</span> = <strong className="num text-ink">{formatTL(zFill.gap)}</strong>
+          </p>
+          <div className="mt-1.5">
+            <FillFieldsButton fields={{ at: zFill.gap.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), bs: zFill.basis }}>
+              Bu farkı forma yaz
+            </FillFieldsButton>
+          </div>
+        </div>
       ) : null}
       <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint="Fark doğrulandıysa zorunlu. Örnek: 1.250.000,50">
         <Input id="at" name="additionalTurnover" inputMode="decimal" autoComplete="off" placeholder="0,00" />

@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { can, isTenantRole, ROLE_LABELS, type Permission } from "@/lib/auth/rbac";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
+import { isPresentationMode } from "@/lib/presentation";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
@@ -37,6 +38,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
       { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
+      { href: "/hukuki", label: "Hukuki takip", icon: "Scale", perm: "hukuk.gor" },
     ],
   },
   {
@@ -74,6 +76,7 @@ const TENANT_NAV: { title?: string; items: Item[] }[] = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
+  const presenting = process.env.DEMO_MODE === "true" && (await isPresentationMode());
   const tenant = isTenantRole(user.role);
   const malls = await getUserMalls(user);
   const selected = await getSelectedMallIds(user);
@@ -102,7 +105,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="min-h-screen bg-surface">
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
-      {shellUser.demo ? (
+      {shellUser.demo && presenting ? (
+        <p className="border-b border-line px-4 py-0.5 text-right text-[11.5px] text-ink-3" role="note">
+          <Tx>Demo · kurgusal veri</Tx>
+        </p>
+      ) : shellUser.demo ? (
         <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
           <strong className="font-semibold">
             <Tx>Demo · kurgusal veri.</Tx>

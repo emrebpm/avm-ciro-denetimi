@@ -404,6 +404,15 @@ function ItemActions({ r, canCase, canEdit, year }: { r: Row; canCase: boolean; 
           </button>
         </form>
       ) : null}
+      {s.test === "yerinde_gozlem" ? (
+        <Link href={`/saha-testleri/yeni?tur=gozlem&birim=${s.unit_id}`} className="text-brand-500 hover:underline">
+          Saha formu
+        </Link>
+      ) : s.test === "belge_mutabakat" || s.test === "tam_denetim" ? (
+        <Link href={`/mutabakat/${s.unit_id}`} className="text-brand-500 hover:underline">
+          Mutabakat
+        </Link>
+      ) : null}
       {canEdit ? (
         <details className="w-full">
           <summary className="cursor-pointer text-ink-3 hover:text-ink">Güncelle</summary>

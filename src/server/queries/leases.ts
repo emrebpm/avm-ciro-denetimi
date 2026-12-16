@@ -45,11 +45,12 @@ export async function getLease(user: AuthUser, id: number) {
   return withScope(user.scope, async (tx) => {
     const lease = await one<{
       id: number; contract_no: string; brand: string; category: string; tenant: string; tax_no: string; tax_office: string; tenant_type: string; unit_id: number; unit_code: string; net_m2: number; mall: string; mall_id: number;
-      start_date: string; end_date: string; reconciliation: string; turnover_definition: TurnoverDefinition; declaration_due_day: number; audit_right: boolean; document_protocol: boolean; late_penalty: string | null;
+      start_date: string; end_date: string; reconciliation: string; turnover_definition: TurnoverDefinition; declaration_due_day: number; audit_right: boolean; document_protocol: boolean; late_penalty: string | null; pen_method: string; pen_basis: string; pen_rate: number | null; pen_amount: number | null; pen_grace: number; pen_cap: number | null;
     }>(
       tx,
       sql`select l.id, l.contract_no, b.name as brand, c.name as category, t.legal_name as tenant, t.tax_no, t.tax_office, t.tenant_type::text, u.id as unit_id, u.code as unit_code, u.net_m2, m.name as mall, m.id as mall_id,
-                 l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.declaration_due_day, l.audit_right, l.document_protocol, l.late_penalty
+                 l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.declaration_due_day, l.audit_right, l.document_protocol, l.late_penalty,
+                 l.late_penalty_method as pen_method, l.late_penalty_basis as pen_basis, l.late_penalty_rate::float8 as pen_rate, l.late_penalty_amount::float8 as pen_amount, l.late_penalty_grace_days as pen_grace, l.late_penalty_cap::float8 as pen_cap
           from leases l join brands b on b.id = l.brand_id join categories c on c.id = b.category_id join tenants t on t.id = l.tenant_id join units u on u.id = l.unit_id join malls m on m.id = l.mall_id
           where l.id = ${id}`,
     );

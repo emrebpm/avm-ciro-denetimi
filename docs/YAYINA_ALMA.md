@@ -58,8 +58,8 @@ HTTPS sertifikasını Railway kendisi alır ve yeniler. Web sitesi bağlantısı
 
 ## Müşteri pilot ortamı
 
-Müşterinin kendi verisiyle denemesi için ayrı servis ve boş veritabanı, `pilot` dalından yayınlanır:
-`docs/PILOT_ORTAMI.md`.
+https://pilot.bpmturkey.com: aynı kod (`main`), ayrı servis ve müşterinin kendi kalıcı veritabanı, demo kipi kapalı.
+Ayrıntı: `docs/PILOT_ORTAMI.md`.
 
 ## Demo verisini sıfırlamak
 

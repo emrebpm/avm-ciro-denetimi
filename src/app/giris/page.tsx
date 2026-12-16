@@ -5,6 +5,7 @@ import { homePath } from "@/lib/auth/rbac";
 import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
 import { LoginPanel } from "./login-form";
+import { needsSetup } from "@/server/services/organization";
 
 export const metadata = { title: "Giriş" };
 
@@ -26,6 +27,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   if (user) redirect(homePath(user.role));
   const sp = await searchParams;
   const demo = process.env.DEMO_MODE === "true";
+  // Gerçek müşteri ortamı ilk açıldığında henüz kullanıcı yoktur: kurulum ekranına yönlendirilir.
+  const setup = !demo && Boolean(process.env.KURULUM_ANAHTARI) && (await needsSetup());
 
   return (
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0c22] text-white">
@@ -69,7 +72,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         </nav>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-10">
+        {setup ? (
+          <a href="/kurulum" className="w-full max-w-[420px] rounded-[14px] border border-white/20 bg-white/[0.08] px-5 py-3 text-[14px] text-white backdrop-blur hover:bg-white/[0.14]">
+            <strong className="font-semibold">Platform henüz kurulmadı.</strong> İlk yönetici hesabını oluşturmak için kurulum ekranına gidin →
+          </a>
+        ) : null}
         <LoginPanel donus={param(sp, "donus")} demoAccounts={demo ? DEMO : []} demoPassword={demo ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 

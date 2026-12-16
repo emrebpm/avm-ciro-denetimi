@@ -11,6 +11,7 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { CreateUserForm } from "@/components/forms/create-user-form";
+import { ResetPasswordButton } from "@/components/forms/reset-password-button";
 
 export const metadata = { title: "Kullanıcılar" };
 
@@ -52,11 +53,14 @@ export default async function UsersPage() {
                     <TD className="whitespace-nowrap text-ink-2">{formatDateTime(u.last_login_at)}</TD>
                     <TD className="text-right">
                       {u.id !== user.id ? (
-                        <form action={setUserActive}>
-                          <input type="hidden" name="id" value={u.id} />
-                          <input type="hidden" name="active" value={u.is_active ? "0" : "1"} />
-                          <Button size="sm" variant="ghost">{u.is_active ? "Devre dışı bırak" : "Etkinleştir"}</Button>
-                        </form>
+                        <div className="flex items-center justify-end gap-1">
+                          {u.is_active ? <ResetPasswordButton id={u.id} /> : null}
+                          <form action={setUserActive}>
+                            <input type="hidden" name="id" value={u.id} />
+                            <input type="hidden" name="active" value={u.is_active ? "0" : "1"} />
+                            <Button size="sm" variant="ghost">{u.is_active ? "Devre dışı bırak" : "Etkinleştir"}</Button>
+                          </form>
+                        </div>
                       ) : (
                         <span className="text-[12px] text-ink-3">Siz</span>
                       )}
@@ -75,7 +79,7 @@ export default async function UsersPage() {
             </CardBody>
           </Card>
           <Callout title="Güvenlik">
-            Ayrıcalıklı rollerde 15 dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. İki adımlı doğrulama (TOTP) yol haritasında.
+            Ayrıcalıklı rollerde 15 dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz. İki adımlı doğrulama (TOTP) yol haritasında.
           </Callout>
         </div>
       </div>

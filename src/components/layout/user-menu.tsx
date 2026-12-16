@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Keyboard, LogOut, Monitor, Moon, Signpost, Sun } from "lucide-react";
+import Link from "next/link";
+import { KeyRound, Keyboard, LogOut, Monitor, Moon, Signpost, Sun } from "lucide-react";
 import { logout } from "@/app/giris/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_COOKIE, THEME_COOKIE, writePrefCookie, type Locale, type ThemePref } from "@/lib/prefs";
@@ -168,6 +169,12 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
               <Signpost className="size-4 text-ink-3" aria-hidden />
               {t("Tanıtım turu")}
             </button>
+          </div>
+          <div className="border-b border-line py-1">
+            <Link href="/hesap" role="menuitem" className={item} onClick={() => setOpen(false)}>
+              <KeyRound className="size-4 text-ink-3" aria-hidden />
+              {t("Hesabım ve şifre")}
+            </Link>
           </div>
           <form action={logout} className="pt-1">
             <button type="submit" role="menuitem" className={item}>

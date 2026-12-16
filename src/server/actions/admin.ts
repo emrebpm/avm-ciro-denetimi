@@ -92,7 +92,7 @@ export async function createUser(_p: AdminState, formData: FormData): Promise<Ad
       .returning({ id: users.id });
     await audit(tx, admin, { action: "kullanici.olustur", entity: "users", entityId: u.id, after: { email: v.email, role: v.role, tenantId: v.tenantId ?? null, mallIds } });
     revalidatePath("/yonetim/kullanicilar");
-    return { ok: true, password, message: `${v.email} oluşturuldu. Geçici şifre ilk girişte değiştirilmelidir.` };
+    return { ok: true, password, message: `${v.email} oluşturuldu. Kullanıcı ilk girişte geçici şifreyi Hesabım sayfasından değiştirmeli.` };
   });
 }
 
@@ -109,4 +109,23 @@ export async function setUserActive(formData: FormData) {
     }
   });
   revalidatePath("/yonetim/kullanicilar");
+}
+
+/** Yönetici, şifresini unutan kullanıcıya yeni geçici şifre üretir; kullanıcının açık oturumları kapanır. */
+export async function resetUserPassword(_p: AdminState, formData: FormData): Promise<AdminState> {
+  const admin = await requirePermission("kullanici.yonet");
+  const id = toId(formData.get("id")) ?? 0;
+  if (id === admin.id) return { error: "Kendi şifrenizi Hesabım sayfasından değiştirin" };
+  const password = `Gc-${randomBytes(6).toString("base64url")}!`;
+  return withScope(admin.scope, async (tx) => {
+    const [u] = await tx
+      .update(users)
+      .set({ passwordHash: await bcrypt.hash(password, 10) })
+      .where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`)
+      .returning({ id: users.id, email: users.email });
+    if (!u) return { error: "Kullanıcı bulunamadı" };
+    await tx.execute(sql`delete from sessions where user_id = ${id}`);
+    await audit(tx, admin, { action: "kullanici.sifre_sifirla", entity: "users", entityId: id, after: { email: u.email } });
+    return { ok: true, password, message: `${u.email} için yeni geçici şifre` };
+  });
 }

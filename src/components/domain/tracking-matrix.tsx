@@ -25,7 +25,8 @@ const CELL: Record<Exclude<CellStatus, "yok">, { icon: string; cls: string; labe
 
 const BASE = "mx-auto flex size-[22px] items-center justify-center rounded-[4px]";
 
-function CellIcons() {
+/** Hücre simgeleri: sayfada bir kez yerleştirilir, hücreler <use> ile başvurur. */
+export function CellIcons() {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
     <svg width="0" height="0" className="absolute" aria-hidden>

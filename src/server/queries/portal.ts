@@ -56,9 +56,23 @@ export async function getPortalSummary(user: AuthUser) {
     );
     const trend = await rows<{ d: string; net: number }>(
       tx,
-      sql`select business_date::text as d, sum(net)::float8 as net from daily_sales where is_current and business_date between ${addDays(yesterday, -59)} and ${yesterday} group by 1 order by 1`,
+      sql`select business_date::text as d, sum(net)::float8 as net from daily_sales where is_current and business_date between ${addDays(yesterday, -65)} and ${yesterday} group by 1 order by 1`,
     );
-    return { today, yesterday, lastMonth, units, pendingRequests: requests?.n ?? 0, pendingCorrections: corrections?.n ?? 0, lateRate, evidence30, rent, trend };
+    // Son 14 günün beyan durumu (mağaza × gün): zamanında, geç, eksik, kayıtlı kapanış, sözleşme dışı.
+    const recent = await rows<{ unit_id: number; d: string; status: "zamaninda" | "gec" | "eksik" | "kapali" | "yok" }>(
+      tx,
+      sql`select u.id as unit_id, g.d::date::text as d,
+                 case when g.d::date < l.start_date then 'yok'
+                      when s.id is not null then case when s.is_late then 'gec' else 'zamaninda' end
+                      when exists (select 1 from unit_closures c where c.unit_id = u.id and g.d::date between c.start_date and c.end_date and c.reason in ('tadilat','kapali_gun')) then 'kapali'
+                      else 'eksik' end as status
+          from leases l join units u on u.id = l.unit_id
+          cross join generate_series(${addDays(yesterday, -13)}::date, ${yesterday}::date, '1 day') g(d)
+          left join daily_sales s on s.unit_id = u.id and s.is_current and s.business_date = g.d::date
+          where l.start_date <= ${today} and l.end_date >= ${yesterday}
+          order by u.id, g.d`,
+    );
+    return { today, yesterday, lastMonth, units, pendingRequests: requests?.n ?? 0, pendingCorrections: corrections?.n ?? 0, lateRate, evidence30, rent, trend, recent };
   });
 }
 

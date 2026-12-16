@@ -90,3 +90,19 @@ export async function getCase(user: AuthUser, id: number) {
     return { c, events, docs, risk, evidence: evidenceRows, accrual };
   });
 }
+
+export type CaseActivity = { id: number; case_id: number; kind: string; body: string; created_at: Date; author: string | null; brand: string; unit_code: string; status: string };
+
+/** Seçili AVM'lerdeki vakaların son hareketleri (genel bakış akışı). */
+export async function getRecentCaseActivity(user: AuthUser, mallIds: number[], limit = 6) {
+  return withScope(user.scope, (tx) =>
+    rows<CaseActivity>(
+      tx,
+      sql`select e.id, e.case_id, e.kind, e.body, e.created_at, us.name as author, b.name as brand, u.code as unit_code, c.status::text
+          from case_events e join cases c on c.id = e.case_id join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join units u on u.id = c.unit_id
+          left join users us on us.id = e.created_by
+          where ${mallIn("c.mall_id", mallIds)}
+          order by e.created_at desc, e.id desc limit ${limit}`,
+    ),
+  );
+}

@@ -7,7 +7,7 @@ import { getCase } from "@/server/queries/cases";
 import { addCaseNote, decideCase, recordFieldAudit, requestDocuments } from "@/server/actions/cases";
 import { formatDate, formatDateTime, formatMonth, formatTL } from "@/lib/format";
 import { addDays, todayIstanbul } from "@/lib/dates";
-import { ACCRUAL_STATUS_LABELS, CASE_DECISION_LABELS, CASE_ORIGIN_LABELS, EVIDENCE_KIND_LABELS, type CaseDecision } from "@/domain/labels";
+import { ACCRUAL_STATUS_LABELS, CASE_DECISION_LABELS, CASE_EVENT_LABELS, CASE_ORIGIN_LABELS, EVIDENCE_KIND_LABELS, type CaseDecision } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -20,15 +20,7 @@ import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 export const metadata = { title: "Vaka" };
 
 const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
-const EVENT_LABELS: Record<string, string> = {
-  olusturuldu: "Vaka açıldı",
-  not: "Not",
-  belge_talebi: "Belge talebi gönderildi",
-  kiraci_yaniti: "Kiracı yanıtı",
-  yerinde_denetim: "Yerinde denetim",
-  karar: "Karar",
-  durum: "Durum değişikliği",
-};
+const EVENT_LABELS = CASE_EVENT_LABELS;
 const DOC_ITEMS = [
   { value: "z_raporlari", label: "Günlük Z raporları" },
   { value: "pos_ekstresi", label: "Banka POS ekstreleri" },

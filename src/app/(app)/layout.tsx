@@ -66,7 +66,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     .filter((s) => s.items.length);
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
-  const shellUser = { name: user.name, role: ROLE_LABELS[user.role] };
+  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true" };
   const scope = tenant ? (
     <div className="rounded-[8px] border border-line-strong/70 bg-surface px-2.5 py-2">
       <p className="text-[11.5px] text-ink-3">Kiracı olduğunuz AVM&apos;ler</p>

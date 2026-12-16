@@ -10,6 +10,16 @@ export const CASE_STATUS_LABELS = {
 export type CaseStatus = keyof typeof CASE_STATUS_LABELS;
 export const CASE_STATUS_ORDER: CaseStatus[] = ["acik", "belge_istendi", "yerinde_denetim", "karar", "kapandi"];
 
+export const CASE_EVENT_LABELS: Record<string, string> = {
+  olusturuldu: "Vaka açıldı",
+  not: "Not",
+  belge_talebi: "Belge talebi gönderildi",
+  kiraci_yaniti: "Kiracı yanıtı",
+  yerinde_denetim: "Yerinde denetim",
+  karar: "Karar",
+  durum: "Durum değişikliği",
+};
+
 export const CASE_DECISION_LABELS = {
   dogrulandi: "Fark doğrulandı",
   kismen_dogrulandi: "Kısmen doğrulandı",

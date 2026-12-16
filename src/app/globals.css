@@ -109,6 +109,15 @@ select {
   padding-right: 1.9rem !important;
 }
 
+/* Yatay kaydırılan tablolar: devamı olan kenarda ince gölge (yalnız CSS, kaydırınca kaybolur). */
+.scroll-shadow {
+  background:
+    linear-gradient(to right, var(--color-surface) 30%, rgb(255 255 255 / 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--color-surface) 30%, rgb(255 255 255 / 0)) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(14 17 19 / 0.14), transparent) left / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(14 17 19 / 0.14), transparent) right / 10px 100% no-repeat scroll;
+}
+
 ::selection {
   background: #d5dbe0;
 }

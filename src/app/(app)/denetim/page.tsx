@@ -19,6 +19,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { controlClass } from "@/components/ui/form";
+import { RuleCodes } from "@/components/domain/rule-codes";
 
 export const metadata = { title: "Denetim masası" };
 
@@ -92,89 +93,109 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         {list.length === 0 ? (
           <EmptyState title="Bu filtrelerle mağaza yok">Risk düzeyi filtresini &quot;Tüm mağazalar&quot; yaparak tüm listeyi görebilirsiniz.</EmptyState>
         ) : (
-          <TableWrap>
-            <Table>
-              <THead>
-                <tr>
-                  <TH>Mağaza</TH>
-                  <TH>Risk</TH>
-                  <TH>Bulgular</TH>
-                  <TH numeric>Beyan</TH>
-                  <TH numeric>Tahmini fark</TH>
-                  <TH numeric>Kira kaybı</TH>
-                  <TH className="text-right">Vaka</TH>
-                </tr>
-              </THead>
-              <tbody>
-                {list.map((r) => (
-                  <TR key={r.unit_id}>
-                    <TD className="min-w-[210px]">
-                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+          <>
+            <ul className="divide-y divide-line md:hidden">
+              {list.map((r) => (
+                <li key={r.unit_id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink">
                         {r.brand}
                       </Link>
-                      <p className="text-[12px] text-ink-3">
+                      <p className="truncate text-[12px] text-ink-3">
                         {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
                       </p>
-                    </TD>
-                    <TD>
-                      <div className="flex flex-col items-start gap-1.5">
-                        <div className="flex items-center gap-2.5">
-                          <RiskMeter value={r.probability} />
-                          <RiskBadge probability={r.probability} />
-                        </div>
-                        {r.in_random_sample ? (
-                          <Badge tone="brand" icon={<Dices aria-hidden />}>
-                            Rastgele örneklem
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </TD>
-                    <TD className="max-w-[380px] min-w-[300px]">
-                      {r.explanation.length ? (
-                        <ul className="space-y-1">
-                          {r.explanation.slice(0, 3).map((e) => (
-                            <li key={e.ruleCode} className="flex items-center gap-2 text-[12.5px]">
-                              <CertaintyBadge certainty={e.certainty} />
-                              <span className="code shrink-0 text-ink-3">{e.ruleCode}</span>
-                              <span className="min-w-0 truncate text-ink-2" title={e.message}>
-                                {RULE_NAMES.get(e.ruleCode)}
-                              </span>
-                            </li>
-                          ))}
-                          {r.explanation.length > 3 ? <li className="text-[12px] text-ink-3">+{r.explanation.length - 3} bulgu daha</li> : null}
-                        </ul>
-                      ) : (
-                        <span className="text-[12.5px] text-ink-3">Bulgu yok</span>
-                      )}
-                    </TD>
-                    <TD numeric>{formatTL(r.declared)}</TD>
-                    <TD numeric>{formatTL(r.est_turnover_gap)}</TD>
-                    <TD numeric className="font-medium">{formatTL(r.est_rent_loss)}</TD>
-                    <TD className="text-right">
-                      {r.case_id ? (
-                        <Link href={`/vakalar/${r.case_id}`} className="group inline-flex flex-col items-end text-[13px]">
-                          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-ink underline decoration-line-strong underline-offset-[3px] group-hover:decoration-ink">
-                            <FolderOpen className="size-3.5 text-ink-3" aria-hidden />
-                            Vaka #{r.case_id}
-                          </span>
-                          <span className="text-[12px] text-ink-3">{CASE_STATUS_LABELS[r.case_status as CaseStatus]}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <RiskMeter value={r.probability} />
+                      <RiskBadge probability={r.probability} />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {r.explanation.length ? <RuleCodes codes={r.explanation.map((e) => e.ruleCode)} /> : <span className="text-[12px] text-ink-3">Bulgu yok</span>}
+                    {r.in_random_sample ? (
+                      <Badge tone="brand" icon={<Dices aria-hidden />}>
+                        Örneklem
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <span className="num text-[12.5px] text-ink-3">
+                      Kira kaybı <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                    </span>
+                    <CaseCell r={r} month={month} canManage={canManage} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <TableWrap className="hidden md:block">
+              <Table className="[&_td]:px-3 [&_th]:px-3">
+                <THead>
+                  <tr>
+                    <TH>Mağaza</TH>
+                    <TH>Risk</TH>
+                    <TH>Bulgular</TH>
+                    <TH numeric>Beyan</TH>
+                    <TH numeric>Kira kaybı</TH>
+                    <TH className="text-right">Vaka</TH>
+                  </tr>
+                </THead>
+                <tbody>
+                  {list.map((r) => (
+                    <TR key={r.unit_id}>
+                      <TD className="w-[22%] max-w-0">
+                        <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="block truncate font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                          {r.brand}
                         </Link>
-                      ) : canManage ? (
-                        <form action={openCase}>
-                          <input type="hidden" name="unitId" value={r.unit_id} />
-                          <input type="hidden" name="month" value={month} />
-                          <input type="hidden" name="origin" value={r.in_random_sample && r.probability < 30 ? "rastgele_orneklem" : "risk_skoru"} />
-                          <Button size="sm" variant="secondary" className="whitespace-nowrap">Vaka aç</Button>
-                        </form>
-                      ) : (
-                        <span className="text-[12.5px] text-ink-3">—</span>
-                      )}
-                    </TD>
-                  </TR>
-                ))}
-              </tbody>
-            </Table>
-          </TableWrap>
+                        <p className="truncate text-[12px] text-ink-3" title={`${r.mall} · ${r.unit_code} · ${r.category}`}>
+                          {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
+                        </p>
+                      </TD>
+                      <TD className="whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <div className="flex items-center gap-2">
+                            <RiskMeter value={r.probability} />
+                            <RiskBadge probability={r.probability} />
+                          </div>
+                          {r.in_random_sample ? (
+                            <Badge tone="brand" icon={<Dices aria-hidden />}>
+                              Rastgele örneklem
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </TD>
+                      <TD className="w-[38%] max-w-0">
+                        {r.explanation.length ? (
+                          <ul className="space-y-1">
+                            {r.explanation.slice(0, 3).map((e) => (
+                              <li key={e.ruleCode} className="flex min-w-0 items-center gap-2 text-[12.5px]">
+                                <CertaintyBadge certainty={e.certainty} />
+                                <span className="code shrink-0 text-ink-3">{e.ruleCode}</span>
+                                <span className="min-w-0 truncate text-ink-2" title={e.message}>
+                                  {RULE_NAMES.get(e.ruleCode)}
+                                </span>
+                              </li>
+                            ))}
+                            {r.explanation.length > 3 ? <li className="text-[12px] text-ink-3">+{r.explanation.length - 3} bulgu daha</li> : null}
+                          </ul>
+                        ) : (
+                          <span className="text-[12.5px] text-ink-3">Bulgu yok</span>
+                        )}
+                      </TD>
+                      <TD numeric className="text-ink-2">{formatTL(r.declared)}</TD>
+                      <TD numeric>
+                        <span className="font-semibold">{formatTL(r.est_rent_loss)}</span>
+                        {r.est_turnover_gap > 0 ? <span className="block text-[11.5px] text-ink-3">fark {formatTLCompact(r.est_turnover_gap)}</span> : null}
+                      </TD>
+                      <TD className="text-right">
+                        <CaseCell r={r} month={month} canManage={canManage} />
+                      </TD>
+                    </TR>
+                  ))}
+                </tbody>
+              </Table>
+            </TableWrap>
+          </>
         )}
       </Card>
       <Callout className="mt-4" title="Skor nasıl okunur?">
@@ -182,5 +203,29 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         kira kaybı yalnız önceliklendirme içindir; ek kira tahakkuku belge veya yerinde denetimle doğrulanan tutar üzerinden yapılır.
       </Callout>
     </>
+  );
+}
+
+type DeskRow = NonNullable<Awaited<ReturnType<typeof getAuditDesk>>>["list"][number];
+
+function CaseCell({ r, month, canManage }: { r: DeskRow; month: string; canManage: boolean }) {
+  if (r.case_id) {
+    return (
+      <Link href={`/vakalar/${r.case_id}`} className="group inline-flex flex-col items-end text-[13px]">
+        <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-ink underline decoration-line-strong underline-offset-[3px] group-hover:decoration-ink">
+          <FolderOpen className="size-3.5 text-ink-3" aria-hidden />#{r.case_id}
+        </span>
+        <span className="text-[11.5px] whitespace-nowrap text-ink-3">{CASE_STATUS_LABELS[r.case_status as CaseStatus]}</span>
+      </Link>
+    );
+  }
+  if (!canManage) return <span className="text-[12.5px] text-ink-3">—</span>;
+  return (
+    <form action={openCase}>
+      <input type="hidden" name="unitId" value={r.unit_id} />
+      <input type="hidden" name="month" value={month} />
+      <input type="hidden" name="origin" value={r.in_random_sample && r.probability < 30 ? "rastgele_orneklem" : "risk_skoru"} />
+      <Button size="sm" variant="secondary" className="whitespace-nowrap">Vaka aç</Button>
+    </form>
   );
 }

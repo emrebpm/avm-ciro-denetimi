@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export function TableWrap({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("overflow-x-auto", className)}>{children}</div>;
+  return <div className={cn("scroll-shadow overflow-x-auto", className)}>{children}</div>;
 }
 
 export function Table({ className, ...props }: ComponentProps<"table">) {

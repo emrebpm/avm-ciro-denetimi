@@ -14,6 +14,10 @@ import { LinkButton } from "@/components/ui/button";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { BarList } from "@/components/charts/bar-list";
 import { EmptyState } from "@/components/ui/callout";
+import { RuleCodes, splitCodes } from "@/components/domain/rule-codes";
+import { can } from "@/lib/auth/rbac";
+import { getRecentCaseActivity } from "@/server/queries/cases";
+import { CASE_EVENT_LABELS } from "@/domain/labels";
 
 export const metadata = { title: "Genel bakış" };
 
@@ -24,11 +28,14 @@ const LEVELS = [
   { key: "dusuk", label: "Düşük", hint: "Olasılık < 30" },
 ] as const;
 
+const EVENT_DOT: Record<string, string> = { karar: "bg-good", kiraci_yaniti: "bg-[#2b5fd9]", belge_talebi: "bg-ink-3", olusturuldu: "bg-ink" };
+
 export default async function PanelPage() {
   const user = await requirePermission("panel.gor");
   const { ids } = await getSelectedMallIds(user);
   const malls = await getUserMalls(user);
-  const d = await getDashboard(user, ids);
+  const canAudit = can(user.role, "denetim.gor");
+  const [d, activity] = await Promise.all([getDashboard(user, ids), canAudit ? getRecentCaseActivity(user, ids, 5) : Promise.resolve(null)]);
   const scopeLabel = ids.length === malls.length && malls.length > 1 ? "Portföy (tüm AVM'ler)" : malls.filter((m) => ids.includes(m.id)).map((m) => m.name).join(", ");
   const totalUnits = d.distribution.reduce((s, x) => s + x.n, 0);
   const aydPerM2 = d.ayd?.value;
@@ -49,9 +56,11 @@ export default async function PanelPage() {
         actions={
           <>
             <LinkButton href="/raporlar" variant="secondary">Dönem raporları</LinkButton>
-            <LinkButton href="/denetim" variant="primary">
-              Denetim masası <ArrowRight aria-hidden />
-            </LinkButton>
+            {canAudit ? (
+              <LinkButton href="/denetim" variant="primary">
+                Denetim masası <ArrowRight aria-hidden />
+              </LinkButton>
+            ) : null}
           </>
         }
       />
@@ -117,61 +126,138 @@ export default async function PanelPage() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-        <Card>
-          <CardHeader
-            title="Öncelikli mağazalar"
-            description="Denetim önceliği = bulgu olasılığı × tahmini kira kaybı"
-            actions={<LinkButton href="/denetim" size="sm">Tümü</LinkButton>}
-          />
-          {d.topRisks.length ? (
-            <TableWrap>
-              <Table>
-                <THead>
-                  <tr>
-                    <TH>Mağaza</TH>
-                    <TH>Risk</TH>
-                    <TH>Kurallar</TH>
-                    <TH numeric>Tahmini fark</TH>
-                    <TH numeric>Kira kaybı</TH>
-                  </tr>
-                </THead>
-                <tbody>
+      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="Öncelikli mağazalar"
+              description="Denetim önceliği = bulgu olasılığı × tahmini kira kaybı"
+              actions={canAudit ? <LinkButton href="/denetim" size="sm">Tümü</LinkButton> : null}
+            />
+            {d.topRisks.length ? (
+              <>
+                <ul className="divide-y divide-line sm:hidden">
                   {d.topRisks.map((r) => (
-                    <TR key={r.unit_id}>
-                      <TD className="min-w-[220px]">
-                        <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
-                          {r.brand}
-                        </Link>
-                        <p className="text-[12px] text-ink-3">
-                          {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
-                        </p>
-                      </TD>
-                      <TD>
-                        <div className="flex items-center gap-2">
+                    <li key={r.unit_id} className="px-4 py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink">
+                            {r.brand}
+                          </Link>
+                          <p className="truncate text-[12px] text-ink-3">
+                            {r.mall} · <span className="code">{r.unit_code}</span>
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
                           <RiskMeter value={r.probability} />
                           <RiskBadge probability={r.probability} />
                         </div>
-                      </TD>
-                      <TD className="text-[12.5px] whitespace-nowrap text-ink-2">{r.rules}</TD>
-                      <TD numeric>{formatTL(r.est_turnover_gap)}</TD>
-                      <TD numeric className="font-medium">{formatTL(r.est_rent_loss)}</TD>
-                    </TR>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-3">
+                        <RuleCodes codes={splitCodes(r.rules)} />
+                        <span className="num shrink-0 text-[12.5px] text-ink-3">
+                          Kira kaybı <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                        </span>
+                      </div>
+                    </li>
                   ))}
-                </tbody>
-              </Table>
-            </TableWrap>
-          ) : (
-            <EmptyState title="Bu ay inceleme gerektiren mağaza yok" />
-          )}
-        </Card>
+                </ul>
+                <TableWrap className="hidden sm:block">
+                  <Table>
+                    <THead>
+                      <tr>
+                        <TH>Mağaza</TH>
+                        <TH>Risk</TH>
+                        <TH>Kurallar</TH>
+                        <TH numeric>Kira kaybı</TH>
+                      </tr>
+                    </THead>
+                    <tbody>
+                      {d.topRisks.map((r) => (
+                        <TR key={r.unit_id}>
+                          <TD className="max-w-[260px]">
+                            <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                              {r.brand}
+                            </Link>
+                            <p className="truncate text-[12px] text-ink-3" title={`${r.mall} · ${r.unit_code} · ${r.category}`}>
+                              {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
+                            </p>
+                          </TD>
+                          <TD>
+                            <div className="flex items-center gap-2">
+                              <RiskMeter value={r.probability} />
+                              <RiskBadge probability={r.probability} />
+                            </div>
+                          </TD>
+                          <TD>
+                            <RuleCodes codes={splitCodes(r.rules)} />
+                          </TD>
+                          <TD numeric>
+                            <span className="font-semibold">{formatTL(r.est_rent_loss)}</span>
+                            <span className="block text-[11.5px] text-ink-3">fark {formatTLCompact(r.est_turnover_gap)}</span>
+                          </TD>
+                        </TR>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              </>
+            ) : (
+              <EmptyState title="Bu ay inceleme gerektiren mağaza yok" />
+            )}
+          </Card>
+
+          {activity ? (
+            <Card>
+              <CardHeader title="Son vaka hareketleri" description="Vakalarda atılan son adımlar; tamamı denetim izine yazılır" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
+              {activity.length ? (
+                <ol className="divide-y divide-line">
+                  {activity.map((e) => (
+                    <li key={e.id}>
+                      <Link href={`/vakalar/${e.case_id}`} className="flex gap-3 px-4 py-2.5 transition-colors hover:bg-[#f8f9fa] sm:px-5">
+                        <span aria-hidden className={`mt-[6px] size-2 shrink-0 rounded-full ${EVENT_DOT[e.kind] ?? "bg-ink"}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                            <span className="font-medium text-ink">{CASE_EVENT_LABELS[e.kind] ?? e.kind}</span>
+                            <span className="text-ink-2">
+                              {e.brand} <span className="code text-[11.5px] text-ink-3">{e.unit_code}</span>
+                            </span>
+                            <span className="text-[12px] text-ink-3">· Vaka #{e.case_id}</span>
+                          </span>
+                          <span className="block truncate text-[12.5px] text-ink-3">{e.body}</span>
+                        </span>
+                        <span className="num shrink-0 text-right text-[11.5px] leading-tight text-ink-3">
+                          {formatDate(e.created_at)}
+                          {e.author ? <span className="hidden max-w-[120px] truncate sm:block">{e.author}</span> : null}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <EmptyState title="Henüz vaka hareketi yok" />
+              )}
+            </Card>
+          ) : null}
+        </div>
+
         <Card>
           <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · net ciro / kiralanan net m²`} />
           <CardBody>
             <BarList
+              dense
+              asideLabel="Yıllık"
               items={d.categories
                 .filter((c) => c.m2 > 0)
-                .map((c) => ({ label: c.category, value: c.net / c.m2, sub: `Geçen yıla göre ${formatPercent(c.net_ly ? c.net / c.net_ly - 1 : null, 1, true)}` }))
+                .map((c) => {
+                  const yoy = c.net_ly ? c.net / c.net_ly - 1 : null;
+                  return {
+                    label: c.category,
+                    title: `${c.category} · geçen yıla göre ${formatPercent(yoy, 1, true)}`,
+                    value: c.net / c.m2,
+                    aside: <span className={yoy != null && yoy < 0 ? "text-critical" : "text-ink-3"}>{formatPercent(yoy, 0, true)}</span>,
+                  };
+                })
                 .sort((a, b) => b.value - a.value)}
               format={(v) => formatTL(v)}
               reference={aydPerM2 ? { value: aydPerM2, label: `AYD Türkiye ortalaması (${formatMonth(d.ayd!.period)})` } : undefined}

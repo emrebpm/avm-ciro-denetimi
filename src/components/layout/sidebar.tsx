@@ -62,7 +62,7 @@ export type NavSection = {
   title?: string;
   items: { href: string; label: string; icon: NavIcon; badge?: number }[];
 };
-export type ShellUser = { name: string; role: string };
+export type ShellUser = { name: string; role: string; demo?: boolean };
 
 function useActive() {
   const pathname = usePathname();
@@ -134,12 +134,16 @@ function SidebarContent({ sections, productLabel, scope, user, onNavigate }: { s
             </button>
           </form>
         </div>
-        <p className="mt-2 flex items-center justify-between px-1.5 text-[11px] text-ink-3/80">
+        <div className="mt-2 flex items-center justify-between gap-2 px-1.5 text-[11px] whitespace-nowrap text-ink-3">
           <a href={BPM.site} className="font-medium hover:text-ink">
-            BPM Türkiye platformu
+            BPM Türkiye
           </a>
-          <span>Demo · adlar kurgusal</span>
-        </p>
+          {user.demo ? (
+            <span className="rounded-[4px] px-1.5 py-px ring-1 ring-black/10 ring-inset" title="Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır">
+              Demo · kurgusal veri
+            </span>
+          ) : null}
+        </div>
       </div>
     </div>
   );

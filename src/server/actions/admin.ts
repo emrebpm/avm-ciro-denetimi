@@ -1,0 +1,110 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { rules, users } from "@/db/schema";
+import { withScope } from "@/db/scoped";
+import { requirePermission } from "@/lib/auth/session";
+import { audit } from "@/server/audit";
+import { runAndStoreAnalysis } from "@/server/services/analysis";
+import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
+import { isTenantRole, type Role } from "@/lib/auth/rbac";
+
+export type AdminState = { ok?: boolean; error?: string; message?: string; password?: string };
+
+/** Kural eşiklerini günceller; sürüm artar, eski/yeni değerler denetim izine yazılır. */
+export async function updateRule(_p: AdminState, formData: FormData): Promise<AdminState> {
+  const user = await requirePermission("kural.yonet");
+  const code = String(formData.get("code") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (reason.length < 5) return { error: "Değişiklik gerekçesi yazın (denetim izine girer)" };
+  return withScope(user.scope, async (tx) => {
+    const [r] = await tx.select().from(rules).where(eq(rules.code, code)).limit(1);
+    if (!r) return { error: "Kural bulunamadı" };
+    const params: Record<string, number> = {};
+    for (const k of Object.keys(r.params)) {
+      const v = Number(String(formData.get(`p_${k}`) ?? "").replace(",", "."));
+      if (!Number.isFinite(v) || v < 0) return { error: `${r.paramLabels[k] ?? k}: geçerli bir sayı girin` };
+      params[k] = v;
+    }
+    const weight = Number(String(formData.get("weight") ?? r.weight).replace(",", "."));
+    if (!(weight > 0 && weight <= 1)) return { error: "Ağırlık 0 ile 1 arasında olmalı" };
+    const enabled = formData.get("enabled") === "on";
+    const changed = enabled !== r.enabled || weight !== r.weight || Object.keys(params).some((k) => params[k] !== r.params[k]);
+    if (!changed) return { error: "Değişiklik yok" };
+    await tx.update(rules).set({ params, weight, enabled, version: r.version + 1, updatedBy: user.id, updatedAt: new Date() }).where(eq(rules.code, code));
+    await audit(tx, user, { action: "kural.guncelle", entity: "rules", entityId: code, before: { params: r.params, weight: r.weight, enabled: r.enabled, version: r.version }, after: { params, weight, enabled, version: r.version + 1 }, reason });
+    revalidatePath("/yonetim/kurallar");
+    return { ok: true, message: `${code} sürüm ${r.version + 1} kaydedildi. Etkisi için analizi çalıştırın.` };
+  });
+}
+
+/** Analizi kuruluşun tüm AVM'leri için yeniden çalıştırır (yeni analiz sürümü oluşur). */
+export async function runAnalysisNow(_p: AdminState, _f: FormData): Promise<AdminState> {
+  const user = await requirePermission("analiz.calistir");
+  void _f;
+  const today = todayIstanbul();
+  const lastDataDate = addDays(today, -1);
+  const toMonth = `${addMonths(today, -1).slice(0, 7)}-01`;
+  const orgMalls = (await withScope(user.scope, (tx) => tx.execute(sql`select app.org_mall_ids(${user.orgId}) as ids`)))[0]?.ids as number[];
+  const t0 = Date.now();
+  const res = await withScope({ orgId: user.orgId, userId: user.id, mallIds: orgMalls, tenantIds: "*", unitIds: "*" }, async (tx) => {
+    const r = await runAndStoreAnalysis(tx, user.orgId, { fromMonth: "2025-07-01", toMonth, lastDataDate, dailyForecastFrom: addMonths(toMonth, -5), triggeredBy: user.id });
+    await audit(tx, user, { action: "analiz.calistir", entity: "analysis_runs", entityId: r.runId, after: { bulgu: r.findings, sureMs: Date.now() - t0 } });
+    return r;
+  });
+  revalidatePath("/", "layout");
+  return { ok: true, message: `Analiz #${res.runId} tamamlandı: ${res.risks} mağaza-ay skoru, ${res.findings} bulgu, ${((Date.now() - t0) / 1000).toFixed(1)} sn.` };
+}
+
+const ROLES = ["sistem_yoneticisi", "avm_yonetimi", "finans", "denetci", "analist", "kiraci_magaza", "kiraci_merkez", "dis_denetci"] as const;
+const userSchema = z.object({
+  name: z.string().trim().min(3, "Ad soyad yazın").max(120),
+  email: z.string().trim().toLowerCase().email("Geçerli e-posta girin"),
+  title: z.string().trim().max(120).optional(),
+  role: z.enum(ROLES),
+  tenantId: z.coerce.number().int().optional(),
+  mallId: z.string().optional(),
+});
+
+/** Kullanıcı oluşturur; geçici şifre bir kez gösterilir. Kiracı rolleri bir kiracıya bağlanmalıdır. */
+export async function createUser(_p: AdminState, formData: FormData): Promise<AdminState> {
+  const admin = await requirePermission("kullanici.yonet");
+  const parsed = userSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const v = parsed.data;
+  const tenantRole = isTenantRole(v.role as Role);
+  if (tenantRole && !v.tenantId) return { error: "Kiracı rolü için kiracı seçin" };
+  const mallIds = v.mallId && v.mallId !== "tum" ? [Number(v.mallId)] : null;
+  if (mallIds && !admin.mallIds.includes(mallIds[0])) return { error: "AVM yetkisi yok" };
+  const password = `Gc-${randomBytes(6).toString("base64url")}!`;
+  return withScope(admin.scope, async (tx) => {
+    const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, v.email)).limit(1);
+    if (exists) return { error: "Bu e-posta ile kullanıcı var" };
+    const [u] = await tx
+      .insert(users)
+      .values({ orgId: admin.orgId, email: v.email, name: v.name, title: v.title || null, role: v.role, tenantId: tenantRole ? v.tenantId! : null, mallIds, passwordHash: await bcrypt.hash(password, 10) })
+      .returning({ id: users.id });
+    await audit(tx, admin, { action: "kullanici.olustur", entity: "users", entityId: u.id, after: { email: v.email, role: v.role, tenantId: v.tenantId ?? null, mallIds } });
+    revalidatePath("/yonetim/kullanicilar");
+    return { ok: true, password, message: `${v.email} oluşturuldu. Geçici şifre ilk girişte değiştirilmelidir.` };
+  });
+}
+
+export async function setUserActive(formData: FormData) {
+  const admin = await requirePermission("kullanici.yonet");
+  const id = Number(formData.get("id"));
+  const active = formData.get("active") === "1";
+  if (id === admin.id) return;
+  await withScope(admin.scope, async (tx) => {
+    const [u] = await tx.update(users).set({ isActive: active }).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).returning({ id: users.id, email: users.email });
+    if (u) {
+      if (!active) await tx.execute(sql`delete from sessions where user_id = ${id}`);
+      await audit(tx, admin, { action: active ? "kullanici.etkinlestir" : "kullanici.devre_disi", entity: "users", entityId: id, after: { email: u.email } });
+    }
+  });
+  revalidatePath("/yonetim/kullanicilar");
+}

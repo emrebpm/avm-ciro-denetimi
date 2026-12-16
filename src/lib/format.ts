@@ -1,0 +1,77 @@
+/** Türkçe sayı, para ve tarih biçimleri (1.234,56; GG.AA.YYYY). */
+
+const tl0 = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 });
+const tl2 = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num0 = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
+const num1 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const num2 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const formatTL = (v: number | null | undefined, digits: 0 | 2 = 0) =>
+  v == null || Number.isNaN(v) ? "—" : (digits === 2 ? tl2 : tl0).format(v);
+
+export const formatNumber = (v: number | null | undefined, digits: 0 | 1 | 2 = 0) =>
+  v == null || Number.isNaN(v) ? "—" : (digits === 0 ? num0 : digits === 1 ? num1 : num2).format(v);
+
+/** Kısa biçim: 12,4 mn ₺ / 845 bin ₺ */
+export function formatTLCompact(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return `${num1.format(v / 1e9)} mr ₺`;
+  if (abs >= 1e6) return `${num1.format(v / 1e6)} mn ₺`;
+  if (abs >= 1e3) return `${num0.format(v / 1e3)} bin ₺`;
+  return `${num0.format(v)} ₺`;
+}
+
+export function formatCompact(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "—";
+  const abs = Math.abs(v);
+  const trim = (x: string) => x.replace(/,0$/, "");
+  if (abs >= 1e9) return `${trim(num1.format(v / 1e9))} mr`;
+  if (abs >= 1e6) return `${trim(num1.format(v / 1e6))} mn`;
+  if (abs >= 1e3) return `${num0.format(v / 1e3)} bin`;
+  return num0.format(v);
+}
+
+export function formatPercent(v: number | null | undefined, digits: 0 | 1 = 1, signed = false): string {
+  if (v == null || Number.isNaN(v) || !Number.isFinite(v)) return "—";
+  const s = (digits === 0 ? num0 : num1).format(Math.abs(v) * 100);
+  const sign = v < 0 ? "−" : signed && v > 0 ? "+" : "";
+  return `${sign}%${s}`;
+}
+
+const months = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const monthsShort = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+
+/** "2026-11-05" → "05.11.2026" */
+export function formatDate(iso: string | Date | null | undefined): string {
+  if (!iso) return "—";
+  const s = typeof iso === "string" ? iso.slice(0, 10) : toIstanbulDateString(iso);
+  const [y, m, d] = s.split("-");
+  return `${d}.${m}.${y}`;
+}
+
+export function formatDateTime(d: Date | string | null | undefined): string {
+  if (!d) return "—";
+  const date = typeof d === "string" ? new Date(d) : d;
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+/** "2026-11-01" → "Kasım 2026" */
+export function formatMonth(iso: string, short = false): string {
+  const [y, m] = iso.split("-").map(Number);
+  return `${(short ? monthsShort : months)[m - 1]} ${short ? String(y).slice(2) : y}`;
+}
+
+export const monthName = (m: number) => months[m - 1];
+export const monthShortName = (m: number) => monthsShort[m - 1];
+
+export function toIstanbulDateString(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}

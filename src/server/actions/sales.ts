@@ -1,0 +1,69 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { correctionRequests, dailySales } from "@/db/schema";
+import { withScope } from "@/db/scoped";
+import { requirePermission } from "@/lib/auth/session";
+import { audit } from "@/server/audit";
+import { round2 } from "@/domain/rent";
+
+export type ActionState = { ok?: boolean; error?: string; message?: string };
+
+const decideSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  decision: z.enum(["onaylandi", "reddedildi"]),
+  note: z.string().trim().max(1000).optional(),
+});
+
+/**
+ * Düzeltme talebini karara bağlar. Onayda eski kayıt silinmez: "güncel değil" olarak işaretlenir ve
+ * istenen tutarlarla yeni bir sürüm (kaynak: düzeltme) eklenir. Her iki sürüm de denetim izinde kalır.
+ */
+export async function decideCorrection(_p: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requirePermission("duzeltme.onayla");
+  const parsed = decideSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Geçersiz istek" };
+  const { id, decision, note } = parsed.data;
+  if (decision === "reddedildi" && !note) return { error: "Ret gerekçesi yazın." };
+  const res = await withScope(user.scope, async (tx) => {
+    const [cr] = await tx.select().from(correctionRequests).where(eq(correctionRequests.id, id)).limit(1);
+    if (!cr) return { error: "Talep bulunamadı" };
+    if (cr.status !== "beklemede") return { error: "Talep zaten karara bağlanmış" };
+    if (decision === "onaylandi") {
+      const [old] = await tx.select().from(dailySales).where(and(eq(dailySales.id, cr.dailySalesId), eq(dailySales.isCurrent, true))).limit(1);
+      if (!old) return { error: "Beyanın güncel sürümü bulunamadı" };
+      const r = cr.requested;
+      const net = r.net ?? old.net;
+      const delta = net - old.net;
+      const vatRatio = old.net > 0 ? old.vat / old.net : 0;
+      await tx.update(dailySales).set({ isCurrent: false }).where(eq(dailySales.id, old.id));
+      const { id: _omit, ...rest } = old;
+      void _omit;
+      await tx.insert(dailySales).values({
+        ...rest,
+        net: round2(net),
+        gross: round2(r.gross ?? old.gross + delta),
+        refunds: r.refunds ?? old.refunds,
+        discounts: r.discounts ?? old.discounts,
+        vat: round2(net * vatRatio),
+        card: r.card ?? old.card,
+        cash: r.cash ?? round2(old.cash + delta * (1 + vatRatio)),
+        receiptCount: r.receiptCount ?? old.receiptCount,
+        version: old.version + 1,
+        isCurrent: true,
+        source: "duzeltme",
+        status: "gonderildi",
+        submittedAt: new Date(),
+        submittedBy: user.id,
+        note: `Düzeltme talebi #${id}`,
+      });
+    }
+    await tx.update(correctionRequests).set({ status: decision, decidedBy: user.id, decidedAt: new Date(), decisionNote: note ?? null }).where(eq(correctionRequests.id, id));
+    await audit(tx, user, { action: decision === "onaylandi" ? "duzeltme.onayla" : "duzeltme.reddet", entity: "correction_requests", entityId: id, mallId: cr.mallId, after: { requested: cr.requested }, reason: note ?? null });
+    return { ok: true, message: decision === "onaylandi" ? "Onaylandı; beyanın yeni sürümü oluşturuldu." : "Talep reddedildi." };
+  });
+  revalidatePath("/beyanlar");
+  return res;
+}

@@ -1,0 +1,274 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requirePermission } from "@/lib/auth/session";
+import { can, ROLE_LABELS, type Role } from "@/lib/auth/rbac";
+import { getCase } from "@/server/queries/cases";
+import { addCaseNote, decideCase, recordFieldAudit, requestDocuments } from "@/server/actions/cases";
+import { formatDate, formatDateTime, formatMonth, formatTL } from "@/lib/format";
+import { addDays, todayIstanbul } from "@/lib/dates";
+import { ACCRUAL_STATUS_LABELS, CASE_DECISION_LABELS, CASE_ORIGIN_LABELS, EVIDENCE_KIND_LABELS, type CaseDecision } from "@/domain/labels";
+import { RULE_CATALOG } from "@/domain/rules/catalog";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
+import { Callout } from "@/components/ui/callout";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
+import { ActionForm } from "@/components/forms/action-form";
+import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
+
+export const metadata = { title: "Vaka" };
+
+const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
+const EVENT_LABELS: Record<string, string> = {
+  olusturuldu: "Vaka açıldı",
+  not: "Not",
+  belge_talebi: "Belge talebi gönderildi",
+  kiraci_yaniti: "Kiracı yanıtı",
+  yerinde_denetim: "Yerinde denetim",
+  karar: "Karar",
+  durum: "Durum değişikliği",
+};
+const DOC_ITEMS = [
+  { value: "z_raporlari", label: "Günlük Z raporları" },
+  { value: "pos_ekstresi", label: "Banka POS ekstreleri" },
+  { value: "mali_hafiza", label: "ÖKC mali hafıza raporu" },
+  { value: "kdv_beyannamesi", label: "KDV beyannamesi" },
+  { value: "e_arsiv", label: "e-Arşiv / e-Fatura özeti" },
+];
+const DOC_LABEL = new Map(DOC_ITEMS.map((d) => [d.value, d.label]));
+
+export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requirePermission("denetim.gor");
+  const { id } = await params;
+  const data = await getCase(user, Number(id));
+  if (!data) notFound();
+  const { c, events, docs, risk, evidence, accrual } = data;
+  const canManage = can(user.role, "vaka.yonet") && c.status !== "kapandi";
+
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: "Vakalar", href: "/vakalar" }, { label: `#${c.id}` }]}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            #{c.id} · {c.brand} <CaseStatusBadge status={c.status} />
+          </span>
+        }
+        description={`${c.mall} · ${c.unit_code} · ${c.category} · ${formatMonth(c.month)} · Kaynak: ${CASE_ORIGIN_LABELS[c.origin as keyof typeof CASE_ORIGIN_LABELS]}`}
+        meta={<CaseStepper status={c.status} />}
+        actions={
+          <Link href={`/magazalar/${c.unit_id}?ay=${c.month}`} className="text-[13px] font-medium text-brand-600 hover:underline">
+            Mağaza analizini aç
+          </Link>
+        }
+      />
+
+      {c.status === "kapandi" ? (
+        <Callout tone={c.decision === "dogrulanmadi" ? "info" : "good"} title={`Karar: ${CASE_DECISION_LABELS[c.decision as CaseDecision] ?? "—"}`} className="mb-4">
+          <p>{c.decision_note}</p>
+          {c.additional_rent ? (
+            <p className="mt-1">
+              Doğrulanan ek ciro {formatTL(c.additional_turnover)} · ek ciro kirası <strong>{formatTL(c.additional_rent)}</strong>
+              {accrual ? ` · tahakkuk: ${ACCRUAL_STATUS_LABELS[accrual.status as keyof typeof ACCRUAL_STATUS_LABELS]}` : ""}
+            </p>
+          ) : null}
+        </Callout>
+      ) : null}
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader title="Gerekçe" description="Vakayı başlatan bulgular ve risk skoru" />
+            <CardBody className="space-y-3">
+              {risk ? (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
+                  <span className="flex items-center gap-2">
+                    Olasılık <strong className="num">{Math.round(risk.probability)}</strong> <RiskBadge probability={risk.probability} />
+                  </span>
+                  <span>
+                    Beyan <strong className="num">{formatTL(risk.declared)}</strong>
+                  </span>
+                  <span>
+                    Tahmini fark <strong className="num">{formatTL(risk.est_turnover_gap)}</strong>
+                  </span>
+                  <span>
+                    Tahmini kira kaybı <strong className="num">{formatTL(risk.est_rent_loss)}</strong>
+                  </span>
+                </div>
+              ) : null}
+              {risk?.explanation.length ? (
+                <ul className="divide-y divide-line rounded-[var(--radius-control)] border border-line">
+                  {risk.explanation.map((e) => (
+                    <li key={e.ruleCode} className="px-3.5 py-2.5 text-[13px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CertaintyBadge certainty={e.certainty} />
+                        <span className="font-semibold">
+                          {e.ruleCode} · {RULES.get(e.ruleCode)?.name}
+                        </span>
+                        <span className="text-[12px] text-ink-3">katkı {Math.round(e.contribution * 100)} puan</span>
+                      </div>
+                      <p className="mt-1 text-ink-2">{e.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[13px] text-ink-3">Bu vaka için kural bulgusu yok (rastgele örneklem veya manuel vaka).</p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Zaman çizelgesi" description="Tüm adımlar denetim izine de yazılır" />
+            <ol className="relative px-5 py-4">
+              {events.map((e, i) => (
+                <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
+                  {i < events.length - 1 ? <span aria-hidden className="absolute top-6 bottom-0 left-[11px] w-px bg-line-strong" /> : null}
+                  <span className={`mt-0.5 size-[23px] shrink-0 rounded-full border-2 ${e.kind === "karar" ? "border-good bg-good-bg" : e.kind === "kiraci_yaniti" ? "border-[#f47230] bg-[#fff1ea]" : "border-brand-500 bg-brand-50"}`} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-ink">
+                      {EVENT_LABELS[e.kind] ?? e.kind}
+                      <span className="ml-2 font-normal text-ink-3">
+                        {formatDateTime(e.created_at)}
+                        {e.author ? ` · ${e.author}` : ""}
+                        {e.author_role ? ` (${ROLE_LABELS[e.author_role as Role]})` : ""}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[13px] whitespace-pre-line text-ink-2">{e.body}</p>
+                    {Array.isArray(e.data?.items) ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {(e.data.items as string[]).map((it) => (
+                          <Badge key={it}>{DOC_LABEL.get(it) ?? it}</Badge>
+                        ))}
+                        {e.data.dueDate ? <Badge tone="warn">Son tarih {formatDate(String(e.data.dueDate))}</Badge> : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+          {canManage ? (
+            <Card>
+              <CardHeader title="Not ekle" />
+              <CardBody>
+                <ActionForm action={addCaseNote} submitLabel="Notu kaydet" variant="secondary">
+                  <input type="hidden" name="caseId" value={c.id} />
+                  <Textarea name="body" placeholder="Görüşme, gözlem veya değerlendirme notu" required minLength={3} aria-label="Not" />
+                </ActionForm>
+              </CardBody>
+            </Card>
+          ) : null}
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader title="Belgeler" description={formatMonth(c.month)} />
+            <CardBody className="space-y-2 text-[13px]">
+              {evidence.length ? (
+                evidence.map((e) => (
+                  <div key={e.kind} className="flex justify-between gap-3">
+                    <span className="text-ink-2">{EVIDENCE_KIND_LABELS[e.kind] ?? e.kind}</span>
+                    <span className="num text-ink">
+                      {e.n} kayıt{e.net ? ` · ${formatTL(e.net)}` : e.card ? ` · kart ${formatTL(e.card)}` : ""}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-ink-3">Bu ay için belge yok.</p>
+              )}
+              {docs.map((d) => (
+                <div key={d.id} className="mt-2 rounded-[var(--radius-control)] border border-line p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">Belge talebi</span>
+                    <Badge tone={d.status === "beklemede" ? "warn" : "good"}>{d.status === "beklemede" ? `Bekleniyor · ${formatDate(d.due_date)}` : "Yanıtlandı"}</Badge>
+                  </div>
+                  <p className="mt-1 text-ink-3">{d.items.map((i) => DOC_LABEL.get(i) ?? i).join(", ")}</p>
+                  {d.response_text ? <p className="mt-1.5 border-l-2 border-line-strong pl-2 text-ink-2">{d.response_text}</p> : null}
+                </div>
+              ))}
+            </CardBody>
+          </Card>
+
+          {canManage ? (
+            <>
+              <Card>
+                <CardHeader title="Kiracıdan belge iste" description="Talep kiracı portalına düşer" />
+                <CardBody>
+                  <ActionForm action={requestDocuments} submitLabel="Talebi gönder">
+                    <input type="hidden" name="caseId" value={c.id} />
+                    <fieldset className="space-y-1.5">
+                      <legend className="mb-1 text-[13px] font-medium text-ink-2">İstenen belgeler</legend>
+                      {DOC_ITEMS.map((d, i) => (
+                        <label key={d.value} className="flex items-center gap-2 text-[13px]">
+                          <input type="checkbox" name="items" value={d.value} defaultChecked={i < 2} className="size-4 accent-[#1b64be]" /> {d.label}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <Field label="Kiracıya mesaj" htmlFor="msg">
+                      <Textarea id="msg" name="message" required defaultValue={`${formatMonth(c.month)} dönemi beyanlarınızın sözleşmenin denetim maddesi kapsamında doğrulanması için aşağıdaki belgeleri paylaşmanızı rica ederiz.`} />
+                    </Field>
+                    <Field label="Yanıt süresi (gün)" htmlFor="due">
+                      <Input id="due" name="dueDays" type="number" min={3} max={30} defaultValue={7} className="w-24" />
+                    </Field>
+                  </ActionForm>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHeader title="Yerinde denetim sonucu" />
+                <CardBody>
+                  <ActionForm action={recordFieldAudit} submitLabel="Sonucu kaydet" variant="secondary">
+                    <input type="hidden" name="caseId" value={c.id} />
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Ziyaret tarihi" htmlFor="vd">
+                        <Input id="vd" name="visitDate" type="date" defaultValue={addDays(todayIstanbul(), -1)} required />
+                      </Field>
+                      <Field label="Yöntem" htmlFor="mt">
+                        <Select id="mt" name="method" defaultValue="test_alisveris">
+                          <option value="test_alisveris">Test alışverişi</option>
+                          <option value="yazarkasa_kontrolu">Yazarkasa kontrolü</option>
+                          <option value="mali_hafiza">Mali hafıza raporu</option>
+                          <option value="gozlem">Gözlem / sayım</option>
+                        </Select>
+                      </Field>
+                    </div>
+                    <Field label="Z raporu beyanla uyumlu mu?" htmlFor="zm">
+                      <Select id="zm" name="zMatches" defaultValue="bilinmiyor">
+                        <option value="evet">Evet</option>
+                        <option value="hayir">Hayır</option>
+                        <option value="bilinmiyor">Belirlenmedi</option>
+                      </Select>
+                    </Field>
+                    <Field label="Gözlemler" htmlFor="ob">
+                      <Textarea id="ob" name="observed" required placeholder="Fiş kesilip kesilmediği, ikinci kasa, ürün fiyatları, mali hafıza sonucu…" />
+                    </Field>
+                  </ActionForm>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHeader title="Karar ver ve kapat" description="Doğrulanan fark için ek ciro kirası tahakkuku taslak olarak oluşturulur" />
+                <CardBody>
+                  <ActionForm action={decideCase} submitLabel="Kararı kaydet">
+                    <input type="hidden" name="caseId" value={c.id} />
+                    <Field label="Karar" htmlFor="dc">
+                      <Select id="dc" name="decision" defaultValue="dogrulandi">
+                        <option value="dogrulandi">Fark doğrulandı</option>
+                        <option value="kismen_dogrulandi">Kısmen doğrulandı</option>
+                        <option value="dogrulanmadi">Fark doğrulanmadı</option>
+                      </Select>
+                    </Field>
+                    <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint={risk ? `Model tahmini fark: ${formatTL(risk.est_turnover_gap)}` : undefined}>
+                      <Input id="at" name="additionalTurnover" type="number" min={0} step="0.01" defaultValue={risk ? Math.round(risk.est_turnover_gap) : 0} />
+                    </Field>
+                    <Field label="Gerekçe" htmlFor="nt">
+                      <Textarea id="nt" name="note" required placeholder="Hangi belgeyle doğrulandı, kiracı ne yanıt verdi…" />
+                    </Field>
+                  </ActionForm>
+                </CardBody>
+              </Card>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}

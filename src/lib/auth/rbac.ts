@@ -1,0 +1,79 @@
+/**
+ * Rol ve yetki modeli. Yetki kontrolü hem sayfa/aksiyon düzeyinde (bu dosya) hem de
+ * veritabanında (RLS) yapılır. Her Server Action kendi kontrolünü ayrıca yapar.
+ */
+export type Role =
+  | "sistem_yoneticisi"
+  | "avm_yonetimi"
+  | "finans"
+  | "denetci"
+  | "analist"
+  | "kiraci_magaza"
+  | "kiraci_merkez"
+  | "dis_denetci";
+
+export const ROLE_LABELS: Record<Role, string> = {
+  sistem_yoneticisi: "Sistem yöneticisi",
+  avm_yonetimi: "AVM yönetimi",
+  finans: "Finans / kiralama",
+  denetci: "Denetçi",
+  analist: "Analist",
+  kiraci_magaza: "Kiracı mağaza kullanıcısı",
+  kiraci_merkez: "Kiracı merkez kullanıcısı",
+  dis_denetci: "Dış denetçi (salt okunur)",
+};
+
+export const TENANT_ROLES: Role[] = ["kiraci_magaza", "kiraci_merkez", "dis_denetci"];
+export const PRIVILEGED_ROLES: Role[] = ["sistem_yoneticisi", "avm_yonetimi", "finans", "denetci", "analist"];
+
+export type Permission =
+  | "panel.gor"
+  | "denetim.gor"
+  | "vaka.yonet"
+  | "magaza.gor"
+  | "rapor.gor"
+  | "kira.gor"
+  | "kira.onayla"
+  | "sozlesme.gor"
+  | "sozlesme.yonet"
+  | "beyan.takip"
+  | "duzeltme.onayla"
+  | "dis_veri.gor"
+  | "dis_veri.yonet"
+  | "entegrasyon.yonet"
+  | "kural.gor"
+  | "kural.yonet"
+  | "analiz.calistir"
+  | "kullanici.yonet"
+  | "denetim_izi.gor"
+  | "portal.gor"
+  | "beyan.gir"
+  | "beyan.toplu"
+  | "belge.yukle"
+  | "talep.yanitla"
+  | "api_anahtari.yonet";
+
+const P: Record<Role, Permission[]> = {
+  sistem_yoneticisi: [
+    "panel.gor", "denetim.gor", "vaka.yonet", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "sozlesme.yonet",
+    "beyan.takip", "dis_veri.gor", "dis_veri.yonet", "entegrasyon.yonet", "kural.gor", "kural.yonet", "analiz.calistir",
+    "kullanici.yonet", "denetim_izi.gor",
+  ],
+  avm_yonetimi: ["panel.gor", "denetim.gor", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "beyan.takip", "dis_veri.gor", "kural.gor"],
+  finans: ["panel.gor", "magaza.gor", "rapor.gor", "kira.gor", "kira.onayla", "sozlesme.gor", "sozlesme.yonet", "beyan.takip", "duzeltme.onayla", "dis_veri.gor"],
+  denetci: ["panel.gor", "denetim.gor", "vaka.yonet", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "beyan.takip", "dis_veri.gor", "kural.gor", "denetim_izi.gor"],
+  analist: ["panel.gor", "denetim.gor", "magaza.gor", "rapor.gor", "dis_veri.gor", "dis_veri.yonet", "kural.gor", "kural.yonet", "analiz.calistir"],
+  kiraci_magaza: ["portal.gor", "beyan.gir", "beyan.toplu", "belge.yukle", "talep.yanitla"],
+  kiraci_merkez: ["portal.gor", "beyan.gir", "beyan.toplu", "belge.yukle", "talep.yanitla", "api_anahtari.yonet"],
+  dis_denetci: ["portal.gor"],
+};
+
+export function can(role: Role, perm: Permission): boolean {
+  return P[role]?.includes(perm) ?? false;
+}
+
+export const isTenantRole = (role: Role) => TENANT_ROLES.includes(role);
+
+export function homePath(role: Role): string {
+  return isTenantRole(role) ? "/portal" : "/panel";
+}

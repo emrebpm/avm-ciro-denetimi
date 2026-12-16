@@ -1,0 +1,740 @@
+/**
+ * Veri modeli.
+ *
+ * Tek doğruluk kaynağı mağaza bazında günlük ciro kaydıdır (daily_sales). Haftalık, aylık,
+ * çeyreklik ve yıllık rakamlar bu tablodan türetilir, asla elle girilmez.
+ * Kiracıya ait her tabloda mall_id ve tenant_id sütunları bulunur; satır düzeyi güvenlik (RLS)
+ * politikaları bu iki sütunu kullanır (bkz. drizzle/0001_rls_ve_denetim_izi.sql).
+ *
+ * Tutarlar numeric(18,2) TL, tarihler Europe/Istanbul iş günüdür.
+ */
+import { sql } from "drizzle-orm";
+import {
+  bigserial,
+  boolean,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  serial,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+const money = (name: string) => numeric(name, { precision: 18, scale: 2, mode: "number" });
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const day = (name: string) => date(name, { mode: "string" });
+
+/* ------------------------------------------------------------------ */
+/* Sabit listeler                                                      */
+/* ------------------------------------------------------------------ */
+
+export const roleEnum = pgEnum("rol", [
+  "sistem_yoneticisi",
+  "avm_yonetimi",
+  "finans",
+  "denetci",
+  "analist",
+  "kiraci_magaza",
+  "kiraci_merkez",
+  "dis_denetci",
+]);
+
+export const tenantTypeEnum = pgEnum("kiraci_turu", ["tuzel_kisi", "sahis_sirketi"]);
+export const salesSourceEnum = pgEnum("beyan_kaynagi", ["portal", "excel", "api", "duzeltme"]);
+export const salesStatusEnum = pgEnum("beyan_durumu", ["taslak", "gonderildi", "kilitli"]);
+export const evidenceKindEnum = pgEnum("kanit_turu", [
+  "z_raporu",
+  "pos_gun_sonu",
+  "e_arsiv_ozet",
+  "mali_hafiza",
+  "kdv_beyannamesi",
+  "yerinde_denetim",
+]);
+export const evidenceSourceEnum = pgEnum("kanit_kaynagi", ["yukleme", "api", "ocr", "denetci"]);
+export const deviceKindEnum = pgEnum("cihaz_turu", ["okc", "banka_pos"]);
+export const certaintyEnum = pgEnum("kesinlik", ["kesin", "guclu", "zayif"]);
+export const caseStatusEnum = pgEnum("vaka_durumu", [
+  "acik",
+  "belge_istendi",
+  "yerinde_denetim",
+  "karar",
+  "kapandi",
+]);
+export const caseDecisionEnum = pgEnum("vaka_karari", ["dogrulandi", "kismen_dogrulandi", "dogrulanmadi"]);
+export const caseOriginEnum = pgEnum("vaka_kaynagi", ["risk_skoru", "rastgele_orneklem", "manuel"]);
+export const accrualKindEnum = pgEnum("tahakkuk_turu", ["aylik", "yil_sonu", "denetim_farki"]);
+export const accrualStatusEnum = pgEnum("tahakkuk_durumu", ["taslak", "onaylandi", "aktarildi"]);
+export const ingestSourceEnum = pgEnum("alim_kaynagi", ["excel", "api_okc", "api_pos", "belge_yukleme"]);
+export const ingestStatusEnum = pgEnum("alim_durumu", ["onizleme", "onaylandi", "reddedildi", "hatali", "islendi"]);
+export const correctionStatusEnum = pgEnum("duzeltme_durumu", ["beklemede", "onaylandi", "reddedildi"]);
+export const calendarKindEnum = pgEnum("takvim_turu", [
+  "resmi_tatil",
+  "bayram",
+  "arefe",
+  "okul_tatili",
+  "kampanya",
+  "maas_gunu",
+  "avm_etkinligi",
+]);
+export const closureReasonEnum = pgEnum("bastirma_nedeni", [
+  "tadilat",
+  "kapali_gun",
+  "sayac_arizasi",
+  "onayli_kampanya",
+]);
+
+/* ------------------------------------------------------------------ */
+/* Organizasyon ve ana veri                                            */
+/* ------------------------------------------------------------------ */
+
+/** AVM yönetim şirketi (SaaS müşterisi). */
+export const organizations = pgTable("organizations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const malls = pgTable("malls", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull().references(() => organizations.id),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  city: text("city").notNull(),
+  district: text("district").notNull(),
+  region: text("region").notNull(), // AYD kıyası için: "istanbul" | "anadolu"
+  glaM2: integer("gla_m2").notNull(),
+  openingHours: text("opening_hours").notNull().default("10:00-22:00"),
+  businessDayCutoff: text("business_day_cutoff").notNull().default("06:00"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** Kategori ağacı: sektör endeksleriyle (AYD, TÜFE alt kalemi) eşleşecek biçimde kurulur. */
+export const categories = pgTable("categories", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  parentId: integer("parent_id"),
+  aydCode: text("ayd_code"),
+  cpiCode: text("cpi_code"),
+});
+
+export const units = pgTable(
+  "units",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull().references(() => malls.id),
+    code: text("code").notNull(),
+    floor: smallint("floor").notNull(),
+    netM2: integer("net_m2").notNull(),
+    grossM2: integer("gross_m2").notNull(),
+    locationType: text("location_type").notNull().default("standart"), // ana_giris | food_court | capa | standart
+  },
+  (t) => [uniqueIndex("units_mall_code_uq").on(t.mallId, t.code)],
+);
+
+export const tenants = pgTable("tenants", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull().references(() => organizations.id),
+  legalName: text("legal_name").notNull(),
+  taxNo: text("tax_no").notNull(),
+  taxOffice: text("tax_office").notNull(),
+  tenantType: tenantTypeEnum("tenant_type").notNull().default("tuzel_kisi"),
+  contactEmail: text("contact_email"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const brands = pgTable("brands", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenants.id),
+  name: text("name").notNull(),
+  categoryId: integer("category_id").notNull().references(() => categories.id),
+});
+
+/* ------------------------------------------------------------------ */
+/* Sözleşme                                                            */
+/* ------------------------------------------------------------------ */
+
+export type TurnoverDefinition = {
+  kdvHaric: boolean;
+  iadeDusulur: boolean;
+  indirimDusulur: boolean;
+  hediyeKartiDahil: boolean;
+  onlineSatisDahil: boolean;
+  personelSatisiDahil: boolean;
+};
+
+export const leases = pgTable(
+  "leases",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull().references(() => malls.id),
+    tenantId: integer("tenant_id").notNull().references(() => tenants.id),
+    brandId: integer("brand_id").notNull().references(() => brands.id),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    contractNo: text("contract_no").notNull(),
+    startDate: day("start_date").notNull(),
+    endDate: day("end_date").notNull(),
+    currency: text("currency").notNull().default("TRY"),
+    reconciliation: text("reconciliation").notNull().default("aylik"), // aylik | yillik
+    turnoverDefinition: jsonb("turnover_definition").$type<TurnoverDefinition>().notNull(),
+    reportingDeadlineHour: smallint("reporting_deadline_hour").notNull().default(12),
+    auditRight: boolean("audit_right").notNull().default(true),
+    documentProtocol: boolean("document_protocol").notNull().default(false), // Z/POS belge ek protokolü
+    latePenalty: text("late_penalty"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("leases_unit_idx").on(t.unitId), index("leases_tenant_idx").on(t.tenantId)],
+);
+
+export type RentTier = { from: number; rate: number };
+
+/** Sözleşme koşulları: asgari kira ve ciro kirası kademeleri, geçerlilik tarihleriyle. */
+export const leaseTerms = pgTable(
+  "lease_terms",
+  {
+    id: serial("id").primaryKey(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    validFrom: day("valid_from").notNull(),
+    validTo: day("valid_to"),
+    minRentMonthly: money("min_rent_monthly").notNull(),
+    tiers: jsonb("tiers").$type<RentTier[]>().notNull(),
+    note: text("note"),
+  },
+  (t) => [index("lease_terms_lease_idx").on(t.leaseId, t.validFrom)],
+);
+
+export const devices = pgTable("devices", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  unitId: integer("unit_id").notNull().references(() => units.id),
+  kind: deviceKindEnum("kind").notNull(),
+  serialNo: text("serial_no").notNull(),
+  model: text("model"),
+  bank: text("bank"),
+  terminalId: text("terminal_id"),
+  active: boolean("active").notNull().default(true),
+});
+
+/* ------------------------------------------------------------------ */
+/* Ham katman ve alım                                                  */
+/* ------------------------------------------------------------------ */
+
+export const ingestBatches = pgTable("ingest_batches", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  source: ingestSourceEnum("source").notNull(),
+  fileName: text("file_name"),
+  status: ingestStatusEnum("status").notNull(),
+  rowCount: integer("row_count").notNull().default(0),
+  validCount: integer("valid_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  errors: jsonb("errors").$type<{ row: number; field?: string; message: string }[]>().notNull().default([]),
+  createdBy: integer("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  decidedAt: ts("decided_at"),
+});
+
+/** Değiştirilemez ham kayıt: her kaynaktan gelen veri önce olduğu gibi burada saklanır. */
+export const rawRecords = pgTable(
+  "raw_records",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    batchId: integer("batch_id").references(() => ingestBatches.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    source: ingestSourceEnum("source").notNull(),
+    payload: jsonb("payload").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    receivedAt: ts("received_at").notNull().defaultNow(),
+  },
+  (t) => [index("raw_records_batch_idx").on(t.batchId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Günlük ciro beyanı ve kanıt                                         */
+/* ------------------------------------------------------------------ */
+
+export const dailySales = pgTable(
+  "daily_sales",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    businessDate: day("business_date").notNull(),
+    gross: money("gross").notNull(),
+    refunds: money("refunds").notNull().default(0),
+    discounts: money("discounts").notNull().default(0),
+    net: money("net").notNull(), // KDV hariç
+    vat: money("vat").notNull().default(0),
+    cash: money("cash").notNull().default(0), // tahsilatlar KDV dahil
+    card: money("card").notNull().default(0),
+    other: money("other").notNull().default(0),
+    receiptCount: integer("receipt_count").notNull().default(0),
+    source: salesSourceEnum("source").notNull(),
+    status: salesStatusEnum("status").notNull().default("gonderildi"),
+    version: smallint("version").notNull().default(1),
+    isCurrent: boolean("is_current").notNull().default(true),
+    isLate: boolean("is_late").notNull().default(false),
+    submittedAt: ts("submitted_at").notNull().defaultNow(),
+    submittedBy: integer("submitted_by"),
+    batchId: integer("batch_id"),
+    note: text("note"),
+  },
+  (t) => [
+    uniqueIndex("daily_sales_unit_date_ver_uq").on(t.unitId, t.businessDate, t.version),
+    index("daily_sales_current_idx").on(t.mallId, t.businessDate).where(sql`${t.isCurrent}`),
+    index("daily_sales_unit_current_idx").on(t.unitId, t.businessDate).where(sql`${t.isCurrent}`),
+  ],
+);
+
+export const correctionRequests = pgTable("correction_requests", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  unitId: integer("unit_id").notNull(),
+  dailySalesId: integer("daily_sales_id").notNull(),
+  businessDate: day("business_date").notNull(),
+  requested: jsonb("requested").$type<Record<string, number>>().notNull(),
+  reason: text("reason").notNull(),
+  attachmentName: text("attachment_name"),
+  status: correctionStatusEnum("status").notNull().default("beklemede"),
+  requestedBy: integer("requested_by"),
+  requestedAt: ts("requested_at").notNull().defaultNow(),
+  decidedBy: integer("decided_by"),
+  decidedAt: ts("decided_at"),
+  decisionNote: text("decision_note"),
+});
+
+/** Belgeye dayalı kanıt: Z raporu, banka POS gün sonu, e-Arşiv özeti vb. */
+export const evidence = pgTable(
+  "evidence",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    deviceId: integer("device_id"),
+    kind: evidenceKindEnum("kind").notNull(),
+    businessDate: day("business_date"),
+    periodStart: day("period_start"),
+    periodEnd: day("period_end"),
+    zNo: integer("z_no"),
+    cumulativeTotal: money("cumulative_total"),
+    netTotal: money("net_total"), // KDV hariç
+    vatTotal: money("vat_total"),
+    cardTotal: money("card_total"), // KDV dahil
+    cashTotal: money("cash_total"),
+    otherTotal: money("other_total"),
+    receiptCount: integer("receipt_count"),
+    cancelCount: integer("cancel_count"),
+    refundTotal: money("refund_total"),
+    txnCount: integer("txn_count"),
+    formatVersion: text("format_version"),
+    source: evidenceSourceEnum("source").notNull(),
+    fileName: text("file_name"),
+    rawRecordId: integer("raw_record_id"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("evidence_unit_date_idx").on(t.unitId, t.businessDate),
+    index("evidence_mall_kind_idx").on(t.mallId, t.kind, t.businessDate),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Dış ve davranışsal veriler                                          */
+/* ------------------------------------------------------------------ */
+
+/** AVM giriş sayacı, kapı ve saat bazında anonim toplam. */
+export const footfallHourly = pgTable(
+  "footfall_hourly",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    gate: text("gate").notNull(),
+    hourStart: ts("hour_start").notNull(),
+    entries: integer("entries").notNull(),
+    exits: integer("exits").notNull(),
+  },
+  (t) => [index("footfall_mall_hour_idx").on(t.mallId, t.hourStart)],
+);
+
+/** AVM günlük özeti: sayaçtan türetilen ziyaretçi, otopark toplamı, açık/kapalı ve sayaç durumu. */
+export const mallDaily = pgTable(
+  "mall_daily",
+  {
+    mallId: integer("mall_id").notNull(),
+    date: day("date").notNull(),
+    footfall: integer("footfall").notNull(),
+    parkingEntries: integer("parking_entries").notNull().default(0),
+    isOpen: boolean("is_open").notNull().default(true),
+    counterStatus: text("counter_status").notNull().default("normal"), // normal | sifir | donmus
+  },
+  (t) => [uniqueIndex("mall_daily_uq").on(t.mallId, t.date)],
+);
+
+/** Mağaza işletme verisi (BMS): elektrik alt sayacı ve kepenk açık kalma süresi. */
+export const unitActivityDaily = pgTable(
+  "unit_activity_daily",
+  {
+    unitId: integer("unit_id").notNull(),
+    mallId: integer("mall_id").notNull(),
+    date: day("date").notNull(),
+    electricityKwh: doublePrecision("electricity_kwh").notNull(),
+    shutterOpenMinutes: integer("shutter_open_minutes").notNull(),
+  },
+  (t) => [uniqueIndex("unit_activity_uq").on(t.unitId, t.date)],
+);
+
+export const externalSeries = pgTable(
+  "external_series",
+  {
+    id: serial("id").primaryKey(),
+    code: text("code").notNull(), // tufe_genel, tufe_giyim, ayd_m2_ciro_istanbul, ...
+    name: text("name").notNull(),
+    period: day("period").notNull(), // ayın ilk günü
+    value: doublePrecision("value").notNull(),
+    source: text("source").notNull(),
+    publishedAt: day("published_at"),
+    enteredBy: integer("entered_by"),
+  },
+  (t) => [uniqueIndex("external_series_uq").on(t.code, t.period)],
+);
+
+export const weatherDaily = pgTable(
+  "weather_daily",
+  {
+    mallId: integer("mall_id").notNull(),
+    date: day("date").notNull(),
+    tempMax: doublePrecision("temp_max").notNull(),
+    tempMin: doublePrecision("temp_min").notNull(),
+    precipitationMm: doublePrecision("precipitation_mm").notNull(),
+    snow: boolean("snow").notNull().default(false),
+  },
+  (t) => [uniqueIndex("weather_uq").on(t.mallId, t.date)],
+);
+
+export const calendarEvents = pgTable("calendar_events", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id"), // boşsa ulusal
+  kind: calendarKindEnum("kind").notNull(),
+  name: text("name").notNull(),
+  startDate: day("start_date").notNull(),
+  endDate: day("end_date").notNull(),
+  createdBy: integer("created_by"),
+});
+
+/** Bilinen nedenler: tadilat, kapalı gün, sayaç arızası, onaylı kampanya. İlgili bulguları bastırır. */
+export const unitClosures = pgTable("unit_closures", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  unitId: integer("unit_id").notNull(),
+  startDate: day("start_date").notNull(),
+  endDate: day("end_date").notNull(),
+  reason: closureReasonEnum("reason").notNull(),
+  note: text("note"),
+});
+
+/* ------------------------------------------------------------------ */
+/* Tahmin, kural, bulgu, risk                                          */
+/* ------------------------------------------------------------------ */
+
+export const analysisRuns = pgTable("analysis_runs", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull(),
+  modelVersion: text("model_version").notNull(),
+  status: text("status").notNull(), // calisiyor | tamamlandi | hatali
+  fromMonth: day("from_month").notNull(),
+  toMonth: day("to_month").notNull(),
+  stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
+  triggeredBy: integer("triggered_by"),
+  startedAt: ts("started_at").notNull().defaultNow(),
+  finishedAt: ts("finished_at"),
+});
+
+export const forecastsMonthly = pgTable(
+  "forecasts_monthly",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: integer("run_id").notNull().references(() => analysisRuns.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    month: day("month").notNull(),
+    declared: money("declared").notNull(),
+    peer: money("peer"),
+    traffic: money("traffic"),
+    regression: money("regression"),
+    weights: jsonb("weights").$type<{ peer: number; traffic: number; regression: number }>().notNull(),
+    expected: money("expected").notNull(),
+    lower: money("lower").notNull(),
+    upper: money("upper").notNull(),
+    coldStart: boolean("cold_start").notNull().default(false),
+  },
+  (t) => [uniqueIndex("forecasts_monthly_uq").on(t.runId, t.unitId, t.month)],
+);
+
+export const forecastsDaily = pgTable(
+  "forecasts_daily",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: integer("run_id").notNull(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    date: day("date").notNull(),
+    expected: money("expected").notNull(),
+    lower: money("lower").notNull(),
+    upper: money("upper").notNull(),
+  },
+  (t) => [index("forecasts_daily_unit_idx").on(t.unitId, t.date)],
+);
+
+export type RuleParams = Record<string, number>;
+
+/** Kural kataloğu: eşikler ekrandan değişir, her değişiklik denetim izine girer. */
+export const rules = pgTable("rules", {
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  dataSources: text("data_sources").notNull(),
+  certainty: certaintyEnum("certainty").notNull(),
+  action: text("action").notNull(),
+  phase: text("phase").notNull(), // MVP | Faz 2
+  enabled: boolean("enabled").notNull().default(true),
+  weight: doublePrecision("weight").notNull(),
+  params: jsonb("params").$type<RuleParams>().notNull(),
+  paramLabels: jsonb("param_labels").$type<Record<string, string>>().notNull().default({}),
+  version: integer("version").notNull().default(1),
+  updatedBy: integer("updated_by"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export const findings = pgTable(
+  "findings",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: integer("run_id").notNull().references(() => analysisRuns.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    month: day("month").notNull(),
+    ruleCode: text("rule_code").notNull(),
+    certainty: certaintyEnum("certainty").notNull(),
+    severity: doublePrecision("severity").notNull(),
+    metric: doublePrecision("metric"),
+    threshold: doublePrecision("threshold"),
+    gapAmount: money("gap_amount"),
+    message: text("message").notNull(),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    suppressed: boolean("suppressed").notNull().default(false),
+    suppressionReason: text("suppression_reason"),
+  },
+  (t) => [index("findings_run_unit_idx").on(t.runId, t.unitId, t.month)],
+);
+
+export type RiskExplanation = {
+  ruleCode: string;
+  certainty: "kesin" | "guclu" | "zayif";
+  weight: number;
+  severity: number;
+  contribution: number;
+  message: string;
+}[];
+
+export const riskScores = pgTable(
+  "risk_scores",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: integer("run_id").notNull().references(() => analysisRuns.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    month: day("month").notNull(),
+    probability: doublePrecision("probability").notNull(),
+    declared: money("declared").notNull(),
+    estTurnoverGap: money("est_turnover_gap").notNull(),
+    estRentLoss: money("est_rent_loss").notNull(),
+    priority: doublePrecision("priority").notNull(),
+    hasCertain: boolean("has_certain").notNull().default(false),
+    inRandomSample: boolean("in_random_sample").notNull().default(false),
+    explanation: jsonb("explanation").$type<RiskExplanation>().notNull(),
+  },
+  (t) => [uniqueIndex("risk_scores_uq").on(t.runId, t.unitId, t.month)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Vaka yönetimi                                                        */
+/* ------------------------------------------------------------------ */
+
+export const cases = pgTable("cases", {
+  id: serial("id").primaryKey(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  unitId: integer("unit_id").notNull(),
+  leaseId: integer("lease_id").notNull(),
+  month: day("month").notNull(),
+  title: text("title").notNull(),
+  status: caseStatusEnum("status").notNull().default("acik"),
+  origin: caseOriginEnum("origin").notNull(),
+  riskProbability: doublePrecision("risk_probability"),
+  estRentLoss: money("est_rent_loss"),
+  assignedTo: integer("assigned_to"),
+  openedBy: integer("opened_by"),
+  openedAt: ts("opened_at").notNull().defaultNow(),
+  closedAt: ts("closed_at"),
+  decision: caseDecisionEnum("decision"),
+  decisionNote: text("decision_note"),
+  additionalTurnover: money("additional_turnover"),
+  additionalRent: money("additional_rent"),
+});
+
+export const caseEvents = pgTable("case_events", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull().references(() => cases.id),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  kind: text("kind").notNull(), // olusturuldu | not | belge_talebi | kiraci_yaniti | yerinde_denetim | karar | durum
+  body: text("body").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  createdBy: integer("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** Kiracıya giden belge/açıklama talebi. Kiracı yalnız bu talebi görür, vakanın iç ayrıntısını görmez. */
+export const documentRequests = pgTable("document_requests", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull().references(() => cases.id),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  unitId: integer("unit_id").notNull(),
+  items: jsonb("items").$type<string[]>().notNull(),
+  message: text("message").notNull(),
+  dueDate: day("due_date").notNull(),
+  status: text("status").notNull().default("beklemede"), // beklemede | yanitlandi
+  responseText: text("response_text"),
+  respondedAt: ts("responded_at"),
+  respondedBy: integer("responded_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Ciro kirası tahakkuku                                               */
+/* ------------------------------------------------------------------ */
+
+export const accruals = pgTable(
+  "accruals",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    kind: accrualKindEnum("kind").notNull(),
+    periodStart: day("period_start").notNull(),
+    periodEnd: day("period_end").notNull(),
+    turnover: money("turnover").notNull(),
+    minRent: money("min_rent").notNull(),
+    turnoverRent: money("turnover_rent").notNull(),
+    payableRent: money("payable_rent").notNull(),
+    additionalRent: money("additional_rent").notNull(), // asgari kiranın üzerindeki ciro kirası farkı
+    alreadyInvoiced: money("already_invoiced").notNull().default(0),
+    status: accrualStatusEnum("status").notNull().default("taslak"),
+    caseId: integer("case_id"),
+    erpRef: text("erp_ref"),
+    approvedBy: integer("approved_by"),
+    approvedAt: ts("approved_at"),
+    exportedAt: ts("exported_at"),
+  },
+  (t) => [uniqueIndex("accruals_uq").on(t.leaseId, t.kind, t.periodStart, t.caseId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Kullanıcı, oturum, denetim izi                                      */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull().references(() => organizations.id),
+  tenantId: integer("tenant_id"),
+  unitIds: integer("unit_ids").array(), // kiracı mağaza kullanıcısı için yetkili birimler
+  mallIds: integer("mall_ids").array(), // boşsa organizasyonun tüm AVM'leri
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  title: text("title"),
+  passwordHash: text("password_hash").notNull(),
+  role: roleEnum("role").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  mfaEnabled: boolean("mfa_enabled").notNull().default(false),
+  kvkkAcknowledgedAt: ts("kvkk_acknowledged_at"),
+  lastLoginAt: ts("last_login_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // token'ın SHA-256 özeti
+  userId: integer("user_id").notNull().references(() => users.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
+/** Yalnız eklemeye açık, hash zinciriyle bağlı denetim izi. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: ts("at").notNull().defaultNow(),
+    orgId: integer("org_id"),
+    userId: integer("user_id"),
+    userEmail: text("user_email"),
+    role: text("role"),
+    mallId: integer("mall_id"),
+    ip: text("ip"),
+    action: text("action").notNull(),
+    entity: text("entity").notNull(),
+    entityId: text("entity_id"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    reason: text("reason"),
+    prevHash: text("prev_hash"),
+    hash: text("hash"),
+  },
+  (t) => [index("audit_log_org_at_idx").on(t.orgId, t.at)],
+);
+
+export const apiKeys = pgTable("api_keys", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull(),
+  mallId: integer("mall_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  name: text("name").notNull(),
+  keyPrefix: text("key_prefix").notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  scopes: text("scopes").array().notNull(),
+  createdBy: integer("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastUsedAt: ts("last_used_at"),
+  revokedAt: ts("revoked_at"),
+});

@@ -1,26 +1,93 @@
 @import "tailwindcss";
 
+/*
+ * Tasarım sistemi belirteçleri (design tokens).
+ * Yüzeyler ve mürekkepler nötr; vurgu rengi tek bir mavi. Durum renkleri (iyi/uyarı/ciddi/kritik)
+ * yalnız durum için kullanılır ve her zaman ikon + etiketle birlikte gösterilir.
+ * Grafik serileri, renk körlüğü doğrulamasından geçmiş sabit sıralı paletten gelir.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-canvas: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #f9fafb;
+  --color-ink: #14171c;
+  --color-ink-2: #454c59;
+  --color-ink-3: #646b78;
+  --color-line: #e4e7ec;
+  --color-line-strong: #cfd4dc;
+
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dce8fe;
+  --color-brand-200: #b9d0fb;
+  --color-brand-500: #2370cd;
+  --color-brand-600: #1b64be;
+  --color-brand-700: #1757ac;
+  --color-brand-800: #0f4a96;
+  --color-brand-900: #0e2f5e;
+
+  --color-nav: #0f1724;
+  --color-nav-2: #172235;
+  --color-nav-ink: #c8d1df;
+
+  --color-good: #0b7a24;
+  --color-good-bg: #e8f6eb;
+  --color-warn: #8a5a00;
+  --color-warn-bg: #fff4d6;
+  --color-serious: #a3420f;
+  --color-serious-bg: #fdeadf;
+  --color-critical: #b42324;
+  --color-critical-bg: #fde8e8;
+
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+  --color-series-6: #008a17;
+  --color-series-7: #6a4ce2;
+  --color-series-8: #ec4647;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-pop: 0 8px 24px rgba(16, 24, 40, 0.12);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@media print {
+  aside,
+  header[data-topbar],
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  body {
+    background: white;
+  }
 }

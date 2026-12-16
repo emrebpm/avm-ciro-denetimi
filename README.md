@@ -1,36 +1,188 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AVM Ciro Denetimi
 
-## Getting Started
+AVM yönetimlerinin kiracı cirolarını günlük toplayıp belgeyle, tahminle ve emsalle çapraz denetlediği SaaS uygulamasının MVP sürümü.
 
-First, run the development server:
+Kiracı beyanı portaldan, Excel'den ya da ÖKC/POS entegrasyonundan gelir. Sistem her mağaza-ay için tahmini ciroyu hesaplar, 15 kurallık motorla beyanı Z raporu, banka POS gün sonu, ziyaretçi sayısı ve emsal mağazalarla karşılaştırır, ardından bir risk skoru ve tahmini kira kaybı üretir. Denetçi riskli mağazalar için vaka açar, belge ister ve karar verir. Onaylanan fark, ciro kirası tahakkukuna dönüşür ve ERP'ye aktarılır.
+
+> Demo verisindeki tüm AVM, kiracı ve marka adları kurgusaldır.
+
+## İçindekiler
+
+- [Özellikler](#özellikler)
+- [Hızlı başlangıç](#hızlı-başlangıç)
+- [Demo hesapları](#demo-hesapları)
+- [Entegrasyon API'si](#entegrasyon-apisi)
+- [Komutlar](#komutlar)
+- [Proje yapısı](#proje-yapısı)
+- [Güvenlik ve KVKK](#güvenlik-ve-kvkk)
+- [MVP sınırları](#mvp-sınırları)
+
+Mimari ayrıntılar için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyasına bakın.
+
+## Özellikler
+
+**AVM yönetimi tarafı**
+
+| Ekran | Ne yapar |
+| --- | --- |
+| Genel bakış | Dönem cirosu, beyan uyumu, açık vakalar, risk dağılımı, AVM ve kategori trendleri |
+| Denetim masası | Mağaza-ay risk listesi: bulgu olasılığı, tahmini kira kaybı, öncelik, rastgele örneklem |
+| Mağazalar | Mağaza kartı: aylık ve günlük ciro, tahmin bandı, bulgular, risk geçmişi, sözleşme koşulları |
+| Vakalar | Vaka akışı: açık → belge istendi → yerinde denetim → karar → kapandı; kararla ek kira tahakkuku |
+| Beyanlar | 14 günlük beyan takip matrisi, eksik/geç beyanlar, kiracı düzeltme taleplerinin onayı |
+| Raporlar | Günlük, haftalık, aylık, çeyreklik ve yıllık rapor; mağaza, kategori, AVM ve kat kırılımı; geçen yıl ve TÜFE'den arındırılmış (reel) değişim; Excel çıktısı |
+| Ciro kirası | Aylık, yıl sonu ve denetim farkı tahakkukları, onay ve ERP'ye CSV aktarımı |
+| Sözleşmeler | Asgari kira, kademeli ciro kirası oranları, ciro tanımı, eşik ciro ve kira hesaplayıcı |
+| Veri kaynakları | Ziyaretçi sayacı, AYD ve TÜFE endeksleri, hava durumu, takvim (bayram, kampanya, okul) |
+| Entegrasyonlar | Kiracı API anahtarları, ÖKC ve POS cihazları, veri akışı izleme, cihaz simülatörü |
+| Yönetim | Kural ayarları (sürümlü, gerekçeli), model doğrulama ve analiz çalıştırma, kullanıcılar, denetim izi |
+
+**Kiracı portalı**
+
+- Günlük beyan formu: net ciro canlı hesaplanır, tahsilat toplamı net + KDV ile karşılaştırılır, eksik günler hatırlatılır.
+- Excel ile toplu beyan: şablon indirme, satır bazında doğrulama önizlemesi, onaylayınca işleme.
+- Z raporu ve POS gün sonu belgesi yükleme, AVM'nin belge taleplerine yanıt.
+- Kilitli beyanlar için düzeltme talebi (finans onayıyla yeni sürüm oluşur, eski sürüm saklanır).
+- Kendi cirosunun raporları ve merkez kullanıcılar için API anahtarı yönetimi.
+
+**Analitik**
+
+- Tahmini ciro: emsal m² verimliliği, ziyaretçi × dönüşüm × sepet zinciri ve log-log regresyondan oluşan topluluk tahmini. Demo verisinde aylık MAPE %5,8, %90 tahmin bandı kapsaması %89.
+- Kural motoru (15 MVP kuralı, R01–R23 kodlu katalog): kesin (belgeye dayalı), güçlü ve zayıf sinyaller. Bilinen kapanışlar (tadilat, sayaç arızası, onaylı kampanya) alarmı bastırır.
+- Risk skoru: `P = 1 − Π(1 − wᵢ·sᵢ)`; kesin bulgu skoru 90'ın üstüne taşır. Denetim önceliği = olasılık × tahmini kira kaybı. Kapasitenin %20'si rastgele örneklemle seçilir.
+
+## Hızlı başlangıç
+
+Gereksinimler: Node.js 22+, Docker (ya da 16+ sürümlü bir PostgreSQL).
 
 ```bash
+git clone https://github.com/emrebpm/avm-ciro-denetimi.git
+cd avm-ciro-denetimi
+npm install
+cp .env.example .env
+docker compose up -d db       # PostgreSQL 18; ilk açılışta avm_app rolünü oluşturur
+npm run db:setup              # şemayı sıfırlar, göçleri uygular, demo verisini ve analizi üretir (~15 sn)
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Uygulama http://localhost:3000 adresinde açılır.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Docker kullanmıyorsanız `db/init/01-roller.sql` dosyasını veritabanı sahibi rolüyle bir kez çalıştırın. Bu dosya, RLS'yi aşamayan `avm_app` uygulama rolünü oluşturur.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Ortam değişkenleri
 
-## Learn More
+| Değişken | Açıklama |
+| --- | --- |
+| `DATABASE_URL` | Uygulamanın kullandığı `avm_app` rolü. Tablo sahibi değildir ve RLS'yi aşamaz. |
+| `DATABASE_OWNER_URL` | Göç ve tohum verisi için tablo sahibi rol. |
+| `PRIVILEGED_IDLE_MINUTES` / `TENANT_IDLE_MINUTES` | Hareketsizlik süreleri (varsayılan 15 ve 120 dk). |
+| `DEMO_MODE` | `true` ise giriş ekranında demo hesapları listelenir. |
+| `DEMO_TODAY` | Uygulamanın "bugün" kabul ettiği tarih. Demo verisi bu tarihe göre üretilir (varsayılan 2026-12-16). Canlıda boş bırakın. |
+| `DEMO_API_KEY` | Tohum verisindeki örnek ERP anahtarı. Boşsa rastgele üretilir ve bir kez yazdırılır. |
 
-To learn more about Next.js, take a look at the following resources:
+## Demo hesapları
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Tüm hesapların şifresi `Demo2026!`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| E-posta | Rol | Gördüğü |
+| --- | --- | --- |
+| `admin@avm.example.com` | Sistem yöneticisi | Her şey, kullanıcı ve entegrasyon yönetimi |
+| `yonetim@avm.example.com` | AVM yönetimi | Panel, denetim, raporlar (salt okunur) |
+| `finans@avm.example.com` | Finans | Ciro kirası onayı, ERP aktarımı, düzeltme onayı, sözleşmeler |
+| `denetci@avm.example.com` | Denetçi | Denetim masası, vakalar, belge talebi, karar |
+| `analist@avm.example.com` | Analist | Kural ayarları, model doğrulama, dış veri yönetimi |
+| `lalezar@avm.example.com` | AVM yönetimi | Yalnız Lalezar AVM |
+| `magaza@modakuzey.example.com` | Kiracı mağaza | Yalnız kendi mağazası |
+| `merkez@modakuzey.example.com` | Kiracı merkez | Kiracının tüm mağazaları, Excel, API anahtarı |
+| `merkez@bereket.example.com` | Kiracı merkez | Bereket Market (API ile veri gönderen kiracı) |
+| `ymm@denetim.example.com` | Dış denetçi | Kiracının raporlarını salt okunur görür |
 
-## Deploy on Vercel
+Demo verisi: 2 AVM (Lalezar AVM İstanbul, Defne AVM İzmir), 39 kiracı, 57 mağaza, 1 Ocak 2025'ten 15 Aralık 2026'ya kadar yaklaşık 40 bin günlük beyan, Z raporları, POS gün sonları, saatlik ziyaretçi sayımı, endeksler, hava ve takvim verisi. Senaryolar arasında eksik beyan eden, Z raporunda boşluk bırakan, ÖKC dışı POS kullanan ve tadilat nedeniyle kapanan mağazalar vardır.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Entegrasyon API'si
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Kiracının ERP'si, ÖKC'si veya POS sağlayıcısı, portaldan üretilen API anahtarıyla veri gönderir. Anahtar yalnız bir kez gösterilir; veritabanında SHA-256 özeti saklanır.
+
+| Uç nokta | Yetki | Açıklama |
+| --- | --- | --- |
+| `POST /api/v1/beyan/gunluk` | `beyan:gunluk` | Günlük ciro beyanı |
+| `POST /api/v1/okc/z-raporu` | `okc:z_raporu` | ÖKC Z raporu |
+| `POST /api/v1/pos/gun-sonu` | `pos:gun_sonu` | Banka POS gün sonu |
+| `GET /api/v1/saglik` | — | Servis durumu |
+
+```bash
+curl -X POST http://localhost:3000/api/v1/okc/z-raporu \
+  -H "Authorization: Bearer avm_demo_bereket_erp_2026_ornek" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cihazSeriNo": "<Entegrasyonlar ekranındaki cihaz seri no>",
+    "isGunu": "2026-12-15", "zNo": 9001,
+    "kumulatifToplam": 98765432.10, "kdvHaricToplam": 110453.20, "kdvToplam": 6627.19,
+    "kartToplam": 98000, "nakitToplam": 19080.39, "fisAdedi": 318
+  }'
+```
+
+Yanıt kodları: `201` alındı, `400` geçersiz JSON, `401` anahtar geçersiz, `403` yetki kapsamı yok, `404` birim veya cihaz kiracıya ait değil, `409` aynı gün ya da aynı Z no tekrarı, `422` alan bazında doğrulama hatası.
+
+Kabul edilen her istek, gelen haliyle değiştirilemez ham kayıt olarak da saklanır. Aynı gün için ikinci beyan reddedilir; düzeltme portaldan talep edilir. Entegrasyonlar ekranındaki simülatör, gerçek bir cihaz olmadan aynı akışı dener.
+
+## Komutlar
+
+| Komut | Açıklama |
+| --- | --- |
+| `npm run dev` | Geliştirme sunucusu |
+| `npm run build` / `npm start` | Üretim derlemesi ve sunucusu |
+| `npm run db:setup` | Şemayı sıfırlar, göçleri uygular, demo verisini ve analizi üretir |
+| `npm run db:migrate` | Yalnız göçleri uygular (canlı ortam) |
+| `npm run db:generate` | Şema değişikliğinden yeni göç üretir (drizzle-kit) |
+| `npm test` | Birim testleri ve RLS entegrasyon testi (Vitest) |
+| `npm run lint` / `npm run typecheck` | ESLint ve TypeScript denetimi |
+
+CI (`.github/workflows/ci.yml`) her gönderimde PostgreSQL servisiyle lint, tip denetimi, tohum verisi, testler ve üretim derlemesini çalıştırır.
+
+## Proje yapısı
+
+```
+src/
+  app/                 Next.js App Router sayfaları
+    (app)/             Oturum gerektiren ekranlar (AVM tarafı ve /portal)
+    api/v1/            Kiracı entegrasyon API'si
+    api/               Excel, CSV ve ERP çıktıları
+    giris/             Giriş ekranı
+  components/          Arayüz kiti, grafikler, formlar, yerleşim
+  domain/              Saf iş mantığı (veritabanına dokunmaz, birim testli)
+    rent.ts            Ciro kirası, kademeler, eşik ciro
+    forecast/          Tahmini ciro modelleri
+    rules/             Kural kataloğu ve motoru (R01–R23)
+    risk.ts            Risk skoru ve rastgele örneklem
+    ingest/            Beyan, Z raporu ve POS doğrulama şemaları
+  server/
+    queries/           Ekran sorguları (yetki kapsamıyla)
+    actions/           Sunucu eylemleri (form gönderimleri)
+    services/          Analiz ve veri alım servisleri
+    audit.ts           Denetim izi
+  db/                  Drizzle şeması, bağlantı ve kapsamlı işlem (withScope)
+  lib/                 Tarih, biçimlendirme, oturum ve yetki
+drizzle/               SQL göçleri (şema, RLS politikaları, tetikleyiciler)
+scripts/seed/          Tohumlanmış, tekrarlanabilir demo verisi üretici
+tests/                 Birim ve entegrasyon testleri
+```
+
+## Güvenlik ve KVKK
+
+- **Veri yalıtımı veritabanında:** Uygulama, RLS'yi aşamayan `avm_app` rolüyle bağlanır. Her istek kullanıcının organizasyon, AVM, kiracı ve birim kapsamını işlem başına ayarlar; politikalar kapsam dışındaki satırları gizler ve yazmayı engeller. Kod hatası olsa bile kiracı başka kiracının verisini göremez (entegrasyon testi bunu doğrular).
+- **Rol bazlı yetki:** 8 rol. Görevler ayrılığı uygulanır: denetçi kira onaylamaz, finans kural değiştirmez, analist vaka yönetmez.
+- **Değiştirilemez denetim izi:** Her yazma işlemi, önceki kaydın SHA-256 özetine bağlanan bir kayıt üretir. Güncelleme ve silme tetikleyiciyle engellenir; zincir bütünlüğü ekrandan doğrulanır.
+- **Beyan kilidi:** Kapanan dönemin beyanları değiştirilemez; düzeltme yeni sürüm olarak eklenir, eski sürüm saklanır.
+- **Oturum:** 256 bitlik rastgele belirteç `HttpOnly` çerezde taşınır, veritabanında yalnız SHA-256 özeti tutulur; ayrıcalıklı rollerde 15 dakikalık hareketsizlik süresi.
+- **Veri minimizasyonu:** Kiracı verisi şirket düzeyindedir; kişisel veri yalnız kullanıcı hesaplarındadır. Kart verisi yalnız gün sonu toplamı olarak alınır, kart numarası hiçbir yerde tutulmaz.
+
+## MVP sınırları
+
+Bu sürüm demo ve pilot amaçlıdır. Bir sonraki fazda planlananlar:
+
+- Yüklenen belge dosyalarının içeriği saklanmaz; yalnız dosya adı ve beyan edilen tutarlar kaydedilir. Nesne depolama ve Z raporu OCR'ı Faz 2'dedir.
+- Çok faktörlü kimlik doğrulama (MFA) alanı veride vardır, doğrulama akışı Faz 2'dedir.
+- Analiz isteğe bağlı ve tohum sırasında çalışır; zamanlanmış gece işi Faz 2'dedir.
+- ÖKC ve POS entegrasyonu API sözleşmesi ve simülatörle gösterilir; gerçek cihaz ve banka bağlantıları pilot sırasında kurulur.
+- Dış veriler (ziyaretçi, AYD, TÜFE, hava) demo verisidir; canlıda ilgili sağlayıcılardan otomatik çekilir.

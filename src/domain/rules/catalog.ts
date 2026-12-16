@@ -1,0 +1,218 @@
+/**
+ * Kural kataloğu (gereksinim belgesi, "Çapraz denetim" bölümü).
+ * Eşikler başlangıç önerisidir; pilot AVM verisiyle kalibre edilir ve ekrandan değiştirilebilir.
+ * M: değiştirilmiş z-skoru (medyan ve MAD ile).
+ */
+import type { Certainty } from "@/domain/analytics/types";
+
+export type RuleDefinition = {
+  code: string;
+  name: string;
+  description: string;
+  dataSources: string;
+  certainty: Certainty;
+  action: string;
+  phase: "MVP" | "Faz 2";
+  weight: number;
+  params: Record<string, number>;
+  paramLabels: Record<string, string>;
+};
+
+export const RULE_CATALOG: RuleDefinition[] = [
+  {
+    code: "R01",
+    name: "Beyan, banka POS kart tutarının altında",
+    description: "Beyan edilen net ciro, banka POS gün sonu kart tahsilatının KDV hariç karşılığından düşük.",
+    dataSources: "Banka POS gün sonu",
+    certainty: "kesin",
+    action: "Fark tahakkuku, açıklama talebi",
+    phase: "MVP",
+    weight: 1,
+    params: { tolerans: 0.005 },
+    paramLabels: { tolerans: "Aylık fark toleransı (oran)" },
+  },
+  {
+    code: "R02",
+    name: "Beyan, Z raporu net toplamının altında",
+    description: "Beyan edilen net ciro, aynı günlerin Z raporu net toplamından düşük.",
+    dataSources: "Z raporu",
+    certainty: "kesin",
+    action: "Fark tahakkuku",
+    phase: "MVP",
+    weight: 1,
+    params: { tolerans: 0.005 },
+    paramLabels: { tolerans: "Aylık fark toleransı (oran)" },
+  },
+  {
+    code: "R03",
+    name: "POS kart tutarı Z raporundaki kart kırılımından yüksek",
+    description: "Banka POS'tan geçen kart tahsilatı Z raporundaki kart toplamını aşıyor: ÖKC dışı POS şüphesi.",
+    dataSources: "Z raporu, banka POS",
+    certainty: "guclu",
+    action: "ÖKC dışı POS şüphesi, yerinde denetim",
+    phase: "MVP",
+    weight: 0.45,
+    params: { tolerans: 0.01 },
+    paramLabels: { tolerans: "Fark eşiği (oran)" },
+  },
+  {
+    code: "R04",
+    name: "Z sayaç numarasında boşluk veya tekrar",
+    description: "Bir cihazın ardışık Z raporu numaralarında atlama ya da tekrar var.",
+    dataSources: "Z serisi",
+    certainty: "kesin",
+    action: "Eksik günün Z raporunu iste",
+    phase: "MVP",
+    weight: 1,
+    params: { minAdet: 1 },
+    paramLabels: { minAdet: "En az eksik/tekrar adedi" },
+  },
+  {
+    code: "R05",
+    name: "Kümülatif toplam farkı gün toplamına eşit değil",
+    description: "Ardışık Z raporlarının kümülatif toplam farkı, raporlanan günlük toplamla uyuşmuyor.",
+    dataSources: "Ardışık Z raporları",
+    certainty: "kesin",
+    action: "Mali hafıza raporu iste",
+    phase: "MVP",
+    weight: 1,
+    params: { toleransTL: 1 },
+    paramLabels: { toleransTL: "Tolerans (TL)" },
+  },
+  {
+    code: "R06",
+    name: "Fiş adedi Z raporuyla uyuşmuyor",
+    description: "Beyandaki fiş adedi, Z raporundaki geçerli fiş adedinden farklı.",
+    dataSources: "Beyan, Z raporu",
+    certainty: "guclu",
+    action: "Açıklama iste",
+    phase: "MVP",
+    weight: 0.3,
+    params: { minGun: 1 },
+    paramLabels: { minGun: "En az uyumsuz gün" },
+  },
+  {
+    code: "R07",
+    name: "Mağaza faal, beyan sıfır veya eksik",
+    description: "AVM açık ve mağazada elektrik tüketimi var, ancak beyan sıfır ya da girilmemiş.",
+    dataSources: "Sayaç, elektrik alt sayacı",
+    certainty: "guclu",
+    action: "Açıklama iste",
+    phase: "MVP",
+    weight: 0.4,
+    params: { minGun: 1, faaliyetOrani: 0.4 },
+    paramLabels: { minGun: "En az gün", faaliyetOrani: "Faal sayılma eşiği (medyan tüketime oran)" },
+  },
+  {
+    code: "R08",
+    name: "Nakit payı kategori emsalinin çok altında",
+    description: "Nakit tahsilat payı kategori emsallerinden belirgin düşük; karttan ima edilen ciro beyanı aşıyor.",
+    dataSources: "Beyan kırılımı, banka POS",
+    certainty: "guclu",
+    action: "İnceleme",
+    phase: "MVP",
+    weight: 0.4,
+    params: { mEsigi: -3.5, imaEdilenAcik: 0.05 },
+    paramLabels: { mEsigi: "M eşiği", imaEdilenAcik: "İma edilen açık eşiği (oran)" },
+  },
+  {
+    code: "R09",
+    name: "Aylık beyan tahmin aralığının altında",
+    description: "Aylık beyan, birleşik tahminin %90 güven aralığının alt sınırının altında.",
+    dataSources: "Tahmin modeli",
+    certainty: "guclu",
+    action: "İnceleme listesi",
+    phase: "MVP",
+    weight: 0.35,
+    params: { kapaliGunBastirma: 5 },
+    paramLabels: { kapaliGunBastirma: "Bastırma için en az kapalı gün" },
+  },
+  {
+    code: "R14",
+    name: "İade oranı yüksek",
+    description: "İade / brüt satış oranı kategori emsallerine göre aykırı yüksek.",
+    dataSources: "Beyan",
+    certainty: "zayif",
+    action: "Açıklama iste",
+    phase: "MVP",
+    weight: 0.12,
+    params: { mEsigi: 3.5 },
+    paramLabels: { mEsigi: "M eşiği" },
+  },
+  {
+    code: "R16",
+    name: "Brüt − iade − indirim, net cirodan farklı",
+    description: "Beyandaki tutarlar kendi içinde tutarsız.",
+    dataSources: "Beyan",
+    certainty: "kesin",
+    action: "Girişte engelle, düzeltme iste",
+    phase: "MVP",
+    weight: 1,
+    params: { toleransTL: 0.01 },
+    paramLabels: { toleransTL: "Tolerans (TL)" },
+  },
+  {
+    code: "R17",
+    name: "m² verimliliği emsalin çok altında",
+    description: "Mağazanın m² başına cirosu kategori emsallerinin çok altında.",
+    dataSources: "Emsal grup",
+    certainty: "zayif",
+    action: "İzleme",
+    phase: "MVP",
+    weight: 0.1,
+    params: { mEsigi: -3.5 },
+    paramLabels: { mEsigi: "M eşiği" },
+  },
+  {
+    code: "R20",
+    name: "Yuvarlak sayılarda fazlalık",
+    description: "Son 180 günün beyanlarında 100'ün katı tutarlar beklenenden (%1) anlamlı fazla.",
+    dataSources: "Günlük beyan",
+    certainty: "zayif",
+    action: "Not",
+    phase: "MVP",
+    weight: 0.08,
+    params: { minGozlem: 100, pDegeri: 0.01 },
+    paramLabels: { minGozlem: "En az gözlem (n)", pDegeri: "Anlamlılık (p)" },
+  },
+  {
+    code: "R23",
+    name: "Geç beyan veya sık düzeltme",
+    description: "Ay içinde geç girilen beyan ve düzeltme talebi sayısı eşiği aşıyor.",
+    dataSources: "Sistem kaydı",
+    certainty: "zayif",
+    action: "Not",
+    phase: "MVP",
+    weight: 0.06,
+    params: { esik: 2 },
+    paramLabels: { esik: "Aylık en fazla adet" },
+  },
+  {
+    code: "R10",
+    name: "Ciro/ziyaretçi oranında kalıcı düşüş",
+    description: "Değişim noktası analizi (PELT) ile açıklanamayan kalıcı düşüş.",
+    dataSources: "Sayaç, beyan",
+    certainty: "guclu",
+    action: "İnceleme",
+    phase: "Faz 2",
+    weight: 0.35,
+    params: { dusus: 0.15 },
+    paramLabels: { dusus: "Kalıcı düşüş eşiği" },
+  },
+  {
+    code: "R11",
+    name: "Ciro kirası eşiğinin hemen altında yığılma",
+    description: "12 ayın en az 3'ü eşiğin %95-100 bandında ya da portföyde anlamlı yığılma.",
+    dataSources: "Aylık beyanlar",
+    certainty: "zayif",
+    action: "İnceleme",
+    phase: "Faz 2",
+    weight: 0.1,
+    params: { bantAlt: 0.95, minAy: 3 },
+    paramLabels: { bantAlt: "Bant alt sınırı", minAy: "En az ay" },
+  },
+];
+
+export const MVP_RULE_CODES = RULE_CATALOG.filter((r) => r.phase === "MVP").map((r) => r.code);
+
+export const CERTAINTY_LABELS: Record<Certainty, string> = { kesin: "Kesin", guclu: "Güçlü", zayif: "Zayıf" };

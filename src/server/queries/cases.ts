@@ -1,0 +1,92 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { withScope } from "@/db/scoped";
+import type { AuthUser } from "@/lib/auth/session";
+import type { RiskExplanation } from "@/db/schema";
+import { latestRun, mallIn, one, rows } from "./common";
+
+export type CaseRow = {
+  id: number;
+  title: string;
+  status: string;
+  origin: string;
+  month: string;
+  brand: string;
+  unit_code: string;
+  unit_id: number;
+  mall: string;
+  risk_probability: number | null;
+  est_rent_loss: number | null;
+  decision: string | null;
+  additional_rent: number | null;
+  opened_at: Date;
+  closed_at: Date | null;
+  assignee: string | null;
+  pending_docs: number;
+};
+
+export async function getCases(user: AuthUser, mallIds: number[], status?: string) {
+  return withScope(user.scope, async (tx) => {
+    const cond = status === "acik" ? sql`c.status <> 'kapandi'` : status === "kapandi" ? sql`c.status = 'kapandi'` : sql`true`;
+    const list = await rows<CaseRow>(
+      tx,
+      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, b.name as brand, u.code as unit_code, u.id as unit_id, m.name as mall,
+                 c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.additional_rent::float8, c.opened_at, c.closed_at, us.name as assignee,
+                 (select count(*) from document_requests d where d.case_id = c.id and d.status = 'beklemede')::int as pending_docs
+          from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join units u on u.id = c.unit_id join malls m on m.id = c.mall_id
+          left join users us on us.id = c.assigned_to
+          where ${mallIn("c.mall_id", mallIds)} and ${cond}
+          order by (c.status = 'kapandi'), c.opened_at desc`,
+    );
+    const counts = await one<{ open: number; closed: number; recovered: number; verified: number; decided: number }>(
+      tx,
+      sql`select count(*) filter (where status <> 'kapandi')::int as open, count(*) filter (where status = 'kapandi')::int as closed,
+                 coalesce(sum(additional_rent) filter (where status = 'kapandi'),0)::float8 as recovered,
+                 count(*) filter (where decision in ('dogrulandi','kismen_dogrulandi'))::int as verified,
+                 count(*) filter (where decision is not null)::int as decided
+          from cases where ${mallIn("mall_id", mallIds)}`,
+    );
+    return { list, counts: counts! };
+  });
+}
+
+export async function getCase(user: AuthUser, id: number) {
+  return withScope(user.scope, async (tx) => {
+    const c = await one<CaseRow & { lease_id: number; tenant: string; decision_note: string | null; additional_turnover: number | null; category: string; net_m2: number }>(
+      tx,
+      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, b.name as brand, u.code as unit_code, u.id as unit_id, u.net_m2, m.name as mall, cat.name as category,
+                 c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.decision_note, c.additional_turnover::float8, c.additional_rent::float8, c.opened_at, c.closed_at,
+                 us.name as assignee, c.lease_id, t.legal_name as tenant, 0 as pending_docs
+          from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join categories cat on cat.id = b.category_id
+          join units u on u.id = c.unit_id join malls m on m.id = c.mall_id join tenants t on t.id = c.tenant_id
+          left join users us on us.id = c.assigned_to where c.id = ${id}`,
+    );
+    if (!c) return null;
+    const events = await rows<{ id: number; kind: string; body: string; data: Record<string, unknown>; created_at: Date; author: string | null; author_role: string | null }>(
+      tx,
+      sql`select e.id, e.kind, e.body, e.data, e.created_at, u.name as author, u.role::text as author_role
+          from case_events e left join users u on u.id = e.created_by where e.case_id = ${id} order by e.created_at, e.id`,
+    );
+    const docs = await rows<{ id: number; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null }>(
+      tx,
+      sql`select id, items, message, due_date::text, status, response_text, responded_at from document_requests where case_id = ${id} order by created_at`,
+    );
+    const run = await latestRun(tx, user.orgId);
+    const risk = run
+      ? await one<{ probability: number; declared: number; est_turnover_gap: number; est_rent_loss: number; explanation: RiskExplanation }>(
+          tx,
+          sql`select probability, declared::float8, est_turnover_gap::float8, est_rent_loss::float8, explanation from risk_scores where run_id = ${run.id} and unit_id = ${c.unit_id} and month = ${c.month}`,
+        )
+      : null;
+    const evidenceRows = await rows<{ kind: string; n: number; net: number | null; card: number | null }>(
+      tx,
+      sql`select kind::text, count(*)::int as n, sum(net_total)::float8 as net, sum(card_total)::float8 as card from evidence
+          where unit_id = ${c.unit_id} and business_date between ${c.month} and (${c.month}::date + interval '1 month - 1 day') group by kind`,
+    );
+    const accrual = await one<{ id: number; status: string; additional_rent: number; turnover: number }>(
+      tx,
+      sql`select id, status::text, additional_rent::float8, turnover::float8 from accruals where case_id = ${id} limit 1`,
+    );
+    return { c, events, docs, risk, evidence: evidenceRows, accrual };
+  });
+}

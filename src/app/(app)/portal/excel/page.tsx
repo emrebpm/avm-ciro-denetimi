@@ -1,0 +1,141 @@
+import { Download } from "lucide-react";
+import { requirePermission } from "@/lib/auth/session";
+import { getIngestBatches } from "@/server/queries/portal";
+import { confirmBatch, uploadExcel } from "@/server/actions/portal";
+import { withScope } from "@/db/scoped";
+import { rows } from "@/server/queries/common";
+import { sql } from "drizzle-orm";
+import { formatDate, formatDateTime, formatNumber, formatTL } from "@/lib/format";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { LinkButton } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
+import { UploadForm } from "@/components/forms/upload-form";
+import { DecisionForm } from "@/components/forms/decision-form";
+
+export const metadata = { title: "Excel ile yükleme" };
+
+const STATUS: Record<string, { label: string; tone: "warn" | "good" | "neutral" | "critical" | "brand" }> = {
+  onizleme: { label: "Onay bekliyor", tone: "warn" },
+  onaylandi: { label: "Onaylandı", tone: "good" },
+  islendi: { label: "İşlendi", tone: "good" },
+  reddedildi: { label: "İptal edildi", tone: "neutral" },
+  hatali: { label: "Hatalı", tone: "critical" },
+};
+
+export default async function ExcelPage() {
+  const user = await requirePermission("beyan.toplu");
+  const batches = await getIngestBatches(user);
+  const pending = batches.find((b) => b.status === "onizleme");
+  const preview = pending
+    ? await withScope(user.scope, (tx) => rows<{ payload: Record<string, number | string> }>(tx, sql`select payload from raw_records where batch_id = ${pending.id} order by id limit 50`))
+    : [];
+
+  return (
+    <>
+      <PageHeader
+        title="Excel ile yükleme"
+        description="Birden çok gün veya mağaza için beyanları tek dosyayla gönderin. Dosya önce doğrulanır; onayladığınızda beyan olarak işlenir."
+        actions={
+          <LinkButton href="/api/portal/sablon" prefetch={false}>
+            <Download className="size-4" aria-hidden /> Şablonu indir
+          </LinkButton>
+        }
+      />
+      <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
+        <Card>
+          <CardHeader title="1. Dosyayı yükleyin" description="Şablondaki sütun başlıklarını değiştirmeyin; birim kodları sizin için doldurulmuştur" />
+          <CardBody>
+            <UploadForm action={uploadExcel} accept=".xlsx" label="Beyan dosyasını seçin (.xlsx)" />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="2. Önizleme ve onay" description={pending ? `${pending.file_name} · ${formatDateTime(pending.created_at)}` : "Onay bekleyen yükleme yok"} />
+          {pending ? (
+            <CardBody className="space-y-4">
+              <div className="flex flex-wrap gap-2 text-[13px]">
+                <Badge tone="good">{formatNumber(pending.valid_count)} geçerli satır</Badge>
+                {pending.error_count ? <Badge tone="critical">{formatNumber(pending.error_count)} hata</Badge> : null}
+              </div>
+              {pending.errors.length ? (
+                <Callout tone="critical" title="Hatalı satırlar işlenmez">
+                  <ul className="mt-1 space-y-0.5">
+                    {pending.errors.slice(0, 10).map((e, i) => (
+                      <li key={i}>
+                        Satır {e.row}: {e.message}
+                      </li>
+                    ))}
+                  </ul>
+                </Callout>
+              ) : null}
+              <TableWrap className="max-h-72 overflow-y-auto rounded-[var(--radius-control)] border border-line">
+                <Table>
+                  <THead className="sticky top-0">
+                    <tr>
+                      <TH>Satır</TH>
+                      <TH>Birim</TH>
+                      <TH>Gün</TH>
+                      <TH numeric>Net</TH>
+                      <TH numeric>KDV</TH>
+                      <TH numeric>Fiş</TH>
+                    </tr>
+                  </THead>
+                  <tbody>
+                    {preview.map((p, i) => (
+                      <TR key={i}>
+                        <TD>{p.payload.row}</TD>
+                        <TD>{p.payload.birimKodu}</TD>
+                        <TD>{formatDate(String(p.payload.isGunu))}</TD>
+                        <TD numeric>{formatTL(Number(p.payload.net), 2)}</TD>
+                        <TD numeric>{formatTL(Number(p.payload.kdv), 2)}</TD>
+                        <TD numeric>{p.payload.fisAdedi}</TD>
+                      </TR>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+              <DecisionForm action={confirmBatch} hidden={{ batchId: pending.id }} approveLabel={`${pending.valid_count} beyanı gönder`} rejectLabel="İptal et" notePlaceholder="Not (isteğe bağlı)" />
+            </CardBody>
+          ) : (
+            <CardBody className="text-[13px] text-ink-3">Dosya yüklediğinizde satırlar burada listelenir.</CardBody>
+          )}
+        </Card>
+      </div>
+      <Card className="mt-4">
+        <CardHeader title="Yükleme geçmişi" />
+        <TableWrap>
+          <Table>
+            <THead>
+              <tr>
+                <TH>Zaman</TH>
+                <TH>Dosya</TH>
+                <TH>Durum</TH>
+                <TH numeric>Geçerli / işlenen</TH>
+                <TH numeric>Hata</TH>
+                <TH>Not</TH>
+              </tr>
+            </THead>
+            <tbody>
+              {batches.map((b) => (
+                <TR key={b.id}>
+                  <TD className="whitespace-nowrap">{formatDateTime(b.created_at)}</TD>
+                  <TD>{b.file_name}</TD>
+                  <TD>
+                    <Badge tone={STATUS[b.status]?.tone ?? "neutral"}>{STATUS[b.status]?.label ?? b.status}</Badge>
+                  </TD>
+                  <TD numeric>{formatNumber(b.valid_count)}</TD>
+                  <TD numeric>{formatNumber(b.error_count)}</TD>
+                  <TD className="max-w-[360px] truncate text-[12.5px] text-ink-3" title={b.errors.map((e) => `Satır ${e.row}: ${e.message}`).join("\n")}>
+                    {b.errors[0] ? `Satır ${b.errors[0].row}: ${b.errors[0].message}` : "—"}
+                  </TD>
+                </TR>
+              ))}
+            </tbody>
+          </Table>
+        </TableWrap>
+      </Card>
+    </>
+  );
+}

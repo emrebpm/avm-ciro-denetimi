@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797414347025,
+      "tag": "0000_temel_sema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797414380973,
+      "tag": "0001_rls_ve_denetim_izi",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797415385509,
+      "tag": "0002_kapsam_fonksiyonlari",
+      "breakpoints": true
+    }
+  ]
+}

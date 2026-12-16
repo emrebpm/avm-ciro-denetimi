@@ -10,7 +10,9 @@ Demo ile aynı projede ("alert-respect") iki yeni kaynak:
 
 1. **Postgres-pilot**: yeni PostgreSQL veritabanı (demo veritabanından tamamen ayrı).
 2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`main`** (demo ile aynı), "Wait for CI" açık,
-   sağlık yolu `/api/v1/saglik`, EU West (Amsterdam).
+   sağlık yolu `/api/v1/saglik`, EU West (Amsterdam). **Serverless (uyku) açık**: ~10 dakika istek gelmezse servis
+   uyur, ilk istekte birkaç saniyede uyanır; uyurken bildirim zamanlayıcısı çalışmaz. Müşteri pilotu düzenli
+   kullanmaya başlayınca (hatırlatma ve haftalık özet gerekiyorsa) Settings → Serverless kapatılır.
    Alan adı: Squarespace'te CNAME `pilot` → `z6kmxplc.up.railway.app` ve TXT `_railway-verify.pilot`.
 
 Servis değişkenleri:

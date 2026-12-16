@@ -118,6 +118,19 @@ export const EXPLAIN = {
     ],
     source: "Mağazanın kendi beyan geçmişi",
   },
+  plan_faydasi: {
+    title: "Denetim planı: beklenen fayda",
+    formula: "Fayda = P × Test gücü × max(Bilinen kira etkisi, Maruziyet) × 1,5 yıl",
+    steps: [
+      "P, karnedeki uyum riskidir (en az %2): hiç işaret vermeyen kiracı da eksik beyan edebilir.",
+      "Maruziyet: kiracı son 12 ayda cirosunun %5'ini beyan dışında bıraksaydı asgari kira ve kademelere göre doğacak ek kira.",
+      "Test gücü bulma olasılığıdır: masa başı %30, belge ve mutabakat %55, yerinde gözlem %70, tam denetim %90.",
+      "Maliyet = test günü × denetçi günü ücreti. Fayda maliyetten büyükse en yüksek net faydalı test seçilir.",
+      "Kesin işaret en az belge talebi, E notu en az yerinde gözlem, D notu en az masa başı inceleme gerektirir.",
+      "Kapasite aşılırsa oranı düşük kalem daha ucuz teste iner ya da çıkar; plan dışındakilerden rastgele örneklem alınır.",
+    ],
+    source: "Kiracı karnesi, sözleşme kademeleri ve vaka geçmişi · src/domain/audit-plan.ts",
+  },
 } satisfies Record<string, ExplainEntry>;
 
 export type ExplainTopic = keyof typeof EXPLAIN;

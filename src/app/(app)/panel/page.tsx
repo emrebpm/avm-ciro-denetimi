@@ -116,7 +116,11 @@ export default async function PanelPage() {
           value={`${d.kpi.declared} / ${d.kpi.expected}`}
           hint={`${d.kpi.expected - d.kpi.declared} eksik · ${d.kpi.late} geç · son gün ${formatDate(d.kpi.dueDate)}`}
         />
-        <Stat label="Belgesi olan ciro payı" value={formatPercent(d.kpi.evidenceShare)} hint="Z raporu veya banka POS kaydı olan mağazaların cirosu; mutabakat sonucu değildir" />
+        <Stat
+          label="Z raporu olan ciro payı"
+          value={formatPercent(d.kpi.evidence.zShare)}
+          hint={<EvidenceSplit e={d.kpi.evidence} />}
+        />
         <Stat
           label="Zamanında beyan oranı"
           value={formatPercent(d.kpi.onTimeShare)}
@@ -399,5 +403,25 @@ function CertainList({ items, canOpen }: { items: CertainRow[]; canOpen: boolean
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Belge kapsamı: Z raporu olan, yalnız banka POS'u olan (nakit doğrulanamaz) ve belgesiz ciro; şerit + açıklama. */
+function EvidenceSplit({ e }: { e: { zShare: number | null; posShare: number | null; noneShare: number | null; zUnits: number; posUnits: number; noneUnits: number } }) {
+  if (e.zShare == null) return <>Bu ay beyan yok</>;
+  const seg = [
+    { w: e.zShare, cls: "bg-brand-500", label: `Z raporu ${e.zUnits} mağaza` },
+    { w: e.posShare ?? 0, cls: "bg-warn", label: `yalnız POS ${e.posUnits} mağaza` },
+    { w: e.noneShare ?? 0, cls: "bg-critical", label: `belgesiz ${e.noneUnits} mağaza` },
+  ];
+  return (
+    <span className="block">
+      <span className="mt-1 mb-1 flex h-1.5 w-full overflow-hidden rounded-[2px] bg-line" aria-hidden>
+        {seg.map((x) => (x.w > 0 ? <span key={x.cls} className={x.cls} style={{ width: `${(x.w * 100).toFixed(1)}%` }} /> : null))}
+      </span>
+      <span className="block">
+        yalnız POS {formatPercent(e.posShare, 1)} ({e.posUnits} mağaza, nakit doğrulanamaz) · belgesiz {formatPercent(e.noneShare, 1)} ({e.noneUnits})
+      </span>
+    </span>
   );
 }

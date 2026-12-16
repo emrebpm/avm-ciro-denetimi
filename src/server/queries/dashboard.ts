@@ -21,16 +21,28 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
 
     const [cur, prev] = await Promise.all([sumNet(month), sumNet(lyMonth)]);
 
-    const evidence = await one<{ matched: number; total: number; ontime: number; cnt: number; expected: number }>(
+    // Belge kapsamı üç dilimde: Z raporu olan, yalnız banka POS kaydı olan (nakit satış doğrulanamaz) ve hiç belgesi olmayan ciro.
+    const evidence = await one<{ matched: number; z_net: number; pos_net: number; z_units: number; pos_units: number; none_units: number; total: number; ontime: number; cnt: number; expected: number }>(
       tx,
-      sql`select
-            coalesce(sum(d.net) filter (where exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind in ('z_raporu', 'pos_gun_sonu'))),0)::float8 as matched,
+      sql`with d as (
+            select d.*,
+                   exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'z_raporu') as has_z,
+                   exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'pos_gun_sonu') as has_pos
+            from declarations d
+            where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)}
+          )
+          select
+            coalesce(sum(d.net) filter (where has_z or has_pos),0)::float8 as matched,
+            coalesce(sum(d.net) filter (where has_z),0)::float8 as z_net,
+            coalesce(sum(d.net) filter (where has_pos and not has_z),0)::float8 as pos_net,
+            count(*) filter (where has_z)::int as z_units,
+            count(*) filter (where has_pos and not has_z)::int as pos_units,
+            count(*) filter (where not has_z and not has_pos)::int as none_units,
             coalesce(sum(d.net),0)::float8 as total,
             count(*) filter (where not d.is_late and coalesce(d.first_submitted_at, d.submitted_at) <= (${periodDueDate("aylik", month)}::date + 1)::timestamptz)::int as ontime,
             count(*)::int as cnt,
             (select count(*)::int from leases l where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}) as expected
-          from declarations d
-          where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)}`,
+          from d`,
     );
 
     const casesOpen = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status <> 'kapandi' and ${mallIn("mall_id", mallIds)}`);
@@ -149,6 +161,14 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
         late: evidence ? evidence.cnt - evidence.ontime : 0,
         dueDate: periodDueDate("aylik", month),
         evidenceShare: evidence?.total ? evidence.matched / evidence.total : null,
+        evidence: {
+          zShare: evidence?.total ? evidence.z_net / evidence.total : null,
+          posShare: evidence?.total ? evidence.pos_net / evidence.total : null,
+          noneShare: evidence?.total ? (evidence.total - evidence.z_net - evidence.pos_net) / evidence.total : null,
+          zUnits: evidence?.z_units ?? 0,
+          posUnits: evidence?.pos_units ?? 0,
+          noneUnits: evidence?.none_units ?? 0,
+        },
         // Zamanında beyan oranı: payda süresi dolmuş tüm yükümlülükler (beyan vermeyen de dahil).
         onTime: evidence?.ontime ?? 0,
         onTimeShare: evidence?.expected ? evidence.ontime / evidence.expected : null,

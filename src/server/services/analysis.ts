@@ -14,6 +14,7 @@ import { buildPanel, modelSummary, rollingPanelForecasts } from "@/domain/foreca
 import { computeStatTests } from "./stat-tests";
 import { reconciliationFindings } from "./reconciliation";
 import { omnichannelFindings } from "./omnichannel";
+import { toIstanbulDateString } from "@/lib/format";
 import type {
   ActivityRow,
   AnalysisInput,
@@ -148,7 +149,7 @@ export async function loadAnalysisInput(
     .select({ unitId: s.correctionRequests.unitId, date: s.correctionRequests.requestedAt })
     .from(s.correctionRequests)
     .where(inArray(s.correctionRequests.mallId, mallIds));
-  for (const c of corrections) bump(c.unitId, monthStart(c.date.toISOString().slice(0, 10)), "corrections");
+  for (const c of corrections) bump(c.unitId, monthStart(toIstanbulDateString(c.date)), "corrections");
 
   const evRows = await db
     .select({

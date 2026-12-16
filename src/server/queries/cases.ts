@@ -23,7 +23,10 @@ export type CaseRow = {
   opened_at: Date;
   closed_at: Date | null;
   assignee: string | null;
+  assigned_to: number | null;
   pending_docs: number;
+  /** Bekleyen belge talebinin en yakın son günü. */
+  next_due: string | null;
 };
 
 export async function getCases(user: AuthUser, mallIds: number[], status?: string) {
@@ -32,8 +35,9 @@ export async function getCases(user: AuthUser, mallIds: number[], status?: strin
     const list = await rows<CaseRow>(
       tx,
       sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, coalesce(c.month_to, c.month)::text as month_to, b.name as brand, u.code as unit_code, u.id as unit_id, m.name as mall,
-                 c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.additional_rent::float8, c.opened_at, c.closed_at, us.name as assignee,
-                 (select count(*) from document_requests d where d.case_id = c.id and d.status in ('beklemede', 'kismen'))::int as pending_docs
+                 c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.additional_rent::float8, c.opened_at, c.closed_at, us.name as assignee, c.assigned_to,
+                 (select count(*) from document_requests d where d.case_id = c.id and d.status in ('beklemede', 'kismen'))::int as pending_docs,
+                 (select min(d.due_date)::text from document_requests d where d.case_id = c.id and d.status in ('beklemede', 'kismen')) as next_due
           from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join units u on u.id = c.unit_id join malls m on m.id = c.mall_id
           left join users us on us.id = c.assigned_to
           where ${mallIn("c.mall_id", mallIds)} and ${cond}
@@ -42,12 +46,20 @@ export async function getCases(user: AuthUser, mallIds: number[], status?: strin
     const counts = await one<{ open: number; closed: number; recovered: number; verified: number; decided: number }>(
       tx,
       sql`select count(*) filter (where status <> 'kapandi')::int as open, count(*) filter (where status = 'kapandi')::int as closed,
-                 coalesce(sum(additional_rent) filter (where status = 'kapandi'),0)::float8 as recovered,
+                 coalesce(sum(additional_rent) filter (where status = 'kapandi' and decision in ('dogrulandi','kismen_dogrulandi')),0)::float8 as recovered,
                  count(*) filter (where decision in ('dogrulandi','kismen_dogrulandi'))::int as verified,
                  count(*) filter (where decision is not null)::int as decided
           from cases where ${mallIn("mall_id", mallIds)}`,
     );
-    return { list, counts: counts! };
+    // Vaka kararından doğan tahakkukların aşaması: taslak (onay bekliyor), onaylı, ERP'ye aktarılmış.
+    const billing = await one<{ draft: number; approved: number; exported: number }>(
+      tx,
+      sql`select coalesce(sum(additional_rent) filter (where status = 'taslak'),0)::float8 as draft,
+                 coalesce(sum(additional_rent) filter (where status = 'onaylandi'),0)::float8 as approved,
+                 coalesce(sum(additional_rent) filter (where status = 'aktarildi'),0)::float8 as exported
+          from accruals where case_id is not null and ${mallIn("mall_id", mallIds)}`,
+    );
+    return { list, counts: { ...counts!, ...billing! } };
   });
 }
 

@@ -14,12 +14,12 @@ export function LinkTabs({ items, active }: { items: { key: string; label: strin
           aria-selected={t.key === active}
           className={cn(
             "-mb-px flex items-center gap-1.5 border-b-2 px-2 py-2 text-[14px] whitespace-nowrap",
-            t.key === active ? "border-[#fd8c73] font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong",
+            t.key === active ? "border-brand-600 font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong",
           )}
         >
           {tx(t.label)}
           {t.count != null ? (
-            <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] leading-[18px] font-medium text-ink">{t.count}</span>
+            <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] leading-[18px] font-medium text-ink">{t.count}</span>
           ) : null}
         </Link>
       ))}

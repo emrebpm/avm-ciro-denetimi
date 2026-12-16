@@ -182,6 +182,9 @@ export type ScorecardInput = {
   avgDaysLate: number;
   maxDaysLate: number;
   overdueAmount: number;
+  /** Vadesi 30 günü geçmiş faturaların açık tutarı (ihtar konusu). */
+  overdue30Amount?: number;
+  overdueInvoices?: number;
   oldestOverdueDays: number;
   invoices12: number;
   /** Sözleşme bitişine kalan ay. */
@@ -278,7 +281,7 @@ function disciplineParts(i: ScorecardInput): Contribution[] {
   if (i.lateDeclarations) parts.push({ label: "Geç beyan", value: 0.35 * Math.min(4, i.lateDeclarations), detail: `Son 12 ayda ${i.lateDeclarations} aylık beyan süresinden sonra verildi` });
   if (i.missingDeclarations) parts.push({ label: "Verilmeyen beyan", value: 0.9 * Math.min(3, i.missingDeclarations), detail: `${i.missingDeclarations} aylık beyan hiç verilmedi` });
   if (i.avgDaysLate > 3) parts.push({ label: "Kira ödeme gecikmesi", value: Math.min(1.6, i.avgDaysLate / 20), detail: `Ortalama ${Math.round(i.avgDaysLate)} gün gecikme, en uzun ${Math.round(i.maxDaysLate)} gün` });
-  if (i.overdueAmount > 0 && i.oldestOverdueDays > 0) parts.push({ label: "Vadesi geçmiş kira", value: i.oldestOverdueDays > 30 ? 1.4 : 0.4, detail: `${tl(i.overdueAmount)}, en eskisi ${i.oldestOverdueDays} gün` });
+  if (i.overdueAmount > 0 && i.oldestOverdueDays > 0) parts.push({ label: "Vadesi geçmiş kira", value: i.oldestOverdueDays > 30 ? 1.4 : 0.4, detail: `${tl(i.overdueAmount)}${i.overdueInvoices && i.overdueInvoices > 1 ? ` (${i.overdueInvoices} fatura)` : ""}, en eskisi ${i.oldestOverdueDays} gün` });
   return parts;
 }
 
@@ -414,11 +417,14 @@ export function buildScorecard(i: ScorecardInput, b: Benchmarks, signals: Contro
       href: best.action === "ihtar" ? links.legal : links.case,
     });
   }
+  const over30 = i.overdue30Amount ?? i.overdueAmount;
+  const rest = i.overdueAmount - over30;
+  const restText = rest > 0.5 ? `; ayrıca vadesi 30 günden az geçmiş ${tl(rest)}` : "";
   if (i.oldestOverdueDays > 30) {
     recommendations.push({
       action: "ihtar",
       label: "Ödeme ihtarı gönder",
-      reason: `${tl(i.overdueAmount)} kira ${i.oldestOverdueDays} gündür ödenmedi. İşyeri kirasında 30 gün süreli ihtar (TBK 315) tahliyeye dayanak olur`,
+      reason: `Vadesi 30 günü geçen ${tl(over30)} kira ödenmedi (en eskisi ${i.oldestOverdueDays} gün)${restText}. İşyeri kirasında 30 gün süreli ihtar (TBK 315) tahliyeye dayanak olur`,
       tone: "critical",
       priority: 95,
       href: links.legal,
@@ -463,14 +469,16 @@ export function buildScorecard(i: ScorecardInput, b: Benchmarks, signals: Contro
   const warnings: { text: string; tone: Tone }[] = [];
   if (yoy3Dev != null && yoy3Dev <= -0.15) warnings.push({ text: `Son 3 ay ciro kategoriden ${Math.abs(yoy3Dev * 100).toFixed(0)} puan geride`, tone: yoy3Dev <= -0.25 ? "critical" : "serious" });
   if (fin.ocr != null && fin.ocr >= thr.critical) warnings.push({ text: `Kira/ciro ${pct(fin.ocr)}: kritik eşik ${pct(thr.critical, 0)} aşıldı`, tone: "critical" });
-  if (i.oldestOverdueDays > 30) warnings.push({ text: `Kira ${i.oldestOverdueDays} gündür ödenmedi`, tone: "critical" });
+  if (i.oldestOverdueDays > 30) warnings.push({ text: `${tl(over30)} kira 30 günden uzun süredir ödenmedi (en eskisi ${i.oldestOverdueDays} gün)`, tone: "critical" });
   if (i.missingDeclarations) warnings.push({ text: `${i.missingDeclarations} aylık beyan verilmedi`, tone: "critical" });
   for (const g of compliance.groups.filter((g) => g.certainty === "kesin" && g.action !== "izle").slice(0, 2)) warnings.push({ text: `${g.code} ${g.title}`, tone: "critical" });
   if (churn.probability >= 50) warnings.push({ text: `Ayrılma olasılığı ${pct(churn.probability / 100, 0)}`, tone: "critical" });
   if (i.monthsToExpiry <= 6) warnings.push({ text: `Sözleşme ${Math.max(0, i.monthsToExpiry)} ay içinde bitiyor`, tone: "serious" });
 
   // Kritik uyarı (kesin bulgu, verilmeyen beyan, 30 günü aşan kira borcu, yüksek ayrılma riski) notu en fazla D yapar.
-  if (warnings.some((w) => w.tone === "critical")) score = Math.min(score, 54.9);
+  // Not, ekranda görünen (tam sayıya yuvarlanmış) puandan verilir: 39,6 puan "40 · D" olarak görünür.
+  score = Math.round(score);
+  if (warnings.some((w) => w.tone === "critical")) score = Math.min(score, 54);
 
   return {
     score,

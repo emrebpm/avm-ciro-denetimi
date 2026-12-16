@@ -2,13 +2,14 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getRules } from "@/server/queries/admin";
 import { runAnalysisNow, updateRule } from "@/server/actions/admin";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge, CertaintyBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/form";
 import { Callout } from "@/components/ui/callout";
 import { ActionForm } from "@/components/forms/action-form";
+import { isRatioParam, paramInputValue, paramLabel } from "@/domain/rules/params";
 
 export const metadata = { title: "Kurallar ve eşikler" };
 
@@ -64,8 +65,15 @@ export default async function RulesPage() {
                     <div className="grid grid-cols-2 gap-2">
                       {Object.entries(r.params).map(([k, v]) => (
                         <label key={k} className="text-[12px] text-ink-3">
-                          {r.param_labels[k] ?? k}
-                          <Input name={`p_${k}`} defaultValue={String(v).replace(".", ",")} inputMode="decimal" className="mt-1 h-8 text-[13px]" />
+                          {paramLabel(k, r.param_labels[k])}
+                          {isRatioParam(k, r.param_labels[k]) ? (
+                            <span className="relative mt-1 block">
+                              <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[13px] text-ink-3">%</span>
+                              <Input name={`p_${k}`} defaultValue={paramInputValue(k, v, r.param_labels[k])} inputMode="decimal" className="h-8 pl-6 text-[13px]" />
+                            </span>
+                          ) : (
+                            <Input name={`p_${k}`} defaultValue={paramInputValue(k, v, r.param_labels[k])} inputMode="decimal" className="mt-1 h-8 text-[13px]" />
+                          )}
                         </label>
                       ))}
                       <label className="text-[12px] text-ink-3">
@@ -82,8 +90,10 @@ export default async function RulesPage() {
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start rounded-[var(--radius-control)] bg-surface-2 p-3 text-[12.5px]">
                     {Object.entries(r.params).map(([k, v]) => (
                       <div key={k} className="contents">
-                        <dt className="text-ink-3">{r.param_labels[k] ?? k}</dt>
-                        <dd className="num text-right">{formatNumber(v, v < 10 && !Number.isInteger(v) ? 2 : 0)}</dd>
+                        <dt className="text-ink-3">{paramLabel(k, r.param_labels[k])}</dt>
+                        <dd className="num text-right">
+                          {isRatioParam(k, r.param_labels[k]) ? formatPercent(v, v < 0.01 ? 1 : 0) : formatNumber(v, v < 10 && !Number.isInteger(v) ? 2 : 0)}
+                        </dd>
                       </div>
                     ))}
                     <dt className="text-ink-3">Risk ağırlığı</dt>

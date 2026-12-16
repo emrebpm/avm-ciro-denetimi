@@ -34,3 +34,16 @@ describe("vergi kimliği gösterimi", () => {
     expect(formatTaxId("1234567890")).toBe("VKN 1234567890");
   });
 });
+
+describe("kural parametresi gösterimi", () => {
+  it("oranları yüzde gösterir ve formdan oran olarak geri okur", async () => {
+    const { isRatioParam, paramFromInput, paramInputValue, paramLabel } = await import("@/domain/rules/params");
+    expect(isRatioParam("tolerans", "Aylık fark toleransı (oran)")).toBe(true);
+    expect(isRatioParam("mEsigi", "M eşiği")).toBe(false);
+    expect(paramInputValue("tolerans", 0.005)).toBe("0,5");
+    expect(paramFromInput("tolerans", "0,5")).toBe(0.005);
+    expect(paramFromInput("tolerans", "%1")).toBe(0.01);
+    expect(paramFromInput("mEsigi", "-3,5", "M eşiği")).toBe(-3.5);
+    expect(paramLabel("tolerans", "Aylık fark toleransı (oran)")).toBe("Aylık fark toleransı");
+  });
+});

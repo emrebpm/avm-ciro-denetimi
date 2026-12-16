@@ -134,6 +134,8 @@ function inputsFor(lease: LeaseRef, data: Awaited<ReturnType<typeof loadAll>>, b
   let maxLate = 0;
   let overdue = 0;
   let oldest = 0;
+  let overdue30 = 0;
+  let overdueInvoices = 0;
   let invoices = 0;
   for (const p of pays) {
     const daysLate = Math.max(0, diffDays(p.paid_at ?? w.today, p.due_date));
@@ -144,8 +146,12 @@ function inputsFor(lease: LeaseRef, data: Awaited<ReturnType<typeof loadAll>>, b
       maxLate = Math.max(maxLate, daysLate);
     }
     if (p.paid_amount < p.amount - 0.01 && p.due_date < w.today) {
+      const age = diffDays(w.today, p.due_date);
       overdue += p.amount - p.paid_amount;
-      oldest = Math.max(oldest, diffDays(w.today, p.due_date));
+      overdueInvoices++;
+      // Gecikme fatura bazında: ihtar (TBK 315) yalnız 30 günü geçen faturalar için önerilir.
+      if (age > 30) overdue30 += p.amount - p.paid_amount;
+      oldest = Math.max(oldest, age);
     }
   }
   const expiry = Math.floor(diffDays(lease.end_date, w.today) / 30.44);
@@ -168,6 +174,8 @@ function inputsFor(lease: LeaseRef, data: Awaited<ReturnType<typeof loadAll>>, b
     avgDaysLate: weight > 0 ? lateWeighted / weight : 0,
     maxDaysLate: maxLate,
     overdueAmount: Math.round(overdue * 100) / 100,
+    overdue30Amount: Math.round(overdue30 * 100) / 100,
+    overdueInvoices,
     oldestOverdueDays: oldest,
     invoices12: invoices,
     monthsToExpiry: expiry,

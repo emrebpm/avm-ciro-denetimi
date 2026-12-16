@@ -8,6 +8,7 @@ import { calendarEvents, externalSeries } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
+import { todayIstanbul } from "@/lib/dates";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -41,7 +42,7 @@ export async function upsertSeries(_p: ActionState, formData: FormData): Promise
     const before = await tx.execute(sql`select value from external_series where code = ${code} and period = ${p}`);
     await tx
       .insert(externalSeries)
-      .values({ code, name: SERIES_NAMES[code], period: p, value, source, publishedAt: new Date().toISOString().slice(0, 10), enteredBy: user.id })
+      .values({ code, name: SERIES_NAMES[code], period: p, value, source, publishedAt: todayIstanbul(), enteredBy: user.id })
       .onConflictDoUpdate({ target: [externalSeries.code, externalSeries.period], set: { value, source, enteredBy: user.id } });
     await audit(tx, user, { action: "dis_veri.endeks", entity: "external_series", entityId: `${code}:${period}`, before: before[0] ?? null, after: { value, source } });
   });

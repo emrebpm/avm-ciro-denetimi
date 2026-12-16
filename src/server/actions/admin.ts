@@ -14,6 +14,7 @@ import { formatNumber } from "@/lib/format";
 import { runAndStoreAnalysis } from "@/server/services/analysis";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { isTenantRole, type Role } from "@/lib/auth/rbac";
+import { paramFromInput, paramLabel } from "@/domain/rules/params";
 
 export type AdminState = { ok?: boolean; error?: string; message?: string; password?: string };
 
@@ -28,8 +29,11 @@ export async function updateRule(_p: AdminState, formData: FormData): Promise<Ad
     if (!r) return { error: "Kural bulunamadı" };
     const params: Record<string, number> = {};
     for (const k of Object.keys(r.params)) {
-      const v = Number(String(formData.get(`p_${k}`) ?? "").replace(",", "."));
-      if (!Number.isFinite(v) || v < 0) return { error: `${r.paramLabels[k] ?? k}: geçerli bir sayı girin` };
+      const label = r.paramLabels[k];
+      const v = paramFromInput(k, String(formData.get(`p_${k}`) ?? ""), label);
+      // Eksi yönlü eşikler (ör. M eşiği −3,5) eksi kalmalı; diğerleri eksi olamaz.
+      const negative = r.params[k] < 0;
+      if (!Number.isFinite(v) || (negative ? v >= 0 : v < 0)) return { error: `${paramLabel(k, label)}: ${negative ? "eksi bir sayı girin (ör. −3,5)" : "geçerli bir sayı girin"}` };
       params[k] = v;
     }
     const weight = Number(String(formData.get("weight") ?? r.weight).replace(",", "."));

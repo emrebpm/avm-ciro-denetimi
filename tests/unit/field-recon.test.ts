@@ -164,4 +164,29 @@ describe("ciro yeniden hesaplama", () => {
     expect(basis.months[0].audited).toBeNull();
     expect(basis.totals.gap).toBe(0);
   });
+
+  it("Z kapsamı eksik olsa da hesap Z toplamından başlar; Z beyandan düşükse beyan esas alınır", () => {
+    const month = "2026-10-01";
+    const run = (zNet: number) =>
+      recalculate({
+        months: [month],
+        declared: new Map([[month, { net: 4_229_216, refunds: 0, discounts: 0, vat: 0, cash: 0, card: 0, other: 0 }]]),
+        z: new Map([[month, { net: zNet, card: 0, cash: 0, other: 0, days: 24, openDays: 31 }]]),
+        docs: [],
+        bank: new Map(),
+        receiptFlags: new Map(),
+        structuring: new Map(),
+        vatRate: 0.1,
+        definition: def,
+        termsFor: () => ({ minRent: 0, tiers: [{ from: 0, rate: 0.11 }] }),
+        basis: "yeniden_hesaplama",
+      }).months[0];
+    const high = run(4_423_120);
+    expect(high.recalculated).toBe(4_423_120);
+    expect(high.zMissingDays).toBe(7);
+    expect(high.gap).toBe(193_904);
+    const low = run(3_000_000);
+    expect(low.recalcBase?.net).toBe(4_229_216);
+    expect(low.gap).toBe(0);
+  });
 });

@@ -7,6 +7,7 @@ import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
 import { getDataState } from "@/server/queries/setup-state";
 import { Tx } from "@/components/ui/tx";
+import { formatDate, toIstanbulDateString } from "@/lib/format";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
 
@@ -104,6 +105,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <MallSwitcher malls={mallList} value={selected.value} />
   );
 
+  // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa söylenir: "son gün" ve süreler o güne göre hesaplanır.
+  const demoDate = shellUser.demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? process.env.DEMO_TODAY : null;
+
   return (
     <div className="min-h-screen bg-surface">
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
@@ -117,6 +121,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Tx>Demo · kurgusal veri.</Tx>
           </strong>{" "}
           <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
+          {demoDate ? (
+            <>
+              {" "}
+              <Tx>Demo tarihi</Tx> <span className="num font-medium">{formatDate(demoDate)}</span>: <Tx>süreler ve son günler bu tarihe göre hesaplanır.</Tx>
+            </>
+          ) : null}
         </p>
       ) : null}
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}

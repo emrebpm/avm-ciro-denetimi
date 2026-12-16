@@ -11,80 +11,28 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
+import { PREFIX_LABELS, actionLabel, describeAudit, entityLabel } from "@/domain/audit-labels";
 
 export const metadata = { title: "Denetim izi" };
-
-const ACTION_LABELS: Record<string, string> = {
-  "analiz.calistir": "Analiz çalıştırıldı",
-  "api_anahtari.iptal": "API anahtarı iptal",
-  "api_anahtari.olustur": "API anahtarı oluşturuldu",
-  "belge.pos_gun_sonu": "POS gün sonu girildi",
-  "belge.z_raporu": "Z raporu girildi",
-  "beyan.gonder": "Beyan gönderildi",
-  "denetim_izi.disa_aktar": "Denetim izi dışa aktarıldı",
-  "dis_veri.endeks": "Endeks verisi güncellendi",
-  "dis_veri.takvim": "Takvim güncellendi",
-  "duzeltme.onayla": "Düzeltme onaylandı",
-  "duzeltme.reddet": "Düzeltme reddedildi",
-  "duzeltme.talep": "Düzeltme talebi",
-  "entegrasyon.simulasyon": "Entegrasyon denemesi",
-  "excel.onayla": "Excel onaylandı",
-  "excel.reddet": "Excel iptal edildi",
-  "excel.yukle": "Excel yüklendi",
-  "kullanici.olustur": "Kullanıcı oluşturuldu",
-  "kural.guncelle": "Kural güncellendi",
-  "sozlesme.kosul_ekle": "Sözleşme koşulu eklendi",
-  "tahakkuk.erp_aktar": "ERP'ye aktarıldı",
-  "tahakkuk.onayla": "Tahakkuk onaylandı",
-  "talep.yanitla": "Belge talebi yanıtlandı",
-  "vaka.ac": "Vaka açıldı",
-  "vaka.belge_iste": "Belge istendi",
-  "vaka.karar": "Vaka kararı",
-  "vaka.yerinde_denetim": "Yerinde denetim",
-  "oturum.giris": "Oturum açıldı",
-  "oturum.ac": "Oturum açıldı",
-  "oturum.kapat": "Oturum kapandı",
-  "oturum.cikis": "Oturum kapandı",
-  "oturum.basarisiz": "Başarısız giriş",
-};
-
-const PREFIX_LABELS: Record<string, string> = {
-  oturum: "Oturum",
-  vaka: "Vaka",
-  kural: "Kural",
-  analiz: "Analiz",
-  tahakkuk: "Tahakkuk",
-  duzeltme: "Düzeltme",
-  excel: "Excel",
-  beyan: "Beyan",
-  belge: "Belge",
-  sozlesme: "Sözleşme",
-  dis_veri: "Dış veri",
-  api_anahtari: "API anahtarı",
-  kullanici: "Kullanıcı",
-  entegrasyon: "Entegrasyon",
-  talep: "Talep",
-};
-
-function short(v: unknown): string {
-  if (v == null) return "";
-  const s = JSON.stringify(v);
-  return s.length > 140 ? s.slice(0, 140) + "…" : s;
-}
 
 export default async function AuditTrailPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("denetim_izi.gor");
   const sp = await searchParams;
   const action = param(sp, "islem") ?? "";
+  const email = param(sp, "kullanici") ?? "";
+  const daysParam = param(sp, "gun") ?? "";
+  const days = Number(daysParam) || undefined;
   const page = Math.max(1, Number(param(sp, "sayfa") ?? 1) || 1);
-  const [{ list, total, actions }, chain] = await Promise.all([getAuditTrail(user, { action, page }), verifyAuditChain(user)]);
+  const [{ list, total, actions, users }, chain] = await Promise.all([getAuditTrail(user, { action, email: email || undefined, days, page }), verifyAuditChain(user)]);
   const pages = Math.max(1, Math.ceil(total / 50));
+  const filterQs = new URLSearchParams({ ...(action ? { islem: action } : {}), ...(email ? { kullanici: email } : {}), ...(days ? { gun: String(days) } : {}) });
+  const pageHref = (n: number) => `?${new URLSearchParams({ ...Object.fromEntries(filterQs), sayfa: String(n) }).toString()}`;
   return (
     <>
       <PageHeader
         title="Denetim izi"
         actions={
-          <LinkButton href={`/api/denetim-izi${action ? `?islem=${action}` : ""}`} prefetch={false}>
+          <LinkButton href={`/api/denetim-izi${filterQs.size ? `?${filterQs.toString()}` : ""}`} prefetch={false}>
             <Download className="size-4" aria-hidden /> CSV
           </LinkButton>
         }
@@ -104,7 +52,21 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
       )}
       <FilterBar>
         <ParamSelect name="islem" label="İşlem türü" value={action} reset={["sayfa"]} options={[{ value: "", label: "Tümü" }, ...actions.map((a) => ({ value: a.prefix, label: `${PREFIX_LABELS[a.prefix] ?? a.prefix} (${a.n})` }))]} />
-        <span className="text-[12.5px] text-ink-3">
+        <ParamSelect name="kullanici" label="Kullanıcı" value={email} reset={["sayfa"]} options={[{ value: "", label: "Herkes" }, ...users.map((u) => ({ value: u.email, label: `${u.email} (${u.n})` }))]} />
+        <ParamSelect
+          name="gun"
+          label="Dönem"
+          value={daysParam}
+          reset={["sayfa"]}
+          options={[
+            { value: "", label: "Tüm kayıtlar" },
+            { value: "1", label: "Son 24 saat" },
+            { value: "7", label: "Son 7 gün" },
+            { value: "30", label: "Son 30 gün" },
+            { value: "90", label: "Son 90 gün" },
+          ]}
+        />
+        <span className="ml-auto text-[12.5px] text-ink-3">
           {formatNumber(total)} kayıt · sayfa {page} / {pages}
         </span>
       </FilterBar>
@@ -134,18 +96,17 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
                   </TD>
                   <TD>
                     <span title={a.action}>
-                      <Badge tone={a.action.includes("basarisiz") ? "critical" : "neutral"}>{ACTION_LABELS[a.action] ?? a.action}</Badge>
+                      <Badge tone={a.action.includes("basarisiz") ? "critical" : "neutral"}>{actionLabel(a.action)}</Badge>
                     </span>
                   </TD>
-                  <TD className="text-[12.5px] text-ink-2">
-                    {a.entity}
+                  <TD className="text-[12.5px] whitespace-nowrap text-ink-2">
+                    {entityLabel(a.entity)}
                     {a.entity_id ? ` #${a.entity_id}` : ""}
                     {a.mall ? <p className="text-ink-3">{a.mall}</p> : null}
                   </TD>
-                  <TD className="max-w-[380px] font-mono text-[11.5px] break-all text-ink-3">
-                    {a.reason ? <p className="mb-0.5 font-sans text-[12.5px] text-ink-2">“{a.reason}”</p> : null}
-                    {a.before ? <p>önce: {short(a.before)}</p> : null}
-                    {a.after ? <p>sonra: {short(a.after)}</p> : null}
+                  <TD className="max-w-[420px] text-[12.5px] text-ink-2">
+                    {a.reason ? <p className="mb-0.5">“{a.reason}”</p> : null}
+                    <Detail before={a.before} after={a.after} />
                   </TD>
                   <TD className="font-mono text-[11px] text-ink-3">{a.hash?.slice(0, 10)}</TD>
                 </TR>
@@ -155,11 +116,43 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
         </TableWrap>
         {pages > 1 ? (
           <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-            {page > 1 ? <LinkButton size="sm" href={`?islem=${action}&sayfa=${page - 1}`}>Önceki</LinkButton> : null}
-            {page < pages ? <LinkButton size="sm" href={`?islem=${action}&sayfa=${page + 1}`}>Sonraki</LinkButton> : null}
+            {page > 1 ? <LinkButton size="sm" href={pageHref(page - 1)}>Önceki</LinkButton> : null}
+            {page < pages ? <LinkButton size="sm" href={pageHref(page + 1)}>Sonraki</LinkButton> : null}
           </div>
         ) : null}
       </Card>
+    </>
+  );
+}
+
+/** Önce/sonra alanlarının okunur özeti; ham JSON açılır ayrıntıda (denetçi ve BT için). */
+function Detail({ before, after }: { before: unknown; after: unknown }) {
+  if (before == null && after == null) return <span className="text-ink-3">—</span>;
+  const { lines, more } = describeAudit(before, after);
+  return (
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+        {lines.map((l) => (
+          <div key={l.label} className="contents">
+            <dt className="text-ink-3">{l.label}</dt>
+            <dd className="min-w-0 break-words">
+              {l.before != null ? (
+                <>
+                  <span className="text-ink-3 line-through decoration-ink-3/50">{l.before}</span> → {l.value}
+                </>
+              ) : (
+                l.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <details className="mt-1 text-[11.5px] text-ink-3">
+        <summary className="cursor-pointer select-none hover:text-ink-2">{more ? `+${more} alan · ham kayıt` : "Ham kayıt"}</summary>
+        <pre className="mt-1 max-h-48 overflow-auto rounded-[3px] bg-surface-2 p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+          {JSON.stringify({ önce: before ?? undefined, sonra: after ?? undefined }, null, 1)}
+        </pre>
+      </details>
     </>
   );
 }

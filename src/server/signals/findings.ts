@@ -18,8 +18,9 @@ const MODULE_OF: Record<string, { source: ControlSignal["source"]; href: (unitId
 
 /**
  * Kural motoru: son analiz çalıştırmasının bastırılmamış bulguları. R30 ve sonrası kodlar da buradan gelir.
- * Aynı mağazada bulgunun ayını (±2 ay) kapsayan bir vaka varsa sinyal vakaya bağlanır: kapanmış vakada
- * şiddet düşürülür (karar verilmiş), açık vakada öneri vakanın sürdürülmesidir.
+ * Aynı mağazada bulgunun ayını (±2 ay) kapsayan bir vaka varsa sinyal vakaya bağlanır; açık vakada öneri vakanın
+ * sürdürülmesidir. Karar yalnız vakanın kendi ayları (month–month_to) için sayılır: Temmuz kararı Haziran ve
+ * Ağustos bulgularını açık riskten düşürmez.
  */
 export const findingsProvider: SignalProvider = async (
   tx,
@@ -41,21 +42,24 @@ export const findingsProvider: SignalProvider = async (
     case_id: number | null;
     case_status: string | null;
     decision: string | null;
+    covers: boolean | null;
   }>(
     tx,
     sql`select f.mall_id, f.tenant_id, f.unit_id, f.lease_id, f.month::text, f.rule_code, f.certainty::text, f.severity, f.gap_amount::float8, f.message,
-               c.id as case_id, c.status::text as case_status, c.decision::text as decision
+               c.id as case_id, c.status::text as case_status, c.decision::text as decision, c.covers
         from findings f
         left join lateral (
-          select id, status, decision from cases c
+          select id, status, decision, f.month between c.month and coalesce(c.month_to, c.month) as covers from cases c
           where c.unit_id = f.unit_id and f.month between (c.month - interval '2 months')::date and (coalesce(c.month_to, c.month) + interval '2 months')::date
-          order by abs(c.month - f.month), c.id desc limit 1
+          order by (f.month between c.month and coalesce(c.month_to, c.month)) desc, abs(c.month - f.month), c.id desc limit 1
         ) c on true
         where f.run_id = ${run.id} and not f.suppressed and ${mallIn("f.mall_id", mallIds)} and f.month between ${from} and ${to}
           and f.rule_code <> 'R50'`, // R50 omnikanal sağlayıcısından (OMN-1) güncel veriyle gelir; karnede iki kez sayılmaz
   );
   return list.map((f): ControlSignal => {
-    const closed = f.case_status === "kapandi";
+    // Kapanmış ama bu ayı kapsamayan vaka bulguyu kapatmaz; bulgu açık risk olarak kalır, vakaya bağlanmaz.
+    if (f.case_status === "kapandi" && !f.covers) f.case_id = null;
+    const closed = f.case_id != null && f.case_status === "kapandi";
     const verified = closed && f.decision !== "dogrulanmadi";
     return {
       source: MODULE_OF[f.rule_code]?.source ?? "kural",

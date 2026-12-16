@@ -127,13 +127,26 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                         <TD numeric>{m.declared != null ? formatTL(m.declared) : "—"}</TD>
                         <TD numeric>
                           {m.zNet != null ? formatTL(m.zNet) : "—"}
-                          {m.zCoverage != null && m.zCoverage < 0.99 ? <span className="block text-[11px] text-serious">kapsam {formatPercent(m.zCoverage, 0)}</span> : null}
+                          {m.zMissingDays ? (
+                            <span className="block text-[11px] text-serious">
+                              {m.zMissingDays} gün Z yok · kapsam {formatPercent(m.zCoverage ?? 0, 0)}
+                            </span>
+                          ) : null}
                         </TD>
                         <TD numeric>
                           {m.recalculated != null ? formatTL(m.recalculated) : "—"}
-                          {m.additions.length ? (
-                            <span className="block text-[11px] text-ink-3" title={m.additions.map((a) => `${a.label}: ${formatTL(a.net)}`).join("\n")}>
-                              + {m.additions.length} ek kalem
+                          {m.recalcBase && (m.additions.length || m.recalcBase.label !== "Z raporları") ? (
+                            <span className="mt-0.5 block border-t border-line pt-0.5 text-[11px] leading-snug text-ink-3">
+                              <span className="flex justify-end gap-1.5" title={m.recalcBase.label}>
+                                <span className="max-w-[150px] truncate">{m.recalcBase.label}</span>
+                                <span className="num">{formatTL(m.recalcBase.net)}</span>
+                              </span>
+                              {m.additions.map((a) => (
+                                <span key={`${a.kind}-${a.label}`} className="flex justify-end gap-1.5" title={a.label}>
+                                  <span className="max-w-[150px] truncate">+ {a.label}</span>
+                                  <span className="num">{formatTL(a.net)}</span>
+                                </span>
+                              ))}
                             </span>
                           ) : null}
                         </TD>
@@ -141,7 +154,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                           {m.sources.length ? (
                             m.sources.map((s) => (
                               <span key={s.kind} className="block">
-                                <span className="text-ink-3">{DOC_KINDS[s.kind].label.replace("e-Defter / mizan: ", "")}:</span> <span className="num">{formatTL(s.net)}</span>
+                                <span className="text-ink-3">{s.label.replace("e-Defter / mizan: ", "")}:</span> <span className="num">{formatTL(s.net)}</span>
                                 {s.diff != null && Math.abs(s.diff) >= 1 ? (
                                   <span className={`num ml-1 ${s.diff > 0 ? "font-semibold text-critical" : "text-ink-3"}`}>
                                     ({s.diff > 0 ? "+" : ""}
@@ -156,7 +169,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                         </TD>
                         <TD numeric>
                           {m.audited != null ? formatTL(m.audited) : "—"}
-                          {m.auditedSource && m.gap > 0 ? <span className="block max-w-[140px] truncate text-[11px] text-ink-3">{m.auditedSource}</span> : null}
+                          {m.auditedSource && m.gap > 0 ? <span className="block max-w-[160px] truncate text-[11px] text-ink-3" title={m.auditedSource}>{m.auditedSource.replace("e-Defter / mizan: ", "")}</span> : null}
                         </TD>
                         <TD numeric className={m.gap > 0 ? "font-semibold text-critical" : "text-ink-3"}>
                           {m.gap > 0 ? formatTL(m.gap) : "—"}

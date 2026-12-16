@@ -80,9 +80,18 @@ export async function getUsers(user: AuthUser) {
   });
 }
 
-export async function getAuditTrail(user: AuthUser, f: { action?: string; page: number }) {
+export type AuditFilter = { action?: string; email?: string; days?: number };
+
+/** Denetim izi süzgeci: işlem türü (önek), kullanıcı e-postası, son N gün. Ekran ve CSV aynı koşulu kullanır. */
+export function auditCond(f: AuditFilter) {
+  return sql`${f.action ? sql`and a.action like ${f.action + "%"}` : sql``}
+             ${f.email ? sql`and a.user_email = ${f.email}` : sql``}
+             ${f.days ? sql`and a.at >= now() - make_interval(days => ${f.days}::int)` : sql``}`;
+}
+
+export async function getAuditTrail(user: AuthUser, f: AuditFilter & { page: number }) {
   return withScope(user.scope, async (tx) => {
-    const cond = f.action ? sql`and a.action like ${f.action + "%"}` : sql``;
+    const cond = auditCond(f);
     const list = await rows<{ id: number; at: Date; user_email: string | null; role: string | null; ip: string | null; action: string; entity: string; entity_id: string | null; before: unknown; after: unknown; reason: string | null; hash: string | null; mall: string | null }>(
       tx,
       sql`select a.id, a.at, a.user_email, a.role, a.ip, a.action, a.entity, a.entity_id, a.before, a.after, a.reason, a.hash, m.name as mall
@@ -90,7 +99,8 @@ export async function getAuditTrail(user: AuthUser, f: { action?: string; page: 
     );
     const total = await one<{ n: number }>(tx, sql`select count(*)::int as n from audit_log a where a.org_id = ${user.orgId} ${cond}`);
     const actions = await rows<{ prefix: string; n: number }>(tx, sql`select split_part(action, '.', 1) as prefix, count(*)::int as n from audit_log where org_id = ${user.orgId} group by 1 order by 2 desc`);
-    return { list, total: total?.n ?? 0, actions };
+    const users = await rows<{ email: string; n: number }>(tx, sql`select user_email as email, count(*)::int as n from audit_log where org_id = ${user.orgId} and user_email is not null group by 1 order by 1`);
+    return { list, total: total?.n ?? 0, actions, users };
   });
 }
 

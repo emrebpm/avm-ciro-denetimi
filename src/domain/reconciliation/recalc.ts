@@ -60,6 +60,10 @@ export type RecalcMonth = {
   declaredTurnover: number | null;
   zNet: number | null;
   zCoverage: number | null;
+  /** Mağazanın açık olduğu, Z raporu gelmeyen gün sayısı. */
+  zMissingDays: number | null;
+  /** Yeniden hesabın başladığı tutar: Z toplamı ya da (Z kapsamı eksik ve beyan daha yüksekse) beyan. */
+  recalcBase: { label: string; net: number } | null;
   additions: { kind: DocKind | "banka_pos" | "banka_nakit" | "yabanci_pos"; label: string; net: number }[];
   recalculated: number | null;
   sources: { kind: DocKind; label: string; net: number; diff: number | null; role: string }[];
@@ -111,7 +115,14 @@ export function recalculate(args: {
     if (bank?.foreignPos) additions.push({ kind: "yabanci_pos", label: "Başka VKN'li POS'tan geçen tahsilat", net: round2(bank.foreignPos / (1 + args.vatRate)) });
     const addSum = additions.reduce((s, a) => s + a.net, 0);
     const zCoverage = z && z.openDays > 0 ? Math.min(1, z.days / z.openDays) : null;
-    const recalculated = z && zCoverage != null && zCoverage >= 0.9 ? round2(z.net + addSum) : addSum > 0 && declaredNet != null ? round2(declaredNet + addSum) : null;
+    const zMissingDays = z ? Math.max(0, z.openDays - z.days) : null;
+    // Hesap Z toplamından başlar. Z'si eksik gün varsa beyan da bir alt sınırdır (kiracının kendi bildirimi):
+    // ikisinin büyüğü esas alınır. Eksik günler için tahmin eklenmez; ekranda ayrı satır olarak gösterilir.
+    let recalcBase: RecalcMonth["recalcBase"] = null;
+    if (z && (zCoverage == null || zCoverage >= 0.9 || declaredNet == null || z.net >= declaredNet)) recalcBase = { label: zMissingDays ? `Z raporları (${z.days} gün)` : "Z raporları", net: round2(z.net) };
+    else if (z && declaredNet != null) recalcBase = { label: `Beyan (Z ${z.days}/${z.openDays} gün, Z toplamından yüksek)`, net: round2(declaredNet) };
+    else if (addSum > 0 && declaredNet != null) recalcBase = { label: "Beyan (Z raporu yok)", net: round2(declaredNet) };
+    const recalculated = recalcBase ? round2(recalcBase.net + addSum) : null;
 
     // Bağımsız kaynaklar
     const sources: RecalcMonth["sources"] = [];
@@ -122,16 +133,21 @@ export function recalculate(args: {
     for (const kind of Object.keys(COMPARE) as DocKind[]) {
       let v = sumBy(kind);
       if (v == null) continue;
+      let label: string = DOC_KINDS[kind].label;
       if (kind === "muhasebe_600") {
         const ret = sumBy("muhasebe_610");
-        if (ret != null && args.definition.iadeDusulur) v -= ret;
+        // İadeler düşülünce rakam artık 600 hesabın kendisi değil, net satıştır; metin bunu söylemeli.
+        if (ret != null && args.definition.iadeDusulur) {
+          v -= ret;
+          label = "e-Defter / mizan: 600 − 610 net satış";
+        }
       }
       const diff = declaredNet != null ? v - declaredNet : null;
-      sources.push({ kind, label: DOC_KINDS[kind].label, net: round2(v), diff: diff == null ? null : round2(diff), role: DOC_KINDS[kind].role });
+      sources.push({ kind, label, net: round2(v), diff: diff == null ? null : round2(diff), role: DOC_KINDS[kind].role });
       if (diff != null && diff > tol(declaredNet!)) {
         const code = COMPARE[kind]!;
         const strong = kind === "alis_faturasi" && declaredNet! > 0 && v / declaredNet! > 1.3;
-        flag(code, `${DOC_KINDS[kind].label}: ${tl(v)}, beyan ${tl(declaredNet!)} (fark ${tl(diff)}).`, diff);
+        flag(code, `${label}: ${tl(v)}, beyan ${tl(declaredNet!)} (fark ${tl(diff)}).`, diff);
         if (strong) findings[findings.length - 1].certainty = "guclu";
       }
     }
@@ -162,13 +178,18 @@ export function recalculate(args: {
     if (st) flag("M18", `${st} gün nakit, bildirim eşiklerinin hemen altında birden fazla parçaya bölünerek yatırılmış.`, 0);
 
     // Denetim cirosu
-    const candidates: { source: string; value: number }[] = [];
-    if (recalculated != null) candidates.push({ source: "Yeniden hesaplama (Z + ÖKC dışı + banka)", value: recalculated });
-    for (const s of sources) if (s.role === "kaynak") candidates.push({ source: s.label, value: s.net });
+    const RANK: Record<Certainty, number> = { kesin: 3, guclu: 2, zayif: 1 };
+    const candidates: { source: string; value: number; rank: number }[] = [];
+    if (recalculated != null) candidates.push({ source: "Yeniden hesaplama (Z + ÖKC dışı + banka)", value: recalculated, rank: 3 });
+    for (const s of sources) if (s.role === "kaynak") candidates.push({ source: s.label, value: s.net, rank: RANK[RECON_RULES[COMPARE[s.kind]!]?.certainty ?? "zayif"] });
     type Pick = { source: string; value: number } | null;
     let chosen: Pick = null;
-    if (basis === "en_yuksek") chosen = candidates.reduce<Pick>((a, b) => (!a || b.value > a.value ? b : a), null);
-    else if (basis === "yeniden_hesaplama") chosen = recalculated != null ? candidates[0] : null;
+    if (basis === "en_yuksek" && candidates.length) {
+      // Yuvarlama düzeyindeki farklarda (binde 1, en az 100 TL) güvenilirliği yüksek kaynak seçilir.
+      const top = Math.max(...candidates.map((c) => c.value));
+      const near = candidates.filter((c) => c.value >= top - Math.max(100, Math.abs(top) * 0.001));
+      chosen = near.reduce((a, b) => (b.rank > a.rank || (b.rank === a.rank && b.value > a.value) ? b : a));
+    } else if (basis === "yeniden_hesaplama") chosen = recalculated != null ? candidates[0] : null;
     else {
       const s = sources.find((x) => x.kind === basis);
       chosen = s ? { source: s.label, value: s.net } : null;
@@ -189,6 +210,8 @@ export function recalculate(args: {
       declaredTurnover: declaredTurnover == null ? null : round2(declaredTurnover),
       zNet: z ? round2(z.net) : null,
       zCoverage: zCoverage == null ? null : Math.round(zCoverage * 1000) / 1000,
+      zMissingDays,
+      recalcBase,
       additions,
       recalculated,
       sources,

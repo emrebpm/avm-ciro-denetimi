@@ -81,8 +81,8 @@ export async function getWeeklyDigest(user: AuthUser, today = todayIstanbul()): 
       const docs = await rows<{ brand: string; n: number }>(
         tx,
         sql`select b.name as brand, count(*) over ()::int as n
-            from document_requests r join leases l on l.unit_id = r.unit_id and current_date between l.start_date and l.end_date join brands b on b.id = l.brand_id
-            where r.status = 'beklemede' and r.due_date < ${today} and ${mallIn("r.mall_id", mallIds)}
+            from document_requests r join leases l on l.unit_id = r.unit_id and ${today}::date between l.start_date and l.end_date join brands b on b.id = l.brand_id
+            where r.status in ('beklemede', 'kismen') and r.due_date < ${today} and ${mallIn("r.mall_id", mallIds)}
             order by r.due_date limit 3`,
       );
       const nDocs = docs[0]?.n ?? 0;

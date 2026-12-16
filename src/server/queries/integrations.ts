@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { mallIn, rows } from "./common";
+import { todayIstanbul } from "@/lib/dates";
 
 export async function getIntegrations(user: AuthUser, mallIds: number[], tenantId?: number | null) {
   return withScope(user.scope, async (tx) => {
@@ -25,7 +26,7 @@ export async function getIntegrations(user: AuthUser, mallIds: number[], tenantI
       : await rows<{ id: number; kind: string; serial_no: string; terminal_id: string | null; brand: string; unit_code: string }>(
           tx,
           sql`select d.id, d.kind::text, d.serial_no, d.terminal_id, b.name as brand, u.code as unit_code
-              from devices d join units u on u.id = d.unit_id join leases l on l.unit_id = u.id and current_date between l.start_date and l.end_date join brands b on b.id = l.brand_id
+              from devices d join units u on u.id = d.unit_id join leases l on l.unit_id = u.id and ${todayIstanbul()}::date between l.start_date and l.end_date join brands b on b.id = l.brand_id
               where d.active and ${mallIn("d.mall_id", mallIds)} order by b.name, d.kind`,
         );
     const tenants = tenantId

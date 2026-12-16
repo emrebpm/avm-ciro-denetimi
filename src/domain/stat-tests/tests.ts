@@ -323,8 +323,8 @@ export function refundResults(measures: RefundMeasure[], base: Omit<Base, "unitI
     const zs = [ref.z, dis.z, can.z];
     const top = Math.max(...zs);
     let status: TestStatus = "normal";
-    // İade oranının iki katına çıkması, oran da %5'i aşmışsa tek başına şüphelidir.
-    if (top > 3.5 || jump > 2.5 || (jump >= 2 && (m.recentRefundRate ?? 0) >= 0.05)) status = "supheli";
+    // İade oranı %80'den fazla artıp %5'i aşmışsa tek başına şüphelidir.
+    if (top > 3.5 || jump > 2.5 || (jump >= 1.8 && (m.recentRefundRate ?? 0) >= 0.05)) status = "supheli";
     else if (top > 2.5 || jump > 1.7) status = "izle";
     if (m.refundRate == null && m.cancelRate == null) status = "yetersiz_veri";
     const parts: string[] = [];

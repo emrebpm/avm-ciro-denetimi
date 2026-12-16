@@ -90,8 +90,11 @@ export async function buildObservationResult(db: AnyDb, p: ObservationParams): P
   const [cat] = await db.select({ cpiCode: s.categories.cpiCode }).from(s.categories).where(eq(s.categories.code, ctx.categoryCode));
   const cpiRows = await db.select().from(s.externalSeries).where(eq(s.externalSeries.code, cat?.cpiCode ?? "tufe_genel"));
   const cpiMap = new Map(cpiRows.map((r) => [r.period, r.value]));
-  const latestCpi = [...cpiMap.keys()].sort().pop();
-  const cpi = (m: string) => cpiMap.get(m) ?? (latestCpi ? cpiMap.get(latestCpi) : undefined);
+  // Henüz yayımlanmamış aylar son aylık artışla uzatılır (gözlem ayının TÜFE'si çoğu zaman yoktur).
+  const periods = [...cpiMap.keys()].sort();
+  const last = periods[periods.length - 1];
+  const growth = periods.length >= 2 ? cpiMap.get(last)! / cpiMap.get(periods[periods.length - 2])! : 1;
+  const cpi = (m: string) => cpiMap.get(m) ?? (last && m > last ? cpiMap.get(last)! * growth ** eachMonth(last, m).slice(1).length : undefined);
 
   const decl = await db
     .select()
@@ -105,7 +108,9 @@ export async function buildObservationResult(db: AnyDb, p: ObservationParams): P
     .filter((x) => x.d && x.d.net > 0)
     .map(({ m, d }) => ({ month: m, declaredNet: d!.net, refunds: d!.refunds, discounts: d!.discounts, minRent: termFor(m)?.minRentMonthly ?? 0, tiers: termFor(m)?.tiers ?? [{ from: 0, rate: 0 }] }));
 
+  const season = await loadSeason(db, ctx.mallId, ctx.categoryCode);
   return projectObservation({
+    season: season ? (m) => season.get(Number(m.slice(5, 7))) : undefined,
     observation: { date: p.date, observedNet: p.observedNet, fullDay: p.fullDay, coverage: p.coverage },
     months,
     footfall,
@@ -117,6 +122,20 @@ export async function buildObservationResult(db: AnyDb, p: ObservationParams): P
     zOfDay: z.get(p.date) ?? null,
     lastDataDate: p.lastDataDate,
   });
+}
+
+/** Son analizdeki regresyon modelinin kategori ay etkileri (ay → log etki). Analiz yoksa null. */
+export async function loadSeason(db: AnyDb, mallId: number, categoryCode: string) {
+  const [run] = await db
+    .select({ stats: s.analysisRuns.stats })
+    .from(s.analysisRuns)
+    .innerJoin(s.malls, eq(s.malls.orgId, s.analysisRuns.orgId))
+    .where(and(eq(s.malls.id, mallId), eq(s.analysisRuns.status, "tamamlandi")))
+    .orderBy(desc(s.analysisRuns.id))
+    .limit(1);
+  const list = (run?.stats as { regresyon?: { mevsimEtkileri?: { kategori: string; ay: number; etki: number }[] } } | undefined)?.regresyon?.mevsimEtkileri;
+  const mine = list?.filter((x) => x.kategori === categoryCode) ?? [];
+  return mine.length >= 6 ? new Map(mine.map((x) => [x.ay, x.etki])) : null;
 }
 
 /** Gözlemi kaydeder (sonuç gözlem anındaki veriyle saklanır; ekran yeniden hesaplamaz). */

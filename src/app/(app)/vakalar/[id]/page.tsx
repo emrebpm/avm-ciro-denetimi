@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { toId } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
@@ -16,6 +17,8 @@ import { Callout } from "@/components/ui/callout";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
+import { Tx } from "@/components/ui/tx";
+import { DOC_ITEMS, DOC_LABEL, nextCaseStep, suggestDocuments } from "@/domain/case-flow";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: `Vaka #${toId((await params).id) ?? ""}` };
@@ -23,14 +26,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
 const EVENT_LABELS = CASE_EVENT_LABELS;
-const DOC_ITEMS = [
-  { value: "z_raporlari", label: "Günlük Z raporları" },
-  { value: "pos_ekstresi", label: "Banka POS ekstreleri" },
-  { value: "mali_hafiza", label: "ÖKC mali hafıza raporu" },
-  { value: "kdv_beyannamesi", label: "KDV beyannamesi" },
-  { value: "e_arsiv", label: "e-Arşiv / e-Fatura özeti" },
-];
-const DOC_LABEL = new Map(DOC_ITEMS.map((d) => [d.value, d.label]));
 
 export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("denetim.gor");
@@ -41,6 +36,11 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   if (!data) notFound();
   const { c, events, docs, risk, evidence, accrual } = data;
   const canManage = can(user.role, "vaka.yonet") && c.status !== "kapandi";
+  // Denetçiye yalnız sıradaki adım gösterilir; diğer adımlar "Diğer işlemler" altında kapalı durur.
+  const next = nextCaseStep({ status: c.status, docs, eventKinds: events.map((e) => e.kind), today: todayIstanbul() });
+  const pending = docs.filter((d) => d.status === "beklemede").at(-1);
+  const suggested = suggestDocuments(risk?.explanation.map((e) => e.ruleCode) ?? []);
+  const defaultMessage = `${c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} dönemi beyanlarınızın sözleşmenin denetim maddesi kapsamında doğrulanması için aşağıdaki belgeleri paylaşmanızı rica ederiz.`;
 
   return (
     <>
@@ -168,7 +168,61 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           ) : null}
         </div>
 
-        <div className="space-y-4">
+        <div className="order-first space-y-4 xl:order-none">
+          {canManage && next ? (
+            <Card className="border-brand-500">
+              <CardHeader title="Sıradaki adım" description={next.title} />
+              <CardBody className="space-y-3">
+                <p className="text-[13px] text-ink-2">
+                  <Tx vars={next.vars}>{next.reason}</Tx>
+                </p>
+                {next.step === "belge" ? (
+                  <>
+                    <ActionForm action={requestDocuments} submitLabel="Belgeleri iste">
+                      <input type="hidden" name="caseId" value={c.id} />
+                      <input type="hidden" name="message" value={defaultMessage} />
+                      <input type="hidden" name="dueDays" value={7} />
+                      {suggested.map((d) => (
+                        <input key={d} type="hidden" name="items" value={d} />
+                      ))}
+                      <ul className="space-y-1 text-[13px]">
+                        {suggested.map((d) => (
+                          <li key={d} className="flex items-center gap-2">
+                            <span aria-hidden className="text-good">✓</span> <Tx>{DOC_LABEL.get(d) ?? d}</Tx>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-[12px] text-ink-3">
+                        <Tx>Yanıt süresi 7 gün; kiracı talebi portalında görür.</Tx>
+                      </p>
+                    </ActionForm>
+                    <details className="group rounded-[var(--radius-control)] border border-line">
+                      <summary className="cursor-pointer list-none px-3 py-2 text-[13px] font-medium text-ink-2 select-none hover:bg-hover-soft">
+                        <Tx>Belgeleri, mesajı veya süreyi değiştir</Tx>
+                      </summary>
+                      <div className="border-t border-line p-3">
+                        <DocRequestForm caseId={c.id} message={defaultMessage} checked={suggested} />
+                      </div>
+                    </details>
+                  </>
+                ) : next.step === "bekle" ? (
+                  <p className="text-[12.5px] text-ink-3">
+                    {pending ? (
+                      <>
+                        <Tx>Son tarih</Tx> <span className="font-medium text-ink-2">{formatDate(pending.due_date)}</span>.{" "}
+                      </>
+                    ) : null}
+                    <Tx>Kiracı yanıt verdiğinde sıradaki adım kendiliğinden karara geçer. Beklemeden ilerlemek için aşağıdaki diğer işlemleri kullanın.</Tx>
+                  </p>
+                ) : next.step === "yerinde" ? (
+                  <FieldAuditForm caseId={c.id} />
+                ) : (
+                  <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} />
+                )}
+              </CardBody>
+            </Card>
+          ) : null}
+
           <Card>
             <CardHeader title="Belgeler" description={c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} />
             <CardBody className="space-y-2 text-[13px]">
@@ -197,97 +251,129 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             </CardBody>
           </Card>
 
-          {canManage ? (
-            <>
-              <Card>
-                <CardHeader title="Kiracıdan belge iste" />
-                <CardBody>
-                  <ActionForm action={requestDocuments} submitLabel="Talebi gönder">
-                    <input type="hidden" name="caseId" value={c.id} />
-                    <fieldset className="space-y-1.5">
-                      <legend className="mb-1 text-[13px] font-medium text-ink-2">İstenen belgeler</legend>
-                      {DOC_ITEMS.map((d, i) => (
-                        <label key={d.value} className="flex items-center gap-2 text-[13px]">
-                          <input type="checkbox" name="items" value={d.value} defaultChecked={i < 2} className="size-4 accent-ink" /> {d.label}
-                        </label>
-                      ))}
-                    </fieldset>
-                    <Field label="Kiracıya mesaj" htmlFor="msg">
-                      <Textarea id="msg" name="message" required defaultValue={`${formatMonth(c.month)} dönemi beyanlarınızın sözleşmenin denetim maddesi kapsamında doğrulanması için aşağıdaki belgeleri paylaşmanızı rica ederiz.`} />
-                    </Field>
-                    <Field label="Yanıt süresi (gün)" htmlFor="due">
-                      <Input id="due" name="dueDays" type="number" min={3} max={30} defaultValue={7} className="w-24" />
-                    </Field>
-                  </ActionForm>
-                </CardBody>
-              </Card>
-              <Card>
-                <CardHeader title="Yerinde denetim sonucu" />
-                <CardBody>
-                  <ActionForm action={recordFieldAudit} submitLabel="Sonucu kaydet" variant="secondary">
-                    <input type="hidden" name="caseId" value={c.id} />
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="Ziyaret tarihi" htmlFor="vd">
-                        <Input id="vd" name="visitDate" type="date" defaultValue={todayIstanbul()} max={todayIstanbul()} min={addDays(todayIstanbul(), -60)} required />
-                      </Field>
-                      <Field label="Yöntem" htmlFor="mt">
-                        <Select id="mt" name="method" defaultValue="test_alisveris">
-                          <option value="test_alisveris">Test alışverişi</option>
-                          <option value="yazarkasa_kontrolu">Yazarkasa kontrolü</option>
-                          <option value="mali_hafiza">Mali hafıza raporu</option>
-                          <option value="gozlem">Gözlem / sayım</option>
-                        </Select>
-                      </Field>
-                    </div>
-                    <Field label="Z raporu beyanla uyumlu mu?" htmlFor="zm">
-                      <Select id="zm" name="zMatches" defaultValue="bilinmiyor">
-                        <option value="evet">Evet</option>
-                        <option value="hayir">Hayır</option>
-                        <option value="bilinmiyor">Belirlenmedi</option>
-                      </Select>
-                    </Field>
-                    <Field label="Gözlemler" htmlFor="ob">
-                      <Textarea id="ob" name="observed" required placeholder="Fiş kesilip kesilmediği, ikinci kasa, ürün fiyatları, mali hafıza sonucu…" />
-                    </Field>
-                  </ActionForm>
-                </CardBody>
-              </Card>
-              <Card>
-                <CardHeader title="Karar ver ve kapat" />
-                <CardBody>
-                  <ActionForm action={decideCase} submitLabel="Kararı kaydet">
-                    <input type="hidden" name="caseId" value={c.id} />
-                    <Field label="Karar" htmlFor="dc">
-                      <Select id="dc" name="decision" defaultValue="" required>
-                        <option value="" disabled>
-                          Seçin
-                        </option>
-                        <option value="dogrulandi">Fark doğrulandı</option>
-                        <option value="kismen_dogrulandi">Kısmen doğrulandı</option>
-                        <option value="dogrulanmadi">Fark doğrulanmadı</option>
-                      </Select>
-                    </Field>
-                    {risk ? (
-                      <p className="text-[12.5px] text-ink-3">
-                        Model tahmini fark (yalnız bilgi): <span className="num text-ink-2">{formatTL(risk.est_turnover_gap)}</span>. Doğrulanan tutar belgeden girilir.
-                      </p>
-                    ) : null}
-                    <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint="Fark doğrulandıysa zorunlu. Örnek: 1.250.000,50">
-                      <Input id="at" name="additionalTurnover" inputMode="decimal" autoComplete="off" placeholder="0,00" />
-                    </Field>
-                    <Field label="Dayanak belge" htmlFor="bs" hint="Fark doğrulandıysa zorunlu: belge türü, tarih veya numara">
-                      <Input id="bs" name="basis" placeholder="Ör. ÖKC mali hafıza raporu, 12.12.2026" />
-                    </Field>
-                    <Field label="Gerekçe" htmlFor="nt">
-                      <Textarea id="nt" name="note" required placeholder="Hangi belgeyle doğrulandı, kiracı ne yanıt verdi…" />
-                    </Field>
-                  </ActionForm>
-                </CardBody>
-              </Card>
-            </>
+          {canManage && next ? (
+            <Card>
+              <CardHeader title="Diğer işlemler" description="Sıra dışı bir adım gerekirse" />
+              <div className="divide-y divide-line">
+                {next.step !== "belge" ? (
+                  <OtherStep title="Kiracıdan ek belge iste">
+                    <DocRequestForm caseId={c.id} message={defaultMessage} checked={suggested} />
+                  </OtherStep>
+                ) : null}
+                {next.step !== "yerinde" ? (
+                  <OtherStep title="Yerinde denetim sonucu gir">
+                    <FieldAuditForm caseId={c.id} />
+                  </OtherStep>
+                ) : null}
+                {next.step !== "karar" ? (
+                  <OtherStep title="Doğrudan karar ver ve kapat">
+                    <DecisionForm caseId={c.id} estGap={risk?.est_turnover_gap ?? null} />
+                  </OtherStep>
+                ) : null}
+              </div>
+            </Card>
           ) : null}
         </div>
       </div>
     </>
+  );
+}
+
+function OtherStep({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-[13px] font-medium text-ink select-none hover:bg-hover-soft">
+        <Tx>{title}</Tx>
+        <span aria-hidden className="text-ink-3 transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="px-4 pt-1 pb-4">{children}</div>
+    </details>
+  );
+}
+
+function DocRequestForm({ caseId, message, checked }: { caseId: number; message: string; checked: string[] }) {
+  return (
+    <ActionForm action={requestDocuments} submitLabel="Talebi gönder" variant="secondary">
+      <input type="hidden" name="caseId" value={caseId} />
+      <fieldset className="space-y-1.5">
+        <legend className="mb-1 text-[13px] font-medium text-ink-2">
+          <Tx>İstenen belgeler</Tx>
+        </legend>
+        {DOC_ITEMS.map((d) => (
+          <label key={d.value} className="flex items-center gap-2 text-[13px]">
+            <input type="checkbox" name="items" value={d.value} defaultChecked={checked.includes(d.value)} className="size-4 accent-ink" /> <Tx>{d.label}</Tx>
+          </label>
+        ))}
+      </fieldset>
+      <Field label="Kiracıya mesaj" htmlFor="msg">
+        <Textarea id="msg" name="message" required defaultValue={message} />
+      </Field>
+      <Field label="Yanıt süresi (gün)" htmlFor="due">
+        <Input id="due" name="dueDays" type="number" min={3} max={30} defaultValue={7} className="w-24" />
+      </Field>
+    </ActionForm>
+  );
+}
+
+function FieldAuditForm({ caseId }: { caseId: number }) {
+  return (
+    <ActionForm action={recordFieldAudit} submitLabel="Sonucu kaydet">
+      <input type="hidden" name="caseId" value={caseId} />
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Ziyaret tarihi" htmlFor="vd">
+          <Input id="vd" name="visitDate" type="date" defaultValue={todayIstanbul()} max={todayIstanbul()} min={addDays(todayIstanbul(), -60)} required />
+        </Field>
+        <Field label="Yöntem" htmlFor="mt">
+          <Select id="mt" name="method" defaultValue="test_alisveris">
+            <option value="test_alisveris">Test alışverişi</option>
+            <option value="yazarkasa_kontrolu">Yazarkasa kontrolü</option>
+            <option value="mali_hafiza">Mali hafıza raporu</option>
+            <option value="gozlem">Gözlem / sayım</option>
+          </Select>
+        </Field>
+      </div>
+      <Field label="Z raporu beyanla uyumlu mu?" htmlFor="zm">
+        <Select id="zm" name="zMatches" defaultValue="bilinmiyor">
+          <option value="evet">Evet</option>
+          <option value="hayir">Hayır</option>
+          <option value="bilinmiyor">Belirlenmedi</option>
+        </Select>
+      </Field>
+      <Field label="Gözlemler" htmlFor="ob">
+        <Textarea id="ob" name="observed" required placeholder="Fiş kesilip kesilmediği, ikinci kasa, ürün fiyatları, mali hafıza sonucu…" />
+      </Field>
+    </ActionForm>
+  );
+}
+
+function DecisionForm({ caseId, estGap }: { caseId: number; estGap: number | null }) {
+  return (
+    <ActionForm action={decideCase} submitLabel="Kararı kaydet">
+      <input type="hidden" name="caseId" value={caseId} />
+      <Field label="Karar" htmlFor="dc">
+        <Select id="dc" name="decision" defaultValue="" required>
+          <option value="" disabled>
+            Seçin
+          </option>
+          <option value="dogrulandi">Fark doğrulandı</option>
+          <option value="kismen_dogrulandi">Kısmen doğrulandı</option>
+          <option value="dogrulanmadi">Fark doğrulanmadı</option>
+        </Select>
+      </Field>
+      {estGap != null ? (
+        <p className="text-[12.5px] text-ink-3">
+          Model tahmini fark (yalnız bilgi): <span className="num text-ink-2">{formatTL(estGap)}</span>. Doğrulanan tutar belgeden girilir.
+        </p>
+      ) : null}
+      <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint="Fark doğrulandıysa zorunlu. Örnek: 1.250.000,50">
+        <Input id="at" name="additionalTurnover" inputMode="decimal" autoComplete="off" placeholder="0,00" />
+      </Field>
+      <Field label="Dayanak belge" htmlFor="bs" hint="Fark doğrulandıysa zorunlu: belge türü, tarih veya numara">
+        <Input id="bs" name="basis" placeholder="Ör. ÖKC mali hafıza raporu, 12.12.2026" />
+      </Field>
+      <Field label="Gerekçe" htmlFor="nt">
+        <Textarea id="nt" name="note" required placeholder="Hangi belgeyle doğrulandı, kiracı ne yanıt verdi…" />
+      </Field>
+    </ActionForm>
   );
 }

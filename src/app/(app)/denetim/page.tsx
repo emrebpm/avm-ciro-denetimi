@@ -52,7 +52,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         actions={<LinkButton href="/vakalar">Vakalar</LinkButton>}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="İncelenmesi önerilen" value={String(summary.kritik + summary.yuksek + summary.orta)} hint={`${summary.kritik} kritik · ${summary.yuksek} yüksek · ${summary.orta} orta`} />
         <Stat label="Tahmini kira kaybı" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, olasılık ≥ 30`} />
         <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" icon={<Dices className="size-4" aria-hidden />} />

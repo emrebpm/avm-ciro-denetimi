@@ -27,7 +27,7 @@ export default async function ModelPage() {
         description="Tahmini ciro modeli geriye dönük (genişleyen pencere) test edilir: her ay yalnız o aydan önceki veriyle tahmin edilir ve beyanla karşılaştırılır. Bulgu çıkan mağaza-aylar doğrulama dışında tutulur."
         meta={run ? <Badge>{run.modelVersion}</Badge> : null}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Aylık ortalama mutlak hata (MAPE)" value={formatPercent(s.aylikMAPE)} hint={`Medyan ${formatPercent(s.aylikMedyanAPE)} · hedef < %10`} />
         <Stat label="%90 aralık kapsaması" value={formatPercent(s.aralikKapsamasi)} hint="Hedef %88–92 (kalibrasyon)" />
         <Stat label="Artık dağılımı (q05 / q95)" value={`${formatPercent(s.artikQ05, 1, true)} / ${formatPercent(s.artikQ95, 1, true)}`} hint="log(beyan / tahmin)" />

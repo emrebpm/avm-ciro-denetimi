@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { toId } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
@@ -30,7 +31,9 @@ const DEF_LABELS: [keyof import("@/db/schema").TurnoverDefinition, string][] = [
 export default async function LeasePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("sozlesme.gor");
   const { id } = await params;
-  const data = await getLease(user, Number(id));
+  const leaseId = toId(id);
+  if (!leaseId) notFound();
+  const data = await getLease(user, leaseId);
   if (!data) notFound();
   const { lease: l, terms, devices, avgMonthly } = data;
   const current = terms.find((t) => t.valid_from <= todayIstanbul()) ?? terms[0];

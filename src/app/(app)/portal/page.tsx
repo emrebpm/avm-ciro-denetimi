@@ -58,7 +58,7 @@ export default async function PortalHome() {
           </Link>
         </Callout>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Bu ay (dün itibarıyla)" value={formatTLCompact(mtd)} delta={mtdLy ? mtd / mtdLy - 1 : null} deltaLabel="geçen yıla göre" />
         <Stat label="Zamanında beyan (90 gün)" value={formatPercent(s.lateRate?.total ? 1 - s.lateRate.late / s.lateRate.total : null)} hint="Hedef %95" icon={<Clock3 className="size-4" aria-hidden />} />
         <Stat label="Eksik gün (30 gün)" value={String(missing30)} hint={missing30 ? "Eksik beyan sözleşmeye göre gecikme cezasına konu olabilir" : "Eksik yok"} icon={missing30 ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />} />

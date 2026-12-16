@@ -49,7 +49,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         {formatDate(r.from)} – {formatDate(r.to)} ({r.days} gün){r.ongoing ? " · dönem devam ediyor, dün itibarıyla" : ""} · karşılaştırma: {formatDate(r.ly.from)} – {formatDate(r.ly.to)}
       </p>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel="nominal, geçen yıla göre" />
         <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`TÜFE değişimi ${formatPercent(r.totals.cpiChange, 1, true)}`} />
         <Stat label="m² verimi (aylık)" value={formatTL(r.totals.perM2)} hint="Net ciro / kiralanan net m², 30,4 güne ölçeklenmiş" />

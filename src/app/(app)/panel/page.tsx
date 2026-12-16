@@ -40,7 +40,7 @@ export default async function PanelPage() {
         description={`${scopeLabel} · Son tamamlanan ay: ${formatMonth(d.month)}`}
         meta={
           d.run ? (
-            <Badge tone="neutral" icon={<Timer className="size-3.5" aria-hidden />}>
+            <Badge tone="neutral" className="whitespace-normal" icon={<Timer className="size-3.5" aria-hidden />}>
               Son analiz {formatDateTime(d.run.finishedAt)} · model {d.run.modelVersion}
             </Badge>
           ) : null
@@ -55,7 +55,7 @@ export default async function PanelPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label={`${formatMonth(d.month)} net ciro`} value={formatTLCompact(d.kpi.monthNet)} delta={d.kpi.monthYoy} deltaLabel="geçen yılın aynı dönemine göre (364 gün)" />
         <Stat label="Bu ay (bugüne kadar)" value={formatTLCompact(d.kpi.mtdNet)} delta={d.kpi.mtdYoy} deltaLabel={`${formatDate(d.lastDay)} itibarıyla`} />
         <Stat
@@ -67,7 +67,7 @@ export default async function PanelPage() {
         <Stat label="Zamanında beyan oranı" value={formatPercent(d.kpi.onTimeShare)} hint="Hedef %95 · ertesi gün 12:00" icon={<Timer className="size-4" aria-hidden />} />
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:grid-cols-3 sm:gap-4">
         <Stat label="İncelenmesi önerilen mağaza" value={String(d.kpi.flagged)} hint={`${d.kpi.certain} tanesinde belgeye dayalı kesin bulgu`} icon={<ShieldAlert className="size-4" aria-hidden />} />
         <Stat label="Tahmini aylık kira kaybı" value={formatTLCompact(d.kpi.estRentLoss)} hint={`${formatMonth(d.month)}, tüm risk skorları toplamı`} />
         <Stat label="Açık vaka" value={String(d.kpi.openCases)} hint="Belge talebi, yerinde denetim ve karar aşamaları" icon={<FolderSearch className="size-4" aria-hidden />} />

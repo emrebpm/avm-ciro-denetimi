@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isoDate } from "@/domain/ingest/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { calendarEvents, externalSeries } from "@/db/schema";
@@ -52,8 +53,8 @@ const eventSchema = z.object({
   mallId: z.string(),
   kind: z.enum(["kampanya", "avm_etkinligi", "resmi_tatil", "okul_tatili"]),
   name: z.string().trim().min(3, "Ad yazın").max(120),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Başlangıç tarihi seçin"),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Bitiş tarihi seçin"),
+  startDate: isoDate,
+  endDate: isoDate,
 });
 
 export async function addCalendarEvent(_p: ActionState, formData: FormData): Promise<ActionState> {

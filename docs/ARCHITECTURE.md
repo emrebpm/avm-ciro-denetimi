@@ -143,6 +143,13 @@ Her yazma işlemi `audit_log` tablosuna kayıt ekler. Ekleme tetikleyicisi, ayn�
 | `tests/unit/rules.test.ts` | R01, R02, R04, R07 bastırma, devre dışı kural, soğuk başlangıç |
 | `tests/unit/rbac-risk.test.ts` | Rol izinleri, görevler ayrılığı, risk skoru birleşimi |
 | `tests/integration/rls.test.ts` | Gerçek veritabanında kiracı ve AVM yalıtımı, denetim izi değişmezliği |
+| `tests/unit/forecast.test.ts` | Emsal ve trafik modelleri, topluluk ağırlıkları, tahmin aralığı |
+| `tests/unit/utils.test.ts` | Kimlik ve tarih doğrulama, Türkçe biçimlendirme |
+| `scripts/smoke.ts` | Çalışan uygulamada 10 kullanıcı × 30 sayfa yetki ve hata taraması, API yanıt kodları (CI'da) |
+
+## Performans
+
+Demo verisinde (57 mağaza, 40 bin günlük beyan) tüm sayfaların sunucu yanıtı 0,25 saniyenin altındadır. Menü tıklamasında `loading.tsx` iskeleti hemen görünür, içerik yaklaşık 0,4 saniyede gelir. Yüzlerce hücreli beyan takip matrisi istemcide sıkıştırılmış veriden çizilir ve simgeleri tek bir SVG tanımından kullanır (sayfa 830 KB'tan 300 KB'a, sıkıştırılmış 22 KB'a indi). API gövdesi 64 KB ile sınırlıdır.
 
 ## Ölçeklenme notları
 

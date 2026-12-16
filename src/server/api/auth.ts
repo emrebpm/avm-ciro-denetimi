@@ -30,10 +30,17 @@ export function clientScope(c: ApiClient) {
   return { orgId: c.orgId, userId: null, mallIds: [c.mallId], tenantIds: [c.tenantId], unitIds: "*" as const };
 }
 
+/** Tek bir günlük kayıt birkaç yüz bayttır; daha büyük gövdeler reddedilir. */
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function readJson<T>(req: Request, schema: ZodType<T>): Promise<{ data: T } | { error: Response }> {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) return { error: apiError(413, `Gövde en fazla ${MAX_BODY_BYTES / 1024} KB olabilir`) };
   let body: unknown;
   try {
-    body = await req.json();
+    const text = await req.text();
+    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return { error: apiError(413, `Gövde en fazla ${MAX_BODY_BYTES / 1024} KB olabilir`) };
+    body = JSON.parse(text);
   } catch {
     return { error: apiError(400, "Gövde geçerli JSON olmalı") };
   }

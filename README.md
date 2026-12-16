@@ -136,9 +136,10 @@ Kabul edilen her istek, gelen haliyle değiştirilemez ham kayıt olarak da sakl
 | `npm run db:migrate` | Yalnız göçleri uygular (canlı ortam) |
 | `npm run db:generate` | Şema değişikliğinden yeni göç üretir (drizzle-kit) |
 | `npm test` | Birim testleri ve RLS entegrasyon testi (Vitest) |
+| `npm run test:smoke` | Çalışan uygulamada her demo kullanıcısıyla tüm sayfaları ve API yanıt kodlarını dener |
 | `npm run lint` / `npm run typecheck` | ESLint ve TypeScript denetimi |
 
-CI (`.github/workflows/ci.yml`) her gönderimde PostgreSQL servisiyle lint, tip denetimi, tohum verisi, testler ve üretim derlemesini çalıştırır.
+CI (`.github/workflows/ci.yml`) her gönderimde PostgreSQL servisiyle lint, tip denetimi, tohum verisi, testler, üretim derlemesi ve duman testini çalıştırır. Duman testi 10 demo kullanıcısının her biriyle 30 sayfayı açar: yetkili sayfaların hatasız açıldığını, yetkisizlerin `/yetkisiz`e yönlendiğini denetler.
 
 ## Proje yapısı
 

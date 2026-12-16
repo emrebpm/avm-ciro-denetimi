@@ -1,6 +1,7 @@
 "use server";
 
 import ExcelJS from "exceljs";
+import { toId } from "@/lib/utils";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -123,7 +124,7 @@ export async function uploadExcel(_p: PortalState, formData: FormData): Promise<
 /** Excel yükleme 2. adım: geçerli satırlar beyan olarak işlenir (zaten beyan edilmiş günler atlanır). */
 export async function confirmBatch(_p: PortalState, formData: FormData): Promise<PortalState> {
   const user = await requirePermission("beyan.toplu");
-  const id = Number(formData.get("batchId"));
+  const id = toId(formData.get("batchId")) ?? 0;
   const decision = formData.get("decision") === "reddedildi" ? "reddedildi" : "onaylandi";
   return withScope(user.scope, async (tx) => {
     const [b] = await tx.select().from(ingestBatches).where(eq(ingestBatches.id, id)).limit(1);

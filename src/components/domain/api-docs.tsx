@@ -17,7 +17,8 @@ export function ApiDocs({ baseUrl, sampleUnit = "F-01", sampleKey = "avm_xxxxxxx
   }'`;
   return (
     <div className="space-y-4 text-[13px]">
-      <table className="w-full">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px]">
         <thead>
           <tr className="text-left text-[11.5px] uppercase tracking-[0.03em] text-ink-3">
             <th className="pb-2 font-semibold">Uç nokta</th>
@@ -40,6 +41,7 @@ export function ApiDocs({ baseUrl, sampleUnit = "F-01", sampleKey = "avm_xxxxxxx
           ))}
         </tbody>
       </table>
+      </div>
       <div>
         <p className="mb-1.5 font-medium text-ink-2">Örnek istek</p>
         <pre className="overflow-x-auto rounded-[var(--radius-control)] bg-nav p-3 font-mono text-[12px] leading-relaxed text-[#dbe4f0]">{curl}</pre>

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { toId } from "@/lib/utils";
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -96,7 +97,7 @@ export async function createUser(_p: AdminState, formData: FormData): Promise<Ad
 
 export async function setUserActive(formData: FormData) {
   const admin = await requirePermission("kullanici.yonet");
-  const id = Number(formData.get("id"));
+  const id = toId(formData.get("id")) ?? 0;
   const active = formData.get("active") === "1";
   if (id === admin.id) return;
   await withScope(admin.scope, async (tx) => {

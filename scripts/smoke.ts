@@ -1,0 +1,136 @@
+/**
+ * Duman testi: çalışan uygulamada her demo kullanıcısıyla her sayfayı açar.
+ *
+ *   npm run build && npm start &   (ya da npm run dev)
+ *   npm run test:smoke
+ *
+ * Her kullanıcı için veritabanına bir oturum yazar (giriş formu ve şifre gerekmez), sonra:
+ *  - yetkisi olan sayfaların hatasız açıldığını,
+ *  - yetkisi olmayan sayfaların /yetkisiz'e yönlendirdiğini,
+ *  - API'nin temel yanıt kodlarını
+ * denetler. Oluşturduğu oturumları sonunda siler.
+ */
+import "dotenv/config";
+import { createHash, randomBytes } from "node:crypto";
+import postgres from "postgres";
+import { can, type Permission, type Role } from "../src/lib/auth/rbac";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const API_KEY = process.env.DEMO_API_KEY ?? "avm_demo_bereket_erp_2026_ornek";
+
+const PAGES: [string, Permission][] = [
+  ["/panel", "panel.gor"],
+  ["/denetim", "denetim.gor"],
+  ["/vakalar", "denetim.gor"],
+  ["/vakalar/1", "denetim.gor"],
+  ["/magazalar", "magaza.gor"],
+  ["/magazalar/1", "magaza.gor"],
+  ["/magazalar/1?gorunum=gunluk", "magaza.gor"],
+  ["/beyanlar", "beyan.takip"],
+  ["/beyanlar?sekme=duzeltme", "beyan.takip"],
+  ["/raporlar", "rapor.gor"],
+  ["/raporlar?g=hafta&kirilim=magaza", "rapor.gor"],
+  ["/raporlar?g=yil&kirilim=kat", "rapor.gor"],
+  ["/ciro-kirasi", "kira.gor"],
+  ["/ciro-kirasi?tur=yil_sonu", "kira.gor"],
+  ["/sozlesmeler", "sozlesme.gor"],
+  ["/sozlesmeler/1", "sozlesme.gor"],
+  ["/veri-kaynaklari", "dis_veri.gor"],
+  ["/veri-kaynaklari?sekme=endeks", "dis_veri.gor"],
+  ["/entegrasyonlar", "entegrasyon.yonet"],
+  ["/yonetim/kurallar", "kural.gor"],
+  ["/yonetim/analiz", "kural.gor"],
+  ["/yonetim/kullanicilar", "kullanici.yonet"],
+  ["/yonetim/denetim-izi", "denetim_izi.gor"],
+  ["/portal", "portal.gor"],
+  ["/portal/beyan", "beyan.gir"],
+  ["/portal/excel", "beyan.toplu"],
+  ["/portal/belgeler", "belge.yukle"],
+  ["/portal/talepler", "portal.gor"],
+  ["/portal/raporlar", "portal.gor"],
+  ["/portal/entegrasyon", "api_anahtari.yonet"],
+];
+
+// Sayfa içinde yakalanan hata kartı ve Next'in hata işaretleri
+const ERROR_MARKERS = ["şu anda açılamadı", "Application error", "Internal Server Error"];
+const FORBIDDEN_MARKER = "NEXT_REDIRECT;replace;/yetkisiz";
+
+type Result = { ok: boolean; line: string };
+
+async function check(path: string, cookie: string, allowed: boolean): Promise<Result> {
+  const t0 = Date.now();
+  const res = await fetch(BASE + path, { headers: { cookie: `avm_oturum=${cookie}` }, redirect: "manual" });
+  const body = res.status === 200 ? await res.text() : "";
+  const ms = Date.now() - t0;
+  const loc = res.headers.get("location") ?? "";
+  const forbidden = body.includes(FORBIDDEN_MARKER) || loc.includes("/yetkisiz");
+  const error = ERROR_MARKERS.find((m) => body.includes(m));
+  if (allowed) {
+    const ok = res.status === 200 && !forbidden && !error;
+    return { ok, line: `${ok ? "✓" : "✗"} ${res.status} ${String(ms).padStart(4)} ms ${path}${error ? ` (${error})` : ""}${forbidden ? " (beklenmeyen yetkisiz)" : ""}` };
+  }
+  return { ok: forbidden, line: `${forbidden ? "✓" : "✗"} ${res.status} ${String(ms).padStart(4)} ms ${path} → ${forbidden ? "yetkisiz" : "AÇILDI (yetki sızıntısı)"}` };
+}
+
+async function api(): Promise<Result[]> {
+  const post = (path: string, body: unknown, key: string | null = API_KEY) =>
+    fetch(BASE + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  const cases: [string, Promise<Response>, number][] = [
+    ["sağlık", fetch(BASE + "/api/v1/saglik"), 200],
+    ["anahtarsız", post("/api/v1/beyan/gunluk", {}, null), 401],
+    ["geçersiz anahtar", post("/api/v1/beyan/gunluk", {}, "avm_yok"), 401],
+    ["bozuk JSON", post("/api/v1/beyan/gunluk", "{"), 400],
+    ["olmayan tarih", post("/api/v1/beyan/gunluk", { birimKodu: "B-01", isGunu: "2026-02-30", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["büyük gövde", post("/api/v1/beyan/gunluk", JSON.stringify({ x: "a".repeat(100_000) })), 413],
+    ["başka kiracının birimi", post("/api/v1/beyan/gunluk", { birimKodu: "L-112", isGunu: "2026-11-02", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
+  ];
+  const out: Result[] = [];
+  for (const [name, p, expected] of cases) {
+    const res = await p;
+    out.push({ ok: res.status === expected, line: `${res.status === expected ? "✓" : "✗"} ${res.status} (beklenen ${expected}) API: ${name}` });
+  }
+  return out;
+}
+
+async function main() {
+  const url = process.env.DATABASE_OWNER_URL;
+  if (!url) throw new Error("DATABASE_OWNER_URL tanımlı değil");
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const users = await sql<{ id: number; email: string; role: Role }[]>`select id, email, role::text as role from users where is_active order by id`;
+  if (!users.length) throw new Error("Kullanıcı yok: önce npm run db:setup çalıştırın");
+  const tokens: string[] = [];
+  let failed = 0;
+  try {
+    for (const u of users) {
+      const token = randomBytes(32).toString("base64url");
+      tokens.push(createHash("sha256").update(token).digest("hex"));
+      await sql`insert into sessions (id, user_id, expires_at) values (${tokens.at(-1)!}, ${u.id}, now() + interval '1 hour')`;
+      const results: Result[] = [];
+      for (const [path, perm] of PAGES) results.push(await check(path, token, can(u.role, perm)));
+      const bad = results.filter((r) => !r.ok);
+      failed += bad.length;
+      console.log(`${bad.length ? "✗" : "✓"} ${u.email} (${u.role}): ${results.length - bad.length}/${results.length}`);
+      for (const r of bad) console.log("    " + r.line);
+    }
+    const apiResults = await api();
+    for (const r of apiResults) console.log(r.line);
+    failed += apiResults.filter((r) => !r.ok).length;
+  } finally {
+    if (tokens.length) await sql`delete from sessions where id = any(${tokens})`;
+    await sql.end();
+  }
+  if (failed) {
+    console.error(`\n${failed} denetim başarısız.`);
+    process.exit(1);
+  }
+  console.log("\nTüm denetimler geçti.");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

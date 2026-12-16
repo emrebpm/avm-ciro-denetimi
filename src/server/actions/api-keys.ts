@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { toId } from "@/lib/utils";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -46,7 +47,7 @@ export async function createApiKey(_p: KeyState, formData: FormData): Promise<Ke
 export async function revokeApiKey(formData: FormData) {
   const user = await getCurrentUser();
   if (!user || !(can(user.role, "api_anahtari.yonet") || can(user.role, "entegrasyon.yonet"))) throw new Error("Yetkiniz yok");
-  const id = Number(formData.get("id"));
+  const id = toId(formData.get("id")) ?? 0;
   await withScope(user.scope, async (tx) => {
     const cond = can(user.role, "entegrasyon.yonet") ? and(eq(apiKeys.id, id), eq(apiKeys.orgId, user.orgId)) : and(eq(apiKeys.id, id), eq(apiKeys.tenantId, user.tenantId ?? -1));
     const [k] = await tx.update(apiKeys).set({ revokedAt: new Date() }).where(and(cond, isNull(apiKeys.revokedAt))).returning({ id: apiKeys.id, mallId: apiKeys.mallId });

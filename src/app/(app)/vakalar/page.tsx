@@ -26,7 +26,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
   return (
     <>
       <PageHeader title="Vakalar" description="Denetim vakaları: belge talebi, yerinde denetim ve karar. Her adım değiştirilemez denetim izine yazılır." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Açık vaka" value={String(counts.open)} />
         <Stat label="Kapanan vaka" value={String(counts.closed)} />
         <Stat label="İsabet oranı" value={formatPercent(counts.decided ? counts.verified / counts.decided : null, 0)} hint={`${counts.verified} / ${counts.decided} kararda fark doğrulandı`} />

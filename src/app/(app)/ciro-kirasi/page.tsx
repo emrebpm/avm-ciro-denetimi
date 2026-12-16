@@ -58,7 +58,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           <ParamSelect name="ay" label="Dönem" value={month ?? ""} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
         </FilterBar>
       ) : null}
-      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Toplam ödenecek kira" value={formatTLCompact(totals.payable)} hint={kind === "aylik" && month ? formatMonth(month) : undefined} />
         <Stat label="Asgari kiranın üstündeki ciro kirası" value={formatTLCompact(totals.extra)} hint={`${overMin} sözleşmede eşik aşıldı`} />
         <Stat label="Onay bekleyen" value={String(totals.draft)} />

@@ -11,10 +11,14 @@ const money = (label: string) =>
   );
 const count = (label: string) =>
   z.preprocess((v) => (typeof v === "string" ? Number(v) : v), z.number({ error: `${label} sayı olmalı` }).int(`${label} tam sayı olmalı`).min(0).max(1e6));
-const isoDate = z
+export const isoDate = z
   .string({ error: "İş günü gerekli" })
   .regex(/^\d{4}-\d{2}-\d{2}$/, "İş günü YYYY-AA-GG biçiminde olmalı")
-  .refine((s) => !Number.isNaN(Date.parse(s)), "Geçersiz tarih");
+  // Date.parse("2026-02-30") geçerli sayıp 2 Mart'a kaydırır; gün/ay gerçekten var olmalı.
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, "Geçersiz tarih");
 
 export const TOLERANCE_TL = 1;
 

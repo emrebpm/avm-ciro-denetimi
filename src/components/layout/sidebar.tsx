@@ -159,9 +159,10 @@ export function MobileNav({ sections }: { sections: NavSection[] }) {
           <Link
             key={it.href}
             href={it.href}
+            aria-current={pathname === it.href || (it.href !== "/portal" && pathname.startsWith(`${it.href}/`)) ? "page" : undefined}
             className={cn(
               "whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-medium",
-              pathname === it.href || pathname.startsWith(`${it.href}/`)
+              pathname === it.href || (it.href !== "/portal" && pathname.startsWith(`${it.href}/`))
                 ? "bg-brand-600 text-white"
                 : "text-ink-2 hover:bg-surface-2",
             )}

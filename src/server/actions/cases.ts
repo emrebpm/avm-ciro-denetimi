@@ -1,6 +1,8 @@
 "use server";
 
 import { and, desc, eq, sql } from "drizzle-orm";
+import { isoDate } from "@/domain/ingest/schemas";
+import { toId } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -30,7 +32,7 @@ async function guard(fn: () => Promise<ActionState>): Promise<ActionState> {
 /** Risk satırından vaka açar (aynı mağaza-ay için açık vaka varsa ona yönlendirir). */
 export async function openCase(formData: FormData) {
   const user = await requirePermission("vaka.yonet");
-  const unitId = Number(formData.get("unitId"));
+  const unitId = toId(formData.get("unitId")) ?? 0;
   const month = String(formData.get("month") ?? "");
   const origin = formData.get("origin") === "rastgele_orneklem" ? "rastgele_orneklem" : formData.get("origin") === "manuel" ? "manuel" : "risk_skoru";
   if (!unitId || !/^\d{4}-\d{2}-01$/.test(month)) throw new Error("Geçersiz istek");
@@ -136,7 +138,7 @@ async function requestDocumentsImpl(formData: FormData): Promise<ActionState> {
 
 const fieldSchema = z.object({
   caseId: z.coerce.number().int().positive(),
-  visitDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tarih seçin"),
+  visitDate: isoDate,
   method: z.enum(["test_alisveris", "yazarkasa_kontrolu", "mali_hafiza", "gozlem"]),
   observed: z.string().trim().min(10, "Gözlemleri yazın").max(3000),
   zMatches: z.enum(["evet", "hayir", "bilinmiyor"]),

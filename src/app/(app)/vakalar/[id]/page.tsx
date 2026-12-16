@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { toId } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
 import { can, ROLE_LABELS, type Role } from "@/lib/auth/rbac";
@@ -40,7 +41,9 @@ const DOC_LABEL = new Map(DOC_ITEMS.map((d) => [d.value, d.label]));
 export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("denetim.gor");
   const { id } = await params;
-  const data = await getCase(user, Number(id));
+  const caseId = toId(id);
+  if (!caseId) notFound();
+  const data = await getCase(user, caseId);
   if (!data) notFound();
   const { c, events, docs, risk, evidence, accrual } = data;
   const canManage = can(user.role, "vaka.yonet") && c.status !== "kapandi";

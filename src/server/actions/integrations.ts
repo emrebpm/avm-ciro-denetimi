@@ -1,6 +1,7 @@
 "use server";
 
 import { and, desc, eq } from "drizzle-orm";
+import { toId } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { dailySales, devices, evidence } from "@/db/schema";
 import { withScope } from "@/db/scoped";
@@ -18,7 +19,7 @@ export type SimState = { ok?: boolean; error?: string; message?: string };
  */
 export async function simulateDevice(_p: SimState, formData: FormData): Promise<SimState> {
   const user = await requirePermission("entegrasyon.yonet");
-  const deviceId = Number(formData.get("deviceId"));
+  const deviceId = toId(formData.get("deviceId")) ?? 0;
   const date = String(formData.get("date") ?? addDays(todayIstanbul(), -1));
   return withScope(user.scope, async (tx) => {
     const [d] = await tx.select().from(devices).where(eq(devices.id, deviceId)).limit(1);

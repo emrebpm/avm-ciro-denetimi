@@ -6,7 +6,7 @@
  *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse yalnız göçleri uygular.
  *   3. Veritabanı doluysa: yalnız yeni göçleri uygular.
  *
- * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL ve AVM_APP_PASSWORD ya da DATABASE_URL gerekir)
+ * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL yeter; avm_app şifresi src/db/url.ts kurallarıyla bulunur)
  */
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
@@ -37,7 +37,7 @@ async function main() {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL tanımlı değil");
   const password = appRolePassword();
-  if (!password) throw new Error(`${APP_ROLE} şifresi yok: AVM_APP_PASSWORD ya da DATABASE_URL tanımlayın`);
+  if (!password) throw new Error(`${APP_ROLE} şifresi bulunamadı: DATABASE_OWNER_URL bir şifre içermeli ya da AVM_APP_PASSWORD tanımlanmalı`);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   let seed = false;

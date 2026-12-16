@@ -16,8 +16,18 @@ describe("uygulama veritabanı adresi", () => {
     expect(parsed.pathname).toBe("/avm_ciro");
   });
 
+  it("AVM_APP_PASSWORD yoksa şifreyi tablo sahibinin şifresinden kararlı biçimde türetir", () => {
+    const env = { DATABASE_OWNER_URL: "postgresql://postgres:sahip%2Fsifre@postgres.railway.internal:5432/railway" };
+    const url = new URL(appDatabaseUrl(env)!);
+    expect(url.username).toBe("avm_app");
+    expect(url.password).toBe(appRolePassword(env));
+    expect(url.password).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(url.password).not.toContain("sahip");
+    expect(appRolePassword({ DATABASE_OWNER_URL: "postgresql://postgres:baska@h/d" })).not.toBe(url.password);
+  });
+
   it("yeterli bilgi yoksa adres üretmez", () => {
-    expect(appDatabaseUrl({ DATABASE_OWNER_URL: "postgres://o:p@h/d" })).toBeUndefined();
+    expect(appDatabaseUrl({ DATABASE_OWNER_URL: "postgres://o@h/d" })).toBeUndefined();
     expect(appDatabaseUrl({})).toBeUndefined();
   });
 

@@ -209,7 +209,7 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
         .where(and(eq(leaseTerms.leaseId, c.leaseId), sql`${leaseTerms.validFrom} <= ${mEnd}`, sql`(${leaseTerms.validTo} is null or ${leaseTerms.validTo} >= ${c.month})`))
         .orderBy(desc(leaseTerms.validFrom))
         .limit(1);
-      const declared = Number((await tx.execute(sql`select coalesce(sum(net),0)::float8 as v from daily_sales where is_current and unit_id = ${c.unitId} and business_date between ${c.month} and ${mEnd}`))[0]?.v ?? 0);
+      const declared = Number((await tx.execute(sql`select coalesce(sum(net),0)::float8 as v from declarations where is_current and period_type = 'aylik' and unit_id = ${c.unitId} and period_start = ${c.month}`))[0]?.v ?? 0);
       if (term) {
         const before = calculateRent(declared, term.minRentMonthly, term.tiers);
         const after = calculateRent(declared + additionalTurnover, term.minRentMonthly, term.tiers);

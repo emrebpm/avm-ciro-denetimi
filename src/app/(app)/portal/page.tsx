@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Clock3, FileUp, Inbox, PenLine, Upload } f
 import { requirePermission } from "@/lib/auth/session";
 import { getPortalSummary } from "@/server/queries/portal";
 import { formatDate, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -12,30 +13,21 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { Cell, CellIcons, type CellStatus } from "@/components/domain/tracking-matrix";
-import { addDays, dayOfWeek } from "@/lib/dates";
+import { Cell, CellIcons } from "@/components/domain/tracking-matrix";
 
 export const metadata = { title: "Özet" };
+
+const MONTH_LETTER = ["O", "Ş", "M", "N", "M", "H", "T", "A", "E", "E", "K", "A"];
 
 export default async function PortalHome() {
   const user = await requirePermission("portal.gor");
   const s = await getPortalSummary(user);
-  const missingYesterday = s.units.filter((u) => !u.y_status);
-  const mtd = s.units.reduce((a, u) => a + u.mtd, 0);
-  const mtdLy = s.units.reduce((a, u) => a + u.mtd_ly, 0);
-  const missing30 = s.units.reduce((a, u) => a + u.missing_30, 0);
   const canEnter = user.role !== "dis_denetci";
-  // 7 günlük hareketli ortalama: günlük dalgalanmayı (hafta sonu, kampanya) yumuşatır. Sorgu 6 gün fazla getirir.
-  const from = addDays(s.yesterday, -59);
-  const trend = s.trend
-    .map((t, i, all) => {
-      const win = all.filter((x) => x.d <= t.d && x.d > addDays(t.d, -7));
-      return { d: t.d, net: t.net, avg: win.length >= 5 ? win.reduce((a, x) => a + x.net, 0) / win.length : null };
-    })
-    .filter((t) => t.d >= from)
-    .map((t) => ({ x: `${t.d.slice(8, 10)}.${t.d.slice(5, 7)}`, xLabel: formatDate(t.d), net: t.net, avg: t.avg }));
-  const strip = new Map<number, { d: string; status: CellStatus }[]>();
-  for (const r of s.recent) strip.set(r.unit_id, [...(strip.get(r.unit_id) ?? []), { d: r.d, status: r.status }]);
+  const lastNet = s.units.reduce((a, u) => a + (u.last?.net ?? 0), 0);
+  const lastLy = s.units.reduce((a, u) => a + (u.lastLy?.net ?? 0), 0);
+  const next = s.upcoming[0] ?? s.nextDue;
+  const label = (o: { type: keyof typeof PERIOD_LABELS; start: string }) => `${periodLabel(o.type, o.start)} ${PERIOD_LABELS[o.type].toLocaleLowerCase("tr-TR")}`;
+  const trend = s.trend.map((t) => ({ x: formatMonth(t.month, true), xLabel: formatMonth(t.month), current: t.current, previous: t.previous }));
 
   return (
     <>
@@ -48,15 +40,15 @@ export default async function PortalHome() {
                 <Upload className="size-4" aria-hidden /> Excel ile yükle
               </LinkButton>
               <LinkButton href="/portal/beyan" variant="primary">
-                <PenLine className="size-4" aria-hidden /> Günlük beyan gir
+                <PenLine className="size-4" aria-hidden /> Beyan gir
               </LinkButton>
             </>
           ) : null
         }
       />
-      {missingYesterday.length && canEnter ? (
-        <Callout tone="warn" className="mb-4" title={`Dün (${formatDate(s.yesterday)}) için ${missingYesterday.length} mağazanın beyanı eksik`}>
-          {missingYesterday.map((u) => `${u.brand} ${u.unit_code}`).join(", ")}.{" "}
+      {s.overdue.length && canEnter ? (
+        <Callout tone="warn" className="mb-4" title={`Süresi geçen ${s.overdue.length} beyan var`}>
+          {s.overdue.slice(0, 4).map((o) => `${o.brand} ${o.unit_code}: ${label(o)} (son gün ${formatDate(o.due)})`).join(" · ")}.{" "}
           <Link href="/portal/beyan" className="font-medium underline">
             Şimdi girin
           </Link>
@@ -70,32 +62,37 @@ export default async function PortalHome() {
         </Callout>
       ) : null}
       <StatGrid>
-        <Stat label="Bu ay (dün itibarıyla)" value={formatTLCompact(mtd)} delta={mtdLy ? mtd / mtdLy - 1 : null} deltaLabel="geçen yıla göre" />
-        <Stat label="Zamanında beyan (90 gün)" value={formatPercent(s.lateRate?.total ? 1 - s.lateRate.late / s.lateRate.total : null)} hint="Hedef %95" icon={<Clock3 className="size-4" aria-hidden />} />
-        <Stat label="Eksik gün (30 gün)" value={String(missing30)} hint={missing30 ? "Eksik beyan sözleşmeye göre gecikme cezasına konu olabilir" : "Eksik yok"} icon={missing30 ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />} />
+        <Stat label={`${formatMonth(s.lastMonth)} net ciro`} value={formatTLCompact(lastNet)} delta={lastLy ? lastNet / lastLy - 1 : null} deltaLabel="geçen yılın aynı ayına göre" />
+        <Stat label="Zamanında beyan (12 ay)" value={formatPercent(s.onTime.total ? 1 - s.onTime.late / s.onTime.total : null)} hint={`Hedef %95 · ${s.onTime.late} geç aylık beyan`} icon={<Clock3 className="size-4" aria-hidden />} />
+        <Stat
+          label="Sıradaki son gün"
+          value={next ? formatDate(next.due) : "—"}
+          hint={next ? `${label(next)} beyanı` : "Açık mağaza yok"}
+          icon={s.overdue.length ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />}
+        />
         <Stat label="Belgeler (30 gün)" value={`${formatNumber(s.evidence30?.z)} Z · ${formatNumber(s.evidence30?.pos)} POS`} hint="Otomatik veya elle iletilen" icon={<FileUp className="size-4" aria-hidden />} />
       </StatGrid>
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Son 60 gün net ciro" description="KDV hariç" />
+          <CardHeader title="Aylık net ciro" description="Son 12 ay · KDV hariç" />
           <CardBody>
             <TrendChart
               data={trend}
               series={[
-                { key: "avg", label: "7 günlük ortalama", slot: 0 },
-                { key: "net", label: "Günlük", slot: 1 },
+                { key: "current", label: "Aylık beyan", slot: 0 },
+                { key: "previous", label: "Geçen yıl", slot: 1 },
               ]}
               height={236}
             />
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Mağazalarım" description={`Son 14 günün beyan durumu · dün ${formatDate(s.yesterday)}`} />
+          <CardHeader title="Mağazalarım" description="Son 12 ayın aylık beyanı" />
           <CellIcons />
           <ul className="divide-y divide-line text-[13px]">
             {s.units.map((u) => {
-              const days = strip.get(u.unit_id) ?? [];
-              const yoy = u.mtd_ly ? u.mtd / u.mtd_ly - 1 : null;
+              const yoy = u.last && u.lastLy ? u.last.net / u.lastLy.net - 1 : null;
+              const st = u.strip.at(-1)?.status;
               return (
                 <li key={u.unit_id} className="px-4 py-3.5 sm:px-5">
                   <div className="flex items-start justify-between gap-3">
@@ -104,30 +101,28 @@ export default async function PortalHome() {
                         {u.brand} <span className="code text-[12px] font-normal text-ink-3">{u.unit_code}</span>
                       </p>
                       <p className="text-[12px] text-ink-3">
-                        {u.mall} · bu ay <span className="num font-medium text-ink-2">{formatTL(u.mtd)}</span>
+                        {u.mall} · {formatMonth(s.lastMonth)} <span className="num font-medium text-ink-2">{u.last ? formatTL(u.last.net) : "—"}</span>
                         {yoy != null ? <span className={yoy < 0 ? "text-critical" : undefined}> ({formatPercent(yoy, 1, true)})</span> : null}
                       </p>
                     </div>
-                    {u.y_status === "zamaninda" ? (
-                      <Badge tone="good" icon={<CheckCircle2 className="size-3.5" aria-hidden />}>Dün gönderildi</Badge>
-                    ) : u.y_status === "gec" ? (
-                      <Badge tone="warn" icon={<Clock3 className="size-3.5" aria-hidden />}>Dün geç gönderildi</Badge>
-                    ) : (
-                      <Badge tone="critical" icon={<AlertTriangle className="size-3.5" aria-hidden />}>Dün eksik</Badge>
-                    )}
+                    {st === "zamaninda" ? (
+                      <Badge tone="good">Gönderildi</Badge>
+                    ) : st === "gec" ? (
+                      <Badge tone="warn">Geç gönderildi</Badge>
+                    ) : st === "bekleniyor" ? (
+                      <Badge>Süresi dolmadı</Badge>
+                    ) : st === "eksik" ? (
+                      <Badge tone="critical">Eksik</Badge>
+                    ) : null}
                   </div>
-                  {days.length ? (
-                    <div className="mt-3">
-                      <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-0.5">
-                        {days.map((x) => (
-                          <div key={x.d} className="flex flex-col items-center gap-1">
-                            <Cell status={x.status} />
-                            <span className={`num text-[10px] ${dayOfWeek(x.d) >= 5 ? "font-semibold text-ink-2" : "text-ink-3"}`}>{x.d.slice(8, 10)}</span>
-                          </div>
-                        ))}
+                  <div className="mt-3 grid grid-cols-[repeat(12,minmax(0,1fr))] gap-0.5">
+                    {u.strip.map((x) => (
+                      <div key={x.month} className="flex flex-col items-center gap-1">
+                        <Cell status={x.status} />
+                        <span className="text-[10px] text-ink-3" title={formatMonth(x.month)}>{MONTH_LETTER[Number(x.month.slice(5, 7)) - 1]}</span>
                       </div>
-                    </div>
-                  ) : null}
+                    ))}
+                  </div>
                 </li>
               );
             })}
@@ -136,8 +131,8 @@ export default async function PortalHome() {
             <span className="flex items-center gap-1.5"><Cell status="zamaninda" /> Zamanında</span>
             <span className="flex items-center gap-1.5"><Cell status="gec" /> Geç</span>
             <span className="flex items-center gap-1.5"><Cell status="eksik" /> Eksik</span>
-            {canEnter && missing30 ? (
-              <Link href="/portal/beyan" className="ml-auto font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+            {canEnter && s.overdue.length ? (
+              <Link href="/portal/beyan" className="ml-auto font-medium text-brand-600 hover:underline">
                 Eksikleri gir
               </Link>
             ) : null}
@@ -146,7 +141,7 @@ export default async function PortalHome() {
       </div>
       {s.rent.length ? (
         <Card className="mt-4">
-          <CardHeader title={`${formatMonth(s.lastMonth)} kira hesabı`} />
+          <CardHeader title={`${s.rent[0] ? formatMonth(s.rent[0].period_start) : ""} kira hesabı`} />
           <ul className="divide-y divide-line sm:hidden">
             {s.rent.map((r) => (
               <li key={r.unit_code} className="space-y-2 px-4 py-3 text-[13px]">

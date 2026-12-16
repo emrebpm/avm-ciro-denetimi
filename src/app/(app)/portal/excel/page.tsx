@@ -5,7 +5,8 @@ import { confirmBatch, uploadExcel } from "@/server/actions/portal";
 import { withScope } from "@/db/scoped";
 import { rows } from "@/server/queries/common";
 import { sql } from "drizzle-orm";
-import { formatDate, formatDateTime, formatNumber, formatTL } from "@/lib/format";
+import { formatDateTime, formatNumber, formatTL } from "@/lib/format";
+import { PERIOD_LABELS, periodLabel, type PeriodType } from "@/domain/periods";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -75,7 +76,7 @@ export default async function ExcelPage() {
                     <tr>
                       <TH>Satır</TH>
                       <TH>Birim</TH>
-                      <TH>Gün</TH>
+                      <TH>Dönem</TH>
                       <TH numeric>Net</TH>
                       <TH numeric>KDV</TH>
                       <TH numeric>Fiş</TH>
@@ -86,7 +87,10 @@ export default async function ExcelPage() {
                       <TR key={i}>
                         <TD>{p.payload.row}</TD>
                         <TD>{p.payload.birimKodu}</TD>
-                        <TD>{formatDate(String(p.payload.isGunu))}</TD>
+                        <TD>
+                          {periodLabel(p.payload.donemTuru as PeriodType, String(p.payload.donem))}
+                          {p.payload.donemTuru !== "aylik" ? <span className="ml-1.5 text-[11.5px] text-ink-3">{PERIOD_LABELS[p.payload.donemTuru as PeriodType]}</span> : null}
+                        </TD>
                         <TD numeric>{formatTL(Number(p.payload.net), 2)}</TD>
                         <TD numeric>{formatTL(Number(p.payload.kdv), 2)}</TD>
                         <TD numeric>{p.payload.fisAdedi}</TD>

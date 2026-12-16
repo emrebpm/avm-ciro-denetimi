@@ -1,8 +1,9 @@
 /**
  * Veri modeli.
  *
- * Tek doğruluk kaynağı mağaza bazında günlük ciro kaydıdır (daily_sales). Haftalık, aylık,
- * çeyreklik ve yıllık rakamlar bu tablodan türetilir, asla elle girilmez.
+ * Kiracı cirosunu dönem dönem beyan eder (declarations): aylık beyan esastır, 3 aylık ve yıllık
+ * beyanlar dönem özetidir ve aylık beyanların toplamıyla karşılaştırılır. Günlük veri yalnız
+ * otomatik kaynaklardan (ÖKC Z raporu, banka POS gün sonu) gelir ve kanıt tablosunda durur.
  * Kiracıya ait her tabloda mall_id ve tenant_id sütunları bulunur; satır düzeyi güvenlik (RLS)
  * politikaları bu iki sütunu kullanır (bkz. drizzle/0001_rls_ve_denetim_izi.sql).
  *
@@ -11,6 +12,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  check,
   boolean,
   date,
   doublePrecision,
@@ -49,6 +51,7 @@ export const roleEnum = pgEnum("rol", [
 export const tenantTypeEnum = pgEnum("kiraci_turu", ["tuzel_kisi", "sahis_sirketi"]);
 export const salesSourceEnum = pgEnum("beyan_kaynagi", ["portal", "excel", "api", "duzeltme"]);
 export const salesStatusEnum = pgEnum("beyan_durumu", ["taslak", "gonderildi", "kilitli"]);
+export const periodTypeEnum = pgEnum("beyan_donemi", ["aylik", "uc_aylik", "yillik"]);
 export const evidenceKindEnum = pgEnum("kanit_turu", [
   "z_raporu",
   "pos_gun_sonu",
@@ -185,7 +188,8 @@ export const leases = pgTable(
     currency: text("currency").notNull().default("TRY"),
     reconciliation: text("reconciliation").notNull().default("aylik"), // aylik | yillik
     turnoverDefinition: jsonb("turnover_definition").$type<TurnoverDefinition>().notNull(),
-    reportingDeadlineHour: smallint("reporting_deadline_hour").notNull().default(12),
+    /** Beyan süresi: dönemi izleyen ayın bu gününe kadar (10 → Kasım beyanı 10 Aralık'a kadar). */
+    declarationDueDay: smallint("declaration_due_day").notNull().default(10),
     auditRight: boolean("audit_right").notNull().default(true),
     documentProtocol: boolean("document_protocol").notNull().default(false), // Z/POS belge ek protokolü
     latePenalty: text("late_penalty"),
@@ -263,18 +267,20 @@ export const rawRecords = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
-/* Günlük ciro beyanı ve kanıt                                         */
+/* Dönem ciro beyanı ve kanıt                                          */
 /* ------------------------------------------------------------------ */
 
-export const dailySales = pgTable(
-  "daily_sales",
+export const declarations = pgTable(
+  "declarations",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     mallId: integer("mall_id").notNull(),
     tenantId: integer("tenant_id").notNull(),
     unitId: integer("unit_id").notNull().references(() => units.id),
     leaseId: integer("lease_id").notNull().references(() => leases.id),
-    businessDate: day("business_date").notNull(),
+    periodType: periodTypeEnum("period_type").notNull().default("aylik"),
+    periodStart: day("period_start").notNull(),
+    periodEnd: day("period_end").notNull(),
     gross: money("gross").notNull(),
     refunds: money("refunds").notNull().default(0),
     discounts: money("discounts").notNull().default(0),
@@ -295,9 +301,10 @@ export const dailySales = pgTable(
     note: text("note"),
   },
   (t) => [
-    uniqueIndex("daily_sales_unit_date_ver_uq").on(t.unitId, t.businessDate, t.version),
-    index("daily_sales_current_idx").on(t.mallId, t.businessDate).where(sql`${t.isCurrent}`),
-    index("daily_sales_unit_current_idx").on(t.unitId, t.businessDate).where(sql`${t.isCurrent}`),
+    uniqueIndex("declarations_unit_period_ver_uq").on(t.unitId, t.periodType, t.periodStart, t.version),
+    index("declarations_current_idx").on(t.mallId, t.periodType, t.periodStart).where(sql`${t.isCurrent}`),
+    index("declarations_unit_current_idx").on(t.unitId, t.periodType, t.periodStart).where(sql`${t.isCurrent}`),
+    check("declarations_period_chk", sql`${t.periodEnd} >= ${t.periodStart}`),
   ],
 );
 
@@ -306,8 +313,8 @@ export const correctionRequests = pgTable("correction_requests", {
   mallId: integer("mall_id").notNull(),
   tenantId: integer("tenant_id").notNull(),
   unitId: integer("unit_id").notNull(),
-  dailySalesId: integer("daily_sales_id").notNull(),
-  businessDate: day("business_date").notNull(),
+  declarationId: integer("declaration_id").notNull(),
+  periodStart: day("period_start").notNull(),
   requested: jsonb("requested").$type<Record<string, number>>().notNull(),
   reason: text("reason").notNull(),
   attachmentName: text("attachment_name"),
@@ -489,22 +496,6 @@ export const forecastsMonthly = pgTable(
     coldStart: boolean("cold_start").notNull().default(false),
   },
   (t) => [uniqueIndex("forecasts_monthly_uq").on(t.runId, t.unitId, t.month)],
-);
-
-export const forecastsDaily = pgTable(
-  "forecasts_daily",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    runId: integer("run_id").notNull(),
-    mallId: integer("mall_id").notNull(),
-    tenantId: integer("tenant_id").notNull(),
-    unitId: integer("unit_id").notNull(),
-    date: day("date").notNull(),
-    expected: money("expected").notNull(),
-    lower: money("lower").notNull(),
-    upper: money("upper").notNull(),
-  },
-  (t) => [index("forecasts_daily_unit_idx").on(t.unitId, t.date)],
 );
 
 export type RuleParams = Record<string, number>;

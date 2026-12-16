@@ -43,11 +43,11 @@ Ana varlıklar:
 
 - **Organizasyon → AVM → birim (mağaza alanı)**. Birimin kat, net m² ve konum bilgisi vardır.
 - **Kiracı → marka**. Kiracı şirket düzeyindedir; bir kiracının birden fazla AVM'de mağazası olabilir.
-- **Sözleşme** (kiracı × birim × tarih aralığı) ve **sözleşme koşulları** (asgari kira, kademeli ciro kirası oranları, ciro tanımı, beyan saati). Koşullar dönemlidir; yeni koşul eklenince önceki kapanır.
-- **Günlük beyan** (`daily_sales`): brüt, iade, indirim, net, KDV, nakit/kart/diğer tahsilat, fiş adedi, kaynak (portal, Excel, API, düzeltme), sürüm. Haftalık, aylık, çeyreklik ve yıllık rakamlar her zaman günlük beyandan türetilir; ayrıca saklanmaz.
+- **Sözleşme** (kiracı × birim × tarih aralığı) ve **sözleşme koşulları** (asgari kira, kademeli ciro kirası oranları, ciro tanımı, aylık beyan son günü). Koşullar dönemlidir; yeni koşul eklenince önceki kapanır.
+- **Dönem beyanı** (`declarations`): dönem türü (aylık, 3 aylık, yıllık), dönem başı ve sonu, brüt, iade, indirim, net, KDV, nakit/kart/diğer tahsilat, fiş adedi, kaynak (portal, Excel, API, düzeltme), sürüm. Kiracı her ay aylık beyan verir; 3 aylık ve yıllık beyan dönem özetidir ve aylık beyanların toplamıyla karşılaştırılır (R24). Son günler: aylık için izleyen ayın sözleşmedeki günü (varsayılan 10), 3 aylık için izleyen ayın sonu, yıllık için izleyen yılın 30 Nisan'ı. Günlük rakam yalnız Z raporu ve POS gibi otomatik belgelerden gelir.
 - **Belgeler** (`evidence`): Z raporu, POS gün sonu, e-Arşiv özeti, mali hafıza, KDV beyannamesi, yerinde denetim. Her biri cihaza ve iş gününe bağlıdır.
 - **Dış veriler**: saatlik ziyaretçi sayımı, AVM günlük özeti, mağaza enerji tüketimi, AYD ve TÜFE endeksleri, hava, takvim.
-- **Analiz çıktıları**: analiz çalışması, aylık ve günlük tahminler, bulgular, risk skorları. Her çıktı çalışma numarasıyla sürümlenir; eski sonuçlar silinmez.
+- **Analiz çıktıları**: analiz çalışması, aylık tahminler, bulgular, risk skorları. Her çıktı çalışma numarasıyla sürümlenir; eski sonuçlar silinmez.
 - **İş akışı**: vakalar, vaka olayları, belge talepleri, düzeltme talepleri, tahakkuklar.
 - **Denetim izi** ve **ham kayıtlar**: yalnız ekleme yapılabilir.
 
@@ -78,7 +78,7 @@ Kullanıcılar, oturumlar, organizasyonlar, kategoriler, kurallar, API anahtarla
 
 | Kanal | Akış |
 | --- | --- |
-| Portal formu | Sunucu eylemi → Zod → `insertDailySales` |
+| Portal formu | Sunucu eylemi → Zod → `insertDeclaration` |
 | Excel | Yükleme → satır bazında doğrulama → önizleme partisi → kullanıcı onayı → işleme |
 | API | Bearer anahtar (SHA-256 ile aranır) → kapsam kontrolü → Zod → ekleme → değiştirilemez ham kayıt |
 
@@ -95,10 +95,10 @@ Kurallar: brüt − iade − indirim = net; tahsilat toplamı net + KDV ile %1 (
 | Model | Yöntem |
 | --- | --- |
 | Emsal | Aynı AVM ve kategorideki mağazaların m² verimliliğinin medyanı × mağazanın m²'si (en az 3 emsal) |
-| Trafik | AVM ziyaretçisi × kategori dönüşüm oranı × ortalama sepet (mağazanın kendi geçmişinden kalibre) |
-| Regresyon | Günlük log-log regresyon: ziyaretçi, haftanın günü, resmi tatil, arefe, okul tatili, kampanya, maaş günü, yağış, doğrusal eğilim ve yıllık mevsimsellik |
+| Trafik | AVM ziyaretçisi × dönüşüm oranı × ortalama sepet (oran, varsa geçen yılın aynı ayından; yoksa mağazanın kendi geçmişinden) |
+| Mevsimsel | Geçen yılın aynı ayı × son 3 ayın yıllık değişimi (0,5–2,5 arası sınırlı) × açık gün oranı; en az 15 ay geçmiş gerekir |
 
-Ağırlıklar her modelin son 12 aydaki geriye dönük hatasıyla ters orantılıdır. Tahmin bandı, log artıkların %5 ve %95 yüzdeliklerinden ampirik olarak hesaplanır. Model doğrulama ekranı MAPE, medyan APE ve bant kapsamasını gösterir (demo: %5,8, %4,2, %89).
+Ağırlıklar her modelin son 12 aydaki geriye dönük hatasıyla ters orantılıdır. Tahmin bandı, log artıkların %5 ve %95 yüzdeliklerinden ampirik olarak hesaplanır. Model doğrulama ekranı MAPE, medyan APE ve bant kapsamasını gösterir.
 
 ### 2. Kural motoru
 
@@ -140,7 +140,7 @@ Her yazma işlemi `audit_log` tablosuna kayıt ekler. Ekleme tetikleyicisi, ayn�
 | `tests/unit/stats.test.ts` | Medyan, MAD, değiştirilmiş z, OLS, binom kuyruk |
 | `tests/unit/dates.test.ts` | ISO hafta, dönem anahtarları, geçen yıl hizalaması |
 | `tests/unit/ingest.test.ts` | Beyan ve Z raporu şemaları, Excel satır doğrulaması, geç beyan |
-| `tests/unit/rules.test.ts` | R01, R02, R04, R07 bastırma, devre dışı kural, soğuk başlangıç |
+| `tests/unit/rules.test.ts` | R01, R02, R04, R07 bastırma, R24 dönem farkı, devre dışı kural, soğuk başlangıç |
 | `tests/unit/rbac-risk.test.ts` | Rol izinleri, görevler ayrılığı, risk skoru birleşimi |
 | `tests/integration/rls.test.ts` | Gerçek veritabanında kiracı ve AVM yalıtımı, denetim izi değişmezliği |
 | `tests/unit/forecast.test.ts` | Emsal ve trafik modelleri, topluluk ağırlıkları, tahmin aralığı |
@@ -149,10 +149,10 @@ Her yazma işlemi `audit_log` tablosuna kayıt ekler. Ekleme tetikleyicisi, ayn�
 
 ## Performans
 
-Demo verisinde (57 mağaza, 40 bin günlük beyan) tüm sayfaların sunucu yanıtı 0,25 saniyenin altındadır. Menü tıklamasında `loading.tsx` iskeleti hemen görünür, içerik yaklaşık 0,4 saniyede gelir. Yüzlerce hücreli beyan takip matrisi istemcide sıkıştırılmış veriden çizilir ve simgeleri tek bir SVG tanımından kullanır (sayfa 830 KB'tan 300 KB'a, sıkıştırılmış 22 KB'a indi). API gövdesi 64 KB ile sınırlıdır.
+Demo verisinde (57 mağaza, 1.700 dönem beyanı, 39 bin Z raporu) tüm sayfaların sunucu yanıtı 0,25 saniyenin altındadır. Menü tıklamasında `loading.tsx` iskeleti hemen görünür, içerik yaklaşık 0,4 saniyede gelir. Yüzlerce hücreli beyan takip matrisi istemcide sıkıştırılmış veriden çizilir ve simgeleri tek bir SVG tanımından kullanır (sayfa 830 KB'tan 300 KB'a, sıkıştırılmış 22 KB'a indi). API gövdesi 64 KB ile sınırlıdır.
 
 ## Ölçeklenme notları
 
-- Günlük beyan tablosu mağaza × gün büyür (1.000 mağaza için yılda yaklaşık 365 bin satır). Bu hacim için PostgreSQL yeterlidir; `business_date` üzerinden yıllık bölümleme (partitioning) Faz 2'de eklenebilir.
+- Beyan tablosu küçüktür (1.000 mağaza için yılda yaklaşık 17 bin satır). Büyüyen tablo belge tablosudur (mağaza × gün); `business_date` üzerinden yıllık bölümleme (partitioning) Faz 2'de eklenebilir.
 - Analiz organizasyon başına çalışır ve saf fonksiyondur; AVM bazında paralel işlere bölünebilir.
-- Rapor sorguları günlük veriden toplar; büyük portföylerde aylık özet için materyalize görünüm eklenebilir.
+- Rapor sorguları aylık beyanlardan toplar; büyük portföylerde aylık özet için materyalize görünüm eklenebilir.

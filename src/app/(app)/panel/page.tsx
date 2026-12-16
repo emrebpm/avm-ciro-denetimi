@@ -66,10 +66,14 @@ export default async function PanelPage() {
       />
 
       <StatGrid>
-        <Stat label={`${formatMonth(d.month)} net ciro`} value={formatTLCompact(d.kpi.monthNet)} delta={d.kpi.monthYoy} deltaLabel="geçen yılın aynı dönemine göre" />
-        <Stat label="Bu ay (bugüne kadar)" value={formatTLCompact(d.kpi.mtdNet)} delta={d.kpi.mtdYoy} deltaLabel={`${formatDate(d.lastDay)} itibarıyla`} />
-        <Stat label="Belgeyle eşleşen ciro payı" value={formatPercent(d.kpi.evidenceShare)} hint="Z raporu veya banka POS ile doğrulanan" />
-        <Stat label="Zamanında beyan oranı" value={formatPercent(d.kpi.onTimeShare)} hint="Hedef %95 · ertesi gün 12:00" />
+        <Stat label={`${formatMonth(d.month)} net ciro`} value={formatTLCompact(d.kpi.monthNet)} delta={d.kpi.monthYoy} deltaLabel="geçen yılın aynı ayına göre" />
+        <Stat
+          label={`${formatMonth(d.month)} aylık beyanları`}
+          value={`${d.kpi.declared} / ${d.kpi.expected}`}
+          hint={`${d.kpi.expected - d.kpi.declared} eksik · ${d.kpi.late} geç · son gün ${formatDate(d.kpi.dueDate)}`}
+        />
+        <Stat label="Belgeyle eşleşen ciro payı" value={formatPercent(d.kpi.evidenceShare)} hint="Z raporu veya banka POS olan mağazalar" />
+        <Stat label="Zamanında beyan oranı" value={formatPercent(d.kpi.onTimeShare)} hint="Hedef %95 · izleyen ayın 10'u" />
       </StatGrid>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">

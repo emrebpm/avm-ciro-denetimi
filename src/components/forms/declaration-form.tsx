@@ -5,6 +5,8 @@ import { AlertOctagon, CheckCircle2, Loader2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatTL } from "@/lib/format";
+import { addMonths } from "@/lib/dates";
+import { PERIOD_LABELS, periodLabel, type PeriodType } from "@/domain/periods";
 import type { PortalState } from "@/server/actions/portal";
 
 const num = (s: string) => {
@@ -14,24 +16,40 @@ const num = (s: string) => {
   return Number.isFinite(v) ? v : NaN;
 };
 
+/** Seçilebilir dönemler: bitmiş son 24 ay, son 8 çeyrek, son 3 yıl (yeniden eskiye). */
+function periodOptions(type: PeriodType, today: string): string[] {
+  const thisMonth = `${today.slice(0, 7)}-01`;
+  if (type === "aylik") return Array.from({ length: 24 }, (_, i) => addMonths(thisMonth, -(i + 1)));
+  if (type === "uc_aylik") {
+    const m = Number(today.slice(5, 7));
+    const q = `${today.slice(0, 4)}-${String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, "0")}-01`;
+    return Array.from({ length: 8 }, (_, i) => addMonths(q, -3 * (i + 1)));
+  }
+  const y = Number(today.slice(0, 4));
+  return [1, 2, 3].map((k) => `${y - k}-01-01`);
+}
+
 /**
- * Günlük beyan formu: net ciro ve tahsilat toplamı yazarken hesaplanır, tutarsızlık gönderimden önce gösterilir.
- * Aynı kontroller sunucuda tekrarlanır.
+ * Dönem beyanı formu (aylık, 3 aylık, yıllık): net ciro ve tahsilat toplamı yazarken hesaplanır,
+ * tutarsızlık gönderimden önce gösterilir. Aynı kontroller sunucuda tekrarlanır.
  */
 export function DeclarationForm({
   action,
   units,
-  defaultDate,
-  missing,
+  today,
+  open,
 }: {
   action: (s: PortalState, f: FormData) => Promise<PortalState>;
   units: { code: string; label: string }[];
-  defaultDate: string;
-  missing: { code: string; date: string; label: string }[];
+  today: string;
+  open: { code: string; type: PeriodType; start: string; label: string; due: string; overdue: boolean }[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
-  const [unit, setUnit] = useState(missing[0]?.code ?? units[0]?.code ?? "");
-  const [date, setDate] = useState(missing[0]?.date ?? defaultDate);
+  const first = open.find((o) => o.overdue) ?? open[0];
+  const [unit, setUnit] = useState(first?.code ?? units[0]?.code ?? "");
+  const [type, setType] = useState<PeriodType>(first?.type ?? "aylik");
+  const [start, setStart] = useState(first?.start ?? periodOptions("aylik", today)[0]);
+  const options = periodOptions(type, today);
   const [v, setV] = useState({ brut: "", iade: "", indirim: "", kdv: "", nakit: "", kart: "", diger: "", fisAdedi: "" });
   const calc = useMemo(() => {
     const brut = num(v.brut), iade = num(v.iade), indirim = num(v.indirim), kdv = num(v.kdv);
@@ -69,25 +87,33 @@ export function DeclarationForm({
       }}
       className="space-y-5"
     >
-      {missing.length ? (
+      {open.length ? (
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-          <span className="text-ink-3">Eksik günler:</span>
-          {missing.slice(0, 8).map((m) => (
-            <button
-              type="button"
-              key={`${m.code}${m.date}`}
-              onClick={() => {
-                setUnit(m.code);
-                setDate(m.date);
-              }}
-              className={cn("rounded-full border px-2.5 py-0.5", unit === m.code && date === m.date ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line-strong hover:bg-surface-2")}
-            >
-              {m.label}
-            </button>
-          ))}
+          <span className="text-ink-3">Verilecek beyanlar:</span>
+          {open.slice(0, 8).map((m) => {
+            const active = unit === m.code && type === m.type && start === m.start;
+            return (
+              <button
+                type="button"
+                key={`${m.code}${m.type}${m.start}`}
+                title={`Son gün ${m.due}`}
+                onClick={() => {
+                  setUnit(m.code);
+                  setType(m.type);
+                  setStart(m.start);
+                }}
+                className={cn(
+                  "rounded-full border px-2.5 py-0.5",
+                  active ? "border-brand-600 bg-brand-50 text-brand-700" : m.overdue ? "border-critical/40 text-critical hover:bg-critical-bg" : "border-line-strong hover:bg-surface-2",
+                )}
+              >
+                {m.label}
+              </button>
+            );
+          })}
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr]">
         <label className="block text-[13px]">
           <span className="mb-1.5 block font-medium text-ink-2">Mağaza</span>
           <select name="birimKodu" value={unit} onChange={(e) => setUnit(e.target.value)} className={control}>
@@ -99,13 +125,38 @@ export function DeclarationForm({
           </select>
         </label>
         <label className="block text-[13px]">
-          <span className="mb-1.5 block font-medium text-ink-2">İş günü</span>
-          <input type="date" name="isGunu" value={date} max={defaultDate} onChange={(e) => setDate(e.target.value)} className={control} required />
-          {fe.isGunu ? <span className="mt-1 block text-[12px] text-critical">{fe.isGunu}</span> : null}
+          <span className="mb-1.5 block font-medium text-ink-2">Dönem türü</span>
+          <select
+            name="donemTuru"
+            value={type}
+            onChange={(e) => {
+              const t = e.target.value as PeriodType;
+              setType(t);
+              setStart(periodOptions(t, today)[0]);
+            }}
+            className={control}
+          >
+            {(Object.keys(PERIOD_LABELS) as PeriodType[]).map((t) => (
+              <option key={t} value={t}>
+                {PERIOD_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-[13px]">
+          <span className="mb-1.5 block font-medium text-ink-2">Dönem</span>
+          <select name="donem" value={start.slice(0, 7)} onChange={(e) => setStart(`${e.target.value}-01`)} className={control}>
+            {(options.includes(start) ? options : [start, ...options]).map((o) => (
+              <option key={o} value={o.slice(0, 7)}>
+                {periodLabel(type, o)}
+              </option>
+            ))}
+          </select>
+          {fe.donem ? <span className="mt-1 block text-[12px] text-critical">{fe.donem}</span> : null}
         </label>
       </div>
       <fieldset>
-        <legend className="mb-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-3">Satış (KDV hariç)</legend>
+        <legend className="mb-2 text-[13px] font-semibold text-ink-2">Dönem satışı (KDV hariç)</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           {field("brut", "Brüt satış")}
           {field("iade", "İade")}
@@ -120,11 +171,11 @@ export function DeclarationForm({
             <span className="mt-1 block text-[12px] text-ink-3">Brüt − iade − indirim</span>
           </div>
           {field("kdv", "KDV", calc.vatRate != null ? `Net cironun %${(calc.vatRate * 100).toFixed(1).replace(".", ",")}'i` : undefined)}
-          {field("fisAdedi", "Fiş adedi")}
+          {field("fisAdedi", "Fiş adedi", "Dönemdeki toplam fiş")}
         </div>
       </fieldset>
       <fieldset>
-        <legend className="mb-2 text-[12px] font-semibold uppercase tracking-[0.04em] text-ink-3">Tahsilat (KDV dahil)</legend>
+        <legend className="mb-2 text-[13px] font-semibold text-ink-2">Dönem tahsilatı (KDV dahil)</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           {field("nakit", "Nakit")}
           {field("kart", "Kredi / banka kartı")}

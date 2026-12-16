@@ -53,7 +53,7 @@ export async function runAnalysisNow(_p: AdminState, _f: FormData): Promise<Admi
   const orgMalls = (await withScope(user.scope, (tx) => tx.execute(sql`select app.org_mall_ids(${user.orgId}) as ids`)))[0]?.ids as number[];
   const t0 = Date.now();
   const res = await withScope({ orgId: user.orgId, userId: user.id, mallIds: orgMalls, tenantIds: "*", unitIds: "*" }, async (tx) => {
-    const r = await runAndStoreAnalysis(tx, user.orgId, { fromMonth: "2025-07-01", toMonth, lastDataDate, dailyForecastFrom: addMonths(toMonth, -5), triggeredBy: user.id });
+    const r = await runAndStoreAnalysis(tx, user.orgId, { fromMonth: "2025-07-01", toMonth, lastDataDate, triggeredBy: user.id });
     await audit(tx, user, { action: "analiz.calistir", entity: "analysis_runs", entityId: r.runId, after: { bulgu: r.findings, sureMs: Date.now() - t0 } });
     return r;
   });

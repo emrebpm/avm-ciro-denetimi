@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
-import { addDays, addMonths, eachMonth, lastYearAligned, periodFromKey, periodOf, shiftPeriod, todayIstanbul, type Granularity, type Period } from "@/lib/dates";
+import { addMonths, eachMonth, monthEnd, monthStart, periodFromKey, periodOf, shiftPeriod, todayIstanbul, type Granularity, type Period } from "@/lib/dates";
 import { mallIn, rows } from "./common";
 
 export type Breakdown = "magaza" | "kategori" | "avm" | "kat";
@@ -23,11 +23,17 @@ export type ReportRow = {
   share: number;
 };
 
+/** Rapor dönemleri aylık beyandan türetildiği için yalnız ay, çeyrek ve yıl. */
+export const REPORT_GRANULARITIES: Granularity[] = ["ay", "ceyrek", "yil"];
+
 function defaultKey(g: Granularity, today: string): string {
-  const yesterday = addDays(today, -1);
-  if (g === "ay") return periodOf("ay", addMonths(today, -1)).key;
-  return periodOf(g, yesterday).key;
+  const lastMonth = addMonths(monthStart(today), -1);
+  if (g === "ceyrek") return periodOf("ceyrek", addMonths(monthStart(today), -3)).key;
+  return periodOf(g === "yil" ? "yil" : "ay", lastMonth).key;
 }
+
+/** Geçen yılın aynı takvim dönemi. */
+const lastYear = (from: string, to: string) => ({ from: addMonths(from, -12), to: monthEnd(addMonths(to, -12)) });
 
 /** CPI ortalaması (ay listesi için; yayımlanmamış aylarda son değer kullanılır). */
 function cpiAvg(series: Map<string, number>, months: string[]): number | null {
@@ -42,12 +48,14 @@ function cpiAvg(series: Map<string, number>, months: string[]): number | null {
 }
 
 /**
- * Dönem raporu: günlük beyandan türetilir. Geçen yıl kıyası gün hizalıdır (364 gün);
- * reel değişim kategori TÜFE'si ile hesaplanır. Devam eden dönem dünün tarihinde kesilir.
+ * Dönem raporu: aylık beyanlardan türetilir (çeyrek ve yıl, ayların toplamıdır). Geçen yıl kıyası
+ * takvim ayıyla yapılır; reel değişim kategori TÜFE'si ile hesaplanır. Devam eden dönem son beyan
+ * edilen ayda kesilir.
  */
-export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Granularity, keyParam: string | undefined, by: Breakdown) {
+export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam: Granularity, keyParam: string | undefined, by: Breakdown) {
+  const g: Granularity = REPORT_GRANULARITIES.includes(gParam) ? gParam : "ay";
   const today = todayIstanbul();
-  const yesterday = addDays(today, -1);
+  const lastDeclared = monthEnd(addMonths(monthStart(today), -1));
   let period: Period;
   try {
     period = periodFromKey(g, keyParam ?? defaultKey(g, today));
@@ -55,10 +63,10 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
   } catch {
     period = periodFromKey(g, defaultKey(g, today));
   }
-  const ongoing = period.to > yesterday;
-  const to = ongoing ? yesterday : period.to;
+  const ongoing = period.to > lastDeclared;
+  const to = ongoing ? lastDeclared : period.to;
   const from = period.from;
-  const ly = lastYearAligned(from, to);
+  const ly = lastYear(from, to);
 
   return withScope(user.scope, async (tx) => {
     const groupExpr =
@@ -70,11 +78,11 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
       tx,
       sql`with s as (
             select d.unit_id, d.lease_id,
-                   sum(d.net) filter (where d.business_date between ${from} and ${to}) as net,
-                   sum(d.net) filter (where d.business_date between ${ly.from} and ${ly.to}) as net_ly,
-                   sum(d.receipt_count) filter (where d.business_date between ${from} and ${to}) as receipts
-            from daily_sales d
-            where d.is_current and (d.business_date between ${from} and ${to} or d.business_date between ${ly.from} and ${ly.to}) and ${mallIn("d.mall_id", mallIds)}
+                   sum(d.net) filter (where d.period_start between ${from} and ${to}) as net,
+                   sum(d.net) filter (where d.period_start between ${ly.from} and ${ly.to}) as net_ly,
+                   sum(d.receipt_count) filter (where d.period_start between ${from} and ${to}) as receipts
+            from declarations d
+            where d.is_current and d.period_type = 'aylik' and (d.period_start between ${from} and ${to} or d.period_start between ${ly.from} and ${ly.to}) and ${mallIn("d.mall_id", mallIds)}
             group by d.unit_id, d.lease_id
           )
           select ${groupExpr} as key, ${labelExpr} as label, ${subExpr} as sub, ${by === "magaza" ? sql`min(u.id)` : sql`null`} as unit_id,
@@ -101,7 +109,8 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
       const b = cpiAvg(s, monthsLy);
       return a && b ? a / b : null;
     };
-    // m² verimliliği aylık karşılığa çevrilir (dönem gün sayısı / 30,4)
+    // m² verimliliği aylık karşılığa çevrilir (dönemdeki ay sayısı)
+    const months = Math.max(1, monthsCur.length);
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
     const total = data.reduce((s, r) => s + r.net, 0);
     const list: ReportRow[] = data.map((r) => {
@@ -118,7 +127,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
         receipts: r.receipts,
         change,
         realChange: change != null && def ? (1 + change) / def - 1 : null,
-        perM2: r.m2 > 0 ? (r.net / r.m2) * (30.4 / days) : null,
+        perM2: r.m2 > 0 ? r.net / r.m2 / months : null,
         share: total > 0 ? r.net / total : 0,
       };
     });
@@ -130,34 +139,26 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
     const totalsChange = totLy > 0 ? totNet / totLy - 1 : null;
 
     // Eğilim: son N dönem (bu yıl / geçen yıl)
-    const n = g === "gun" ? 30 : g === "hafta" ? 13 : g === "ay" ? 12 : g === "ceyrek" ? 8 : 3;
+    const n = g === "ay" ? 12 : g === "ceyrek" ? 8 : 3;
     const periods: Period[] = [];
     for (let i = n - 1; i >= 0; i--) periods.push(shiftPeriod(period, -i));
-    const trendFrom = lastYearAligned(periods[0].from, periods[0].to).from;
-    const daily = await rows<{ d: string; net: number }>(
+    const trendFrom = addMonths(periods[0].from, -12);
+    const monthly = await rows<{ m: string; net: number }>(
       tx,
-      sql`select business_date::text as d, sum(net)::float8 as net from daily_sales where is_current and business_date between ${trendFrom} and ${to} and ${mallIn("mall_id", mallIds)} group by 1`,
+      sql`select period_start::text as m, sum(net)::float8 as net from declarations
+          where is_current and period_type = 'aylik' and period_start between ${trendFrom} and ${to} and ${mallIn("mall_id", mallIds)} group by 1`,
     );
-    const byDay = new Map(daily.map((r) => [r.d, r.net]));
-    // Dönemin en az %80'i veriyle kaplı değilse (ör. veri başlangıcından önceki geçen yıl) değer gösterilmez.
+    const byMonth = new Map(monthly.map((r) => [r.m, r.net]));
+    // Dönemin tüm ayları beyanla kaplı değilse (ör. veri başlangıcından önceki geçen yıl) değer gösterilmez.
     const sumRange = (a: string, b: string) => {
-      let s = 0;
-      let n = 0;
-      let total = 0;
-      for (let d = a; d <= b; d = addDays(d, 1)) {
-        total++;
-        const v = byDay.get(d);
-        if (v != null) {
-          s += v;
-          n++;
-        }
-      }
-      return n && n >= total * 0.8 ? s : null;
+      const ms = eachMonth(a, b);
+      if (!ms.length || ms.some((m) => !byMonth.has(m))) return null;
+      return ms.reduce((acc, m) => acc + byMonth.get(m)!, 0);
     };
     const trend = periods.map((p) => {
-      const pTo = p.to > yesterday ? yesterday : p.to;
-      const lyp = lastYearAligned(p.from, pTo);
-      return { x: shortLabel(p), xLabel: p.label + (p.to > yesterday ? " (devam ediyor)" : ""), current: pTo >= p.from ? sumRange(p.from, pTo) : null, previous: sumRange(lyp.from, lyp.to) };
+      const pTo = p.to > lastDeclared ? lastDeclared : p.to;
+      const lyp = lastYear(p.from, pTo);
+      return { x: shortLabel(p), xLabel: p.label + (p.to > lastDeclared ? " (devam ediyor)" : ""), current: pTo >= p.from ? sumRange(p.from, pTo) : null, previous: sumRange(lyp.from, lyp.to) };
     });
 
     return {
@@ -173,7 +174,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
         netLy: totLy,
         change: totalsChange,
         realChange: totalsChange != null && totDef ? (1 + totalsChange) / totDef - 1 : null,
-        perM2: totM2 > 0 ? (totNet / totM2) * (30.4 / days) : null,
+        perM2: totM2 > 0 ? totNet / totM2 / months : null,
         receipts: totReceipts,
         basket: totReceipts > 0 ? totNet / totReceipts : null,
         cpiChange: totDef ? totDef - 1 : null,
@@ -199,16 +200,18 @@ function shortLabel(p: Period): string {
   }
 }
 
-/** Dönem seçici için seçenekler (son 24 ay, 8 çeyrek, 3 yıl, 26 hafta, 45 gün). */
-export function periodOptions(g: Granularity): { value: string; label: string }[] {
+/** Dönem seçici için seçenekler (son 23 ay, 8 çeyrek, 2 yıl). */
+export function periodOptions(gParam: Granularity): { value: string; label: string }[] {
+  const g: Granularity = REPORT_GRANULARITIES.includes(gParam) ? gParam : "ay";
   const today = todayIstanbul();
-  const start = periodOf(g, addDays(today, -1));
-  const n = g === "gun" ? 45 : g === "hafta" ? 26 : g === "ay" ? 23 : g === "ceyrek" ? 8 : 2;
+  const lastMonth = addMonths(monthStart(today), -1);
+  const start = periodOf(g, lastMonth);
+  const n = g === "ay" ? 23 : g === "ceyrek" ? 8 : 2;
   const out: { value: string; label: string }[] = [];
   for (let i = 0; i < n; i++) {
     const p = shiftPeriod(start, -i);
     if (p.from < "2025-01-01") break;
-    out.push({ value: p.key, label: p.label + (p.to >= today ? " (devam ediyor)" : "") });
+    out.push({ value: p.key, label: p.label + (p.to > monthEnd(lastMonth) ? " (devam ediyor)" : "") });
   }
   return out;
 }

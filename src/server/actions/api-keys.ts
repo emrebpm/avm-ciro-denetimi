@@ -13,7 +13,7 @@ import { audit } from "@/server/audit";
 
 export type KeyState = { ok?: boolean; error?: string; message?: string; key?: string };
 
-const SCOPES = ["okc:z_raporu", "pos:gun_sonu", "beyan:gunluk"] as const;
+const SCOPES = ["okc:z_raporu", "pos:gun_sonu", "beyan:donem"] as const;
 const schema = z.object({
   name: z.string().trim().min(3, "Anahtara bir ad verin").max(80),
   mallId: z.coerce.number().int().positive(),

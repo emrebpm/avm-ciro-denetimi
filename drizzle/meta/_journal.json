@@ -22,6 +22,13 @@
       "when": 1797415385509,
       "tag": "0002_kapsam_fonksiyonlari",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797440000000,
+      "tag": "0003_donem_beyani",
+      "breakpoints": true
     }
   ]
 }

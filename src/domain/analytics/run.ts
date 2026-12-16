@@ -1,36 +1,24 @@
 /**
  * Analiz çalıştırması (gece işi): tahmin → kural → risk skoru.
  * Girdi bellekte hazırlanmış veri kümesidir; çıktı veritabanına sürümlü olarak yazılır (src/server/services/analysis.ts).
+ * Kiracı beyanı aylıktır; Z raporu, banka POS, ziyaretçi ve elektrik verisi günlük gelir ve ay toplamına çevrilir.
  */
-import { addMonths, daysInMonth, diffDays, eachDay, eachMonth, monthEnd, monthStart } from "@/lib/dates";
+import { addMonths, daysInMonth, eachDay, eachMonth, monthEnd, monthStart } from "@/lib/dates";
 import { mean, median, quantile } from "@/domain/stats";
 import { contractTurnover } from "@/domain/rent";
+import { periodDueDate, periodEnd, periodMonths, periodsEndingIn } from "@/domain/periods";
 import {
   ensembleWeights,
-  features,
-  fitRegression,
   imputeFootfall,
   intervalFromResiduals,
   peerForecasts,
-  predictRegression,
+  seasonalForecast,
   trafficForecast,
-  withoutSeasonality,
   type ModelKey,
-  type RegressionModel,
 } from "@/domain/forecast/models";
-import { evaluateRules, type UnitMonthContext } from "@/domain/rules/engine";
+import { evaluateRules, type PeriodCheck, type UnitMonthContext } from "@/domain/rules/engine";
 import { pickRandomSample, scoreUnitMonth } from "@/domain/risk";
-import type {
-  AnalysisInput,
-  AnalysisOutput,
-  DailyForecastOut,
-  DayRow,
-  FindingOut,
-  MonthlyForecastOut,
-  RiskOut,
-  UnitInfo,
-  ZRow,
-} from "./types";
+import type { AnalysisInput, AnalysisOutput, FindingOut, MonthlyForecastOut, RiskOut, UnitInfo, ZRow } from "./types";
 
 type MonthAgg = {
   net: number;
@@ -42,12 +30,7 @@ type MonthAgg = {
   card: number;
   other: number;
   receipts: number;
-  days: number;
 };
-
-const emptyAgg = (): MonthAgg => ({ net: 0, gross: 0, refunds: 0, discounts: 0, vat: 0, cash: 0, card: 0, other: 0, receipts: 0, days: 0 });
-
-const NO_FLAGS = { holiday: false, arefe: false, school: false, campaign: false, payday: false };
 
 export function runAnalysis(input: AnalysisInput): AnalysisOutput {
   const started = Date.now();
@@ -55,26 +38,11 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
   const firstMonth = input.months[0];
   const dataStart = minDate(input);
 
-  /* ---- Aylık toplamlar ---- */
+  /* ---- Aylık beyanlar ---- */
   const agg = new Map<number, Map<string, MonthAgg>>();
-  for (const [unitId, days] of input.sales) {
+  for (const [unitId, months] of input.sales) {
     const m = new Map<string, MonthAgg>();
-    for (const r of days.values()) {
-      if (r.date > input.lastDataDate) continue;
-      const key = monthStart(r.date);
-      const a = m.get(key) ?? emptyAgg();
-      a.net += r.net;
-      a.gross += r.gross;
-      a.refunds += r.refunds;
-      a.discounts += r.discounts;
-      a.vat += r.vat;
-      a.cash += r.cash;
-      a.card += r.card;
-      a.other += r.other;
-      a.receipts += r.receipts;
-      a.days += 1;
-      m.set(key, a);
-    }
+    for (const r of months.values()) if (r.month <= input.lastDataDate) m.set(r.month, r);
     agg.set(unitId, m);
   }
 
@@ -94,46 +62,17 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     footfallMonthly.set(mallId, fm);
   }
 
-  const featureCache = new Map<string, number[]>();
-  const featureOf = (mallId: number, date: string) => {
-    const key = `${mallId}|${date}`;
-    let f = featureCache.get(key);
-    if (!f) {
-      f = features({
-        date,
-        footfall: footfall.get(mallId)?.get(date) ?? 1,
-        flags: input.calendar.get(mallId)?.get(date) ?? NO_FLAGS,
-        rainMm: input.rain.get(mallId)?.get(date) ?? 0,
-      });
-      featureCache.set(key, f);
-    }
-    return f;
-  };
-
   const isClosed = (unitId: number, date: string) =>
     (input.closures.get(unitId) ?? []).some((c) => c.start <= date && date <= c.end);
 
-  /* ---- Regresyon modelleri (birim × hedef ay), önbellekli ---- */
-  const regCache = new Map<string, RegressionModel | null>();
-  const regressionFor = (u: UnitInfo, month: string) => {
-    const key = `${u.unitId}|${month}`;
-    if (regCache.has(key)) return regCache.get(key)!;
-    const rows: { x: number[]; y: number; date: string }[] = [];
-    for (const r of input.sales.get(u.unitId)?.values() ?? []) {
-      if (r.date >= month || r.net <= 0 || isClosed(u.unitId, r.date)) continue;
-      rows.push({ x: featureOf(u.mallId, r.date), y: r.net, date: r.date });
-    }
-    const first = rows.reduce((m, r) => (r.date < m ? r.date : m), month);
-    const seasonal = diffDays(month, first) >= 395;
-    const model = fitRegression(seasonal ? rows : rows.map((r) => ({ ...r, x: withoutSeasonality(r.x) })));
-    if (model) model.seasonal = seasonal;
-    regCache.set(key, model);
-    return model;
+  const openShareOf = (unitId: number, month: string) => {
+    const days = eachDay(month, monthEnd(month) < input.lastDataDate ? monthEnd(month) : input.lastDataDate);
+    return days.length ? days.filter((d) => !isClosed(unitId, d)).length / days.length : 1;
   };
 
-  const historyDays = (unitId: number, before: string) => {
+  const historyMonths = (unitId: number, before: string) => {
     let n = 0;
-    for (const r of input.sales.get(unitId)?.values() ?? []) if (r.date < before && r.net > 0) n++;
+    for (const [m, a] of agg.get(unitId) ?? []) if (m < before && a.net > 0) n++;
     return n;
   };
 
@@ -152,7 +91,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
   for (const month of input.months) {
     const mEnd = monthEnd(month) < input.lastDataDate ? monthEnd(month) : input.lastDataDate;
     const days = eachDay(month, mEnd);
-    const active = input.units.filter((u) => u.leaseStart <= mEnd && u.leaseEnd >= month && (agg.get(u.unitId)?.get(month)?.days ?? 0) > 0);
+    // Sözleşmesi ay sonundan önce başlamış tüm mağazalar; beyan vermeyenler de (R07) değerlendirilir.
+    const active = input.units.filter((u) => u.leaseStart <= mEnd && u.leaseEnd >= month && (agg.get(u.unitId)?.has(month) || historyMonths(u.unitId, month) > 0));
 
     /* Emsal grup (kesitsel, nominal) */
     const peer = peerForecasts(
@@ -168,7 +108,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     /* Kategori emsal istatistikleri (kurallar için) */
     const monthStats: PeerStat[] = [];
     for (const u of active) {
-      const a = agg.get(u.unitId)!.get(month)!;
+      const a = agg.get(u.unitId)?.get(month);
+      if (!a) continue;
       const collected = a.cash + a.card + a.other;
       if (a.net <= 0 || collected <= 0 || a.gross <= 0) continue;
       monthStats.push({ unitId: u.unitId, categoryCode: u.categoryCode, cashShare: a.cash / collected, refundRate: a.refunds / a.gross, logProd: Math.log(a.net / u.netM2) });
@@ -186,15 +127,15 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     const pendingResiduals: number[] = [];
 
     for (const u of active) {
-      const a = agg.get(u.unitId)!.get(month)!;
-      const coldStart = historyDays(u.unitId, month) < 90;
-      const openDays = days.filter((d) => !isClosed(u.unitId, d));
-      const openShare = days.length ? openDays.length / days.length : 1;
+      const decl = input.sales.get(u.unitId)?.get(month) ?? null;
+      const a: MonthAgg = decl ?? { net: 0, gross: 0, refunds: 0, discounts: 0, vat: 0, cash: 0, card: 0, other: 0, receipts: 0 };
+      const coldStart = historyMonths(u.unitId, month) < 3;
+      const openShare = openShareOf(u.unitId, month);
 
-      // Trafik zinciri
+      // Trafik zinciri (en fazla 3 gün kapalı kalınan, beyanı olan aylar)
       const hist = eachMonth(addMonths(month, -13), addMonths(month, -1))
         .map((m) => ({ m, a: agg.get(u.unitId)?.get(m) }))
-        .filter((x) => x.a && x.a.days >= daysInMonth(x.m) - 3)
+        .filter((x) => x.a && openShareOf(u.unitId, x.m) >= 0.9)
         .map((x) => ({ month: x.m, footfall: footfallMonthly.get(u.mallId)?.get(x.m) ?? 0, receipts: x.a!.receipts, net: x.a!.net }));
       const cpiCode = input.categoryCpiCode.get(u.categoryCode) ?? "tufe_genel";
       const cpiSeries = input.cpi.get(cpiCode) ?? input.cpi.get("tufe_genel");
@@ -203,11 +144,18 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
         history: hist,
         cpiTarget: cpiSeries?.get(month),
         cpiHistory: cpiSeries,
+        sameMonthLastYear: addMonths(month, -12),
       });
 
-      // Log-log regresyon
-      const reg = regressionFor(u, month);
-      const regression = reg ? openDays.reduce((s, d) => s + predictRegression(reg, featureOf(u.mallId, d)), 0) : null;
+      // Mevsimsel model (anahtar adı "regression" olarak korunur)
+      const own = agg.get(u.unitId);
+      const regression = seasonalForecast({
+        lastYear: own?.get(addMonths(month, -12))?.net,
+        recent: [1, 2, 3].map((k) => own?.get(addMonths(month, -k))?.net),
+        recentLastYear: [13, 14, 15].map((k) => own?.get(addMonths(month, -k))?.net),
+        openShare,
+        openShareLastYear: openShareOf(u.unitId, addMonths(month, -12)),
+      });
       const peerValue = peer.has(u.unitId) ? peer.get(u.unitId)! * openShare * (days.length / daysInMonth(month)) : null;
 
       const errs = pastErrors.get(u.unitId) ?? { peer: [], traffic: [], regression: [] };
@@ -259,18 +207,40 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
       const sameMonth = monthStats.filter((p) => p.categoryCode === u.categoryCode && p.unitId !== u.unitId);
       const activityMap = input.activity.get(u.unitId) ?? new Map();
       const recentKwh = [...activityMap.values()].filter((x) => x.date < month && x.date >= addMonths(month, -3)).map((x) => x.kwh);
-      const lc = input.lateAndCorrections.get(u.unitId)?.get(month) ?? { late: 0, corrections: 0 };
-      const salesMap = input.sales.get(u.unitId) ?? new Map<string, DayRow>();
-      const windowFrom = addMonths(month, -5);
-      const digitWindow: number[] = [];
-      for (const r of salesMap.values()) if (r.date >= windowFrom && r.date <= mEnd && r.net > 0) digitWindow.push(r.net);
+      const lc = { late: 0, corrections: 0 };
+      for (const m of eachMonth(addMonths(month, -5), month)) {
+        const v = input.lateAndCorrections.get(u.unitId)?.get(m);
+        if (v) {
+          lc.late += v.late;
+          lc.corrections += v.corrections;
+        }
+      }
+      const periods: PeriodCheck[] = [];
+      for (const p of periodsEndingIn(month)) {
+        const pd = (input.periods.get(u.unitId) ?? []).find((x) => x.type === p.type && x.start === p.start);
+        if (!pd) continue;
+        const ms = periodMonths(p.type, p.start).filter((m) => m >= monthOf(u.leaseStart));
+        const declared = ms.filter((m) => own?.has(m));
+        periods.push({
+          type: p.type,
+          start: p.start,
+          end: periodEnd(p.type, p.start),
+          declared: pd.net,
+          monthlySum: declared.reduce((sum, m) => sum + own!.get(m)!.net, 0),
+          monthsDeclared: declared.length,
+          monthsTotal: ms.length,
+        });
+      }
 
       const ctx: UnitMonthContext = {
         unitId: u.unitId,
         month,
         days,
         coldStart,
-        sales: salesMap,
+        decl,
+        dueDate: periodDueDate("aylik", month, u.dueDay),
+        asOf: input.lastDataDate,
+        periods,
         z: zMonth,
         zPrevByDevice: zPrev,
         pos: (input.pos.get(u.unitId) ?? []).filter((p) => p.date >= month && p.date <= mEnd),
@@ -287,7 +257,6 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
         netM2: u.netM2,
         lateCount: lc.late,
         correctionCount: lc.corrections,
-        digitWindow,
       };
       const unitFindings = evaluateRules(ctx, input.rules);
       findings.push(...unitFindings);
@@ -327,35 +296,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     risks.push(...monthRisks);
   }
 
-  /* ---- Günlük tahmin bandı (mağaza detay grafiği) ---- */
-  const daily: DailyForecastOut[] = [];
-  const monthlyIndex = new Map(monthly.map((m) => [`${m.unitId}|${m.month}`, m]));
-  for (const u of input.units) {
-    for (const month of eachMonth(input.dailyForecastFrom, input.lastDataDate)) {
-      const mEnd = monthEnd(month) < input.lastDataDate ? monthEnd(month) : input.lastDataDate;
-      if (u.leaseStart > mEnd || u.leaseEnd < month) continue;
-      const days = eachDay(month < input.dailyForecastFrom ? input.dailyForecastFrom : month, mEnd).filter((d) => d >= u.leaseStart);
-      const reg = historyDays(u.unitId, month) >= 90 ? regressionFor(u, month) : null;
-      const mf = monthlyIndex.get(`${u.unitId}|${month}`);
-      if (reg) {
-        const allDays = eachDay(month, mEnd).filter((d) => !isClosed(u.unitId, d));
-        const regSum = allDays.reduce((s, d) => s + predictRegression(reg, featureOf(u.mallId, d)), 0);
-        const scale = mf && regSum > 0 ? mf.expected / regSum : 1;
-        for (const d of days) {
-          if (isClosed(u.unitId, d)) continue;
-          const e = predictRegression(reg, featureOf(u.mallId, d)) * scale;
-          daily.push({ unitId: u.unitId, date: d, expected: round(e), lower: round(e * Math.exp(reg.residualQ05)), upper: round(e * Math.exp(reg.residualQ95)) });
-        }
-      } else if (mf) {
-        const per = mf.expected / eachDay(month, mEnd).length;
-        for (const d of days) daily.push({ unitId: u.unitId, date: d, expected: round(per), lower: round(per * 0.7), upper: round(per * 1.3) });
-      }
-    }
-  }
-
   return {
     monthly,
-    daily,
     findings,
     risks,
     stats: {
@@ -376,9 +318,11 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
 
 function minDate(input: AnalysisInput): string {
   let min = input.lastDataDate;
-  for (const days of input.sales.values()) for (const d of days.keys()) if (d < min) min = d;
+  for (const months of input.sales.values()) for (const m of months.keys()) if (m < min) min = m;
   return min;
 }
+
+const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
 
 const round = (x: number) => Math.round(x * 100) / 100;
 const round3 = (x: number) => Math.round(x * 1000) / 1000;

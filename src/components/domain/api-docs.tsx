@@ -1,19 +1,19 @@
 /** API belgeleri: uç noktalar ve örnek istek (portal ve yönetim ekranında ortak). */
 export function ApiDocs({ baseUrl, sampleUnit = "F-01", sampleKey = "avm_xxxxxxxx" }: { baseUrl: string; sampleUnit?: string; sampleKey?: string }) {
   const endpoints = [
-    { method: "POST", path: "/api/v1/beyan/gunluk", scope: "beyan:gunluk", desc: "Günlük ciro beyanı (birim kodu, iş günü, brüt/iade/indirim/net, KDV, tahsilat kırılımı, fiş adedi)" },
+    { method: "POST", path: "/api/v1/beyan/donem", scope: "beyan:donem", desc: "Dönem ciro beyanı: aylık, 3 aylık ya da yıllık (birim kodu, dönem türü, dönem, brüt/iade/indirim/net, KDV, tahsilat kırılımı, fiş adedi)" },
     { method: "POST", path: "/api/v1/okc/z-raporu", scope: "okc:z_raporu", desc: "ÖKC Z raporu (cihaz seri no, Z no, kümülatif toplam, KDV hariç toplam, kart/nakit, fiş adedi)" },
     { method: "POST", path: "/api/v1/pos/gun-sonu", scope: "pos:gun_sonu", desc: "Banka POS gün sonu (terminal kimliği, kart toplamı, işlem adedi, iade)" },
     { method: "GET", path: "/api/v1/saglik", scope: "—", desc: "Servis durumu" },
   ];
-  const curl = `curl -X POST ${baseUrl}/api/v1/beyan/gunluk \\
+  const curl = `curl -X POST ${baseUrl}/api/v1/beyan/donem \\
   -H "Authorization: Bearer ${sampleKey}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "birimKodu": "${sampleUnit}", "isGunu": "2026-12-15",
-    "brut": 512340.50, "iade": 10250, "indirim": 15400, "net": 486690.50,
-    "kdv": 48669.05, "nakit": 68000, "kart": 457359.55, "diger": 10000,
-    "fisAdedi": 412
+    "birimKodu": "${sampleUnit}", "donemTuru": "aylik", "donem": "2026-11",
+    "brut": 15370215, "iade": 307500, "indirim": 462000, "net": 14600715,
+    "kdv": 1460071.50, "nakit": 2040000, "kart": 13720786.50, "diger": 300000,
+    "fisAdedi": 12360
   }'`;
   return (
     <div className="space-y-4 text-[13px]">

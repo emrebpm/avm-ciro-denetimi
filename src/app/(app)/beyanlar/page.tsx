@@ -3,7 +3,8 @@ import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
 import { getCorrections, getDeclarationTracking } from "@/server/queries/sales";
 import { decideCorrection } from "@/server/actions/sales";
-import { formatDate, formatDateTime, formatNumber, formatPercent, formatTL } from "@/lib/format";
+import { formatDateTime, formatMonth, formatNumber, formatPercent, formatTL } from "@/lib/format";
+import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
 import { param, type SearchParams, cn } from "@/lib/utils";
 import { CORRECTION_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
@@ -27,32 +28,43 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
   const [t, corrections] = await Promise.all([getDeclarationTracking(user, ids), getCorrections(user, ids)]);
   const pending = corrections.filter((c) => c.status === "beklemede");
   const canDecide = can(user.role, "duzeltme.onayla");
-  const lateRate = t.month.total ? t.month.late / t.month.total : null;
+  const sm = t.summary;
+  const lateRate = sm.total ? sm.late / sm.total : null;
 
   return (
     <>
       <PageHeader title="Beyan takibi" />
       <StatGrid className="mb-6">
-        <Stat label="Dün beyanı eksik" value={String(t.missingYesterday.length)} hint={t.missingYesterday.slice(0, 3).map((m) => m.brand).join(", ") || "Eksik yok"} upIsGood={false} />
-        <Stat label="Geç beyan oranı (30 gün)" value={formatPercent(lateRate)} hint={`${formatNumber(t.month.late)} / ${formatNumber(t.month.total)} beyan`} />
         <Stat
-          label="API ile gelen beyan (30 gün)"
-          value={formatPercent(t.month.total ? t.month.api / t.month.total : null, 0)}
-          hint={`Excel ${formatPercent(t.month.total ? t.month.excel / t.month.total : null, 0)} · Portal ${formatPercent(t.month.total ? t.month.portal / t.month.total : null, 0)}`}
+          label={`${formatMonth(t.lastMonth)} beyanı eksik`}
+          value={String(t.missingLastMonth.length)}
+          hint={t.missingLastMonth.slice(0, 3).map((m) => m.brand).join(", ") || "Eksik yok"}
+          upIsGood={false}
+        />
+        <Stat label="Geç aylık beyan (12 ay)" value={formatPercent(lateRate)} hint={`${formatNumber(sm.late)} / ${formatNumber(sm.total)} beyan`} />
+        <Stat
+          label="API ile gelen beyan (12 ay)"
+          value={formatPercent(sm.total ? sm.api / sm.total : null, 0)}
+          hint={`Excel ${formatPercent(sm.total ? sm.excel / sm.total : null, 0)} · Portal ${formatPercent(sm.total ? sm.portal / sm.total : null, 0)}`}
         />
         <Stat label="Onay bekleyen düzeltme" value={String(pending.length)} hint="Kilitli beyanlar yalnız onaylı düzeltmeyle değişir" />
       </StatGrid>
       <LinkTabs
         active={tab}
         items={[
-          { key: "takip", label: "Günlük takip (14 gün)", href: "?sekme=takip" },
+          { key: "takip", label: "Dönem takibi", href: "?sekme=takip" },
           { key: "duzeltme", label: "Düzeltme talepleri", href: "?sekme=duzeltme", count: pending.length },
         ]}
       />
       {tab === "takip" ? (
         <Card>
           <TrackingMatrix
-            dates={t.dates}
+            columns={t.columns.map((c) => ({ key: c.key, label: c.label, sub: c.sub, due: c.due, title: periodLabel(c.type, c.start) }))}
+            groups={[
+              { label: "Aylık", span: t.groups.aylik },
+              { label: "3 aylık", span: t.groups.uc_aylik },
+              { label: "Yıllık", span: t.groups.yillik },
+            ]}
             rows={t.matrix.map((u) => ({ id: u.unit_id, brand: u.brand, code: u.unit_code, cells: u.cells.map((c) => [c.status, c.net ?? null, c.version ?? null] as CompactCell) }))}
           />
         </Card>
@@ -69,7 +81,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{c.brand}</span>
                       <span className="text-[12.5px] text-ink-3">
-                        {c.mall} · {c.unit_code} · iş günü {formatDate(c.business_date)}
+                        {c.mall} · {c.unit_code} · {periodLabel(c.period_type, c.period_start)} {PERIOD_LABELS[c.period_type].toLocaleLowerCase("tr-TR")} beyanı
                       </span>
                       <Badge tone={c.status === "beklemede" ? "warn" : c.status === "onaylandi" ? "good" : "neutral"}>{CORRECTION_STATUS_LABELS[c.status as keyof typeof CORRECTION_STATUS_LABELS]}</Badge>
                     </div>

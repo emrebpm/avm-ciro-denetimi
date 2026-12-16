@@ -27,7 +27,7 @@ export function CorrectionDialog({ action, id, net, receipts }: { action: (s: Po
   const control = "h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[13px] focus:border-brand-500 focus:outline-none";
   return (
     <form action={formAction} className="w-72 space-y-2 rounded-[var(--radius-control)] border border-line bg-surface p-3 text-left shadow-[var(--shadow-pop)]">
-      <input type="hidden" name="dailySalesId" value={id} />
+      <input type="hidden" name="declarationId" value={id} />
       <p className="text-[12px] text-ink-3">Mevcut net {formatTL(net, 2)} · {receipts} fiş</p>
       <label className="block text-[12px] text-ink-2">
         Doğru net ciro (KDV hariç)

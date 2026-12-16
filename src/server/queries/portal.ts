@@ -2,48 +2,55 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
-import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
+import type { Tx } from "@/db/scoped";
+import { addDays, addMonths, monthStart, todayIstanbul } from "@/lib/dates";
+import { declarationStatus, periodDueDate, trackingColumns, type PeriodType } from "@/domain/periods";
 import { one, rows } from "./common";
 
-export type PortalUnit = { unit_id: number; unit_code: string; brand: string; mall: string; mall_id: number; lease_id: number; deadline: number; net_m2: number };
+export type PortalUnit = { unit_id: number; unit_code: string; brand: string; mall: string; mall_id: number; lease_id: number; due_day: number; net_m2: number; lease_start: string; lease_end: string };
 
 /** Kiracının (veya mağaza kullanıcısının) yetkili olduğu aktif birimler. RLS kapsamı otomatik uygular. */
 export async function getPortalUnits(user: AuthUser) {
   const today = todayIstanbul();
-  return withScope(user.scope, (tx) =>
-    rows<PortalUnit>(
-      tx,
-      sql`select u.id as unit_id, u.code as unit_code, b.name as brand, m.name as mall, m.id as mall_id, l.id as lease_id, l.reporting_deadline_hour as deadline, u.net_m2
-          from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
-          where l.start_date <= ${today} and l.end_date >= ${addDays(today, -1)} order by m.id, u.code`,
-    ),
+  return withScope(user.scope, (tx) => unitsQuery(tx, today));
+}
+
+const unitsQuery = (tx: Tx, today: string) =>
+  rows<PortalUnit>(
+    tx,
+    sql`select u.id as unit_id, u.code as unit_code, b.name as brand, m.name as mall, m.id as mall_id, l.id as lease_id, l.declaration_due_day as due_day, u.net_m2,
+               l.start_date::text as lease_start, l.end_date::text as lease_end
+        from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
+        where l.start_date <= ${today} and l.end_date >= ${addMonths(today, -14)} order by m.id, u.code`,
   );
+
+type DeclLite = { unit_id: number; type: PeriodType; start: string; net: number; is_late: boolean };
+
+/** Son günü geçmiş ama verilmemiş beyanlar ve sıradaki son gün (mağaza × dönem). */
+function openPeriods(units: PortalUnit[], decls: DeclLite[], today: string) {
+  const { monthCols, quarterCols, yearCols } = trackingColumns(today);
+  const have = new Set(decls.map((d) => `${d.unit_id}|${d.type}|${d.start}`));
+  const open: { unit_id: number; unit_code: string; brand: string; type: PeriodType; start: string; due: string }[] = [];
+  for (const u of units)
+    for (const c of [...monthCols, ...quarterCols, ...yearCols]) {
+      const st = declarationStatus({ col: c, today, leaseStart: u.lease_start, leaseEnd: u.lease_end, dueDay: u.due_day, decl: have.has(`${u.unit_id}|${c.key}`) ? { is_late: false } : null });
+      if (st === "eksik" || st === "bekleniyor") open.push({ unit_id: u.unit_id, unit_code: u.unit_code, brand: u.brand, type: c.type, start: c.start, due: c.type === "aylik" ? periodDueDate("aylik", c.start, u.due_day) : c.due });
+    }
+  return open;
 }
 
 export async function getPortalSummary(user: AuthUser) {
   const today = todayIstanbul();
-  const yesterday = addDays(today, -1);
-  const mFrom = `${today.slice(0, 7)}-01`;
-  const lastMonth = addMonths(mFrom, -1);
+  const { lastMonth, monthCols } = trackingColumns(today);
   return withScope(user.scope, async (tx) => {
-    const units = await rows<PortalUnit & { y_status: string | null; mtd: number; mtd_ly: number; last_month: number; missing_30: number }>(
+    const units = await unitsQuery(tx, today);
+    const decls = await rows<DeclLite>(
       tx,
-      sql`select u.id as unit_id, u.code as unit_code, b.name as brand, m.name as mall, m.id as mall_id, l.id as lease_id, l.reporting_deadline_hour as deadline, u.net_m2,
-                 (select case when is_late then 'gec' else 'zamaninda' end from daily_sales d where d.unit_id = u.id and d.is_current and d.business_date = ${yesterday}) as y_status,
-                 coalesce((select sum(net) from daily_sales d where d.unit_id = u.id and d.is_current and d.business_date between ${mFrom} and ${yesterday}),0)::float8 as mtd,
-                 coalesce((select sum(net) from daily_sales d where d.unit_id = u.id and d.is_current and d.business_date between ${addDays(mFrom, -364)} and ${addDays(yesterday, -364)}),0)::float8 as mtd_ly,
-                 coalesce((select sum(net) from daily_sales d where d.unit_id = u.id and d.is_current and d.business_date between ${lastMonth} and ${addDays(mFrom, -1)}),0)::float8 as last_month,
-                 (select count(*) from generate_series(greatest(${addDays(yesterday, -29)}::date, l.start_date), ${yesterday}::date, '1 day') g(d)
-                   where not exists (select 1 from daily_sales d where d.unit_id = u.id and d.is_current and d.business_date = g.d::date))::int as missing_30
-          from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
-          where l.start_date <= ${today} and l.end_date >= ${yesterday} order by m.id, u.code`,
+      sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late from declarations
+          where is_current and period_start >= ${addMonths(lastMonth, -24)}`,
     );
     const requests = await one<{ n: number }>(tx, sql`select count(*)::int as n from document_requests where status = 'beklemede'`);
     const corrections = await one<{ n: number }>(tx, sql`select count(*)::int as n from correction_requests where status = 'beklemede'`);
-    const lateRate = await one<{ late: number; total: number }>(
-      tx,
-      sql`select count(*) filter (where is_late)::int as late, count(*)::int as total from daily_sales where is_current and business_date > ${addDays(today, -91)}`,
-    );
     const evidence30 = await one<{ z: number; pos: number }>(
       tx,
       sql`select count(*) filter (where kind = 'z_raporu')::int as z, count(*) filter (where kind = 'pos_gun_sonu')::int as pos from evidence where business_date > ${addDays(today, -31)}`,
@@ -52,58 +59,72 @@ export async function getPortalSummary(user: AuthUser) {
       tx,
       sql`select u.code as unit_code, b.name as brand, a.period_start::text, a.turnover::float8, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8, a.status::text
           from accruals a join units u on u.id = a.unit_id join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id
-          where a.kind = 'aylik' and a.period_start = ${lastMonth} order by u.code`,
+          where a.kind = 'aylik' and a.period_start = (select max(period_start) from accruals where kind = 'aylik') order by u.code`,
     );
-    const trend = await rows<{ d: string; net: number }>(
-      tx,
-      sql`select business_date::text as d, sum(net)::float8 as net from daily_sales where is_current and business_date between ${addDays(yesterday, -65)} and ${yesterday} group by 1 order by 1`,
-    );
-    // Son 14 günün beyan durumu (mağaza × gün): zamanında, geç, eksik, kayıtlı kapanış, sözleşme dışı.
-    const recent = await rows<{ unit_id: number; d: string; status: "zamaninda" | "gec" | "eksik" | "kapali" | "yok" }>(
-      tx,
-      sql`select u.id as unit_id, g.d::date::text as d,
-                 case when g.d::date < l.start_date then 'yok'
-                      when s.id is not null then case when s.is_late then 'gec' else 'zamaninda' end
-                      when exists (select 1 from unit_closures c where c.unit_id = u.id and g.d::date between c.start_date and c.end_date and c.reason in ('tadilat','kapali_gun')) then 'kapali'
-                      else 'eksik' end as status
-          from leases l join units u on u.id = l.unit_id
-          cross join generate_series(${addDays(yesterday, -13)}::date, ${yesterday}::date, '1 day') g(d)
-          left join daily_sales s on s.unit_id = u.id and s.is_current and s.business_date = g.d::date
-          where l.start_date <= ${today} and l.end_date >= ${yesterday}
-          order by u.id, g.d`,
-    );
-    return { today, yesterday, lastMonth, units, pendingRequests: requests?.n ?? 0, pendingCorrections: corrections?.n ?? 0, lateRate, evidence30, rent, trend, recent };
+
+    const monthly = decls.filter((d) => d.type === "aylik");
+    const byKey = new Map(monthly.map((d) => [`${d.unit_id}|${d.start}`, d]));
+    const last12 = monthly.filter((d) => d.start >= monthCols[0].start);
+    const open = openPeriods(units, decls, today);
+    const overdue = open.filter((o) => o.due < today);
+    const upcoming = open.filter((o) => o.due >= today).sort((a, b) => a.due.localeCompare(b.due));
+    // Açık dönem yoksa sıradaki son gün, içinde bulunulan ayın aylık beyanıdır.
+    const thisMonth = monthStart(today);
+    const nextDue = units.length
+      ? { type: "aylik" as PeriodType, start: thisMonth, due: periodDueDate("aylik", thisMonth, Math.min(...units.map((u) => u.due_day))) }
+      : null;
+    const sumMonth = (m: string) => units.reduce((a, u) => a + (byKey.get(`${u.unit_id}|${m}`)?.net ?? 0), 0);
+    const trend = monthCols.map((c) => ({ month: c.start, current: sumMonth(c.start) || null, previous: sumMonth(addMonths(c.start, -12)) || null }));
+    const unitRows = units.map((u) => ({
+      ...u,
+      last: byKey.get(`${u.unit_id}|${lastMonth}`) ?? null,
+      lastLy: byKey.get(`${u.unit_id}|${addMonths(lastMonth, -12)}`) ?? null,
+      strip: monthCols.map((c) => ({
+        month: c.start,
+        status: declarationStatus({ col: c, today, leaseStart: u.lease_start, leaseEnd: u.lease_end, dueDay: u.due_day, decl: byKey.get(`${u.unit_id}|${c.start}`) }),
+      })),
+    }));
+    return {
+      today,
+      lastMonth,
+      units: unitRows,
+      overdue,
+      upcoming,
+      nextDue,
+      trend,
+      pendingRequests: requests?.n ?? 0,
+      pendingCorrections: corrections?.n ?? 0,
+      onTime: { late: last12.filter((d) => d.is_late).length, total: last12.length },
+      evidence30,
+      rent,
+    };
   });
 }
 
-export async function getRecentDeclarations(user: AuthUser, days = 35) {
-  const today = todayIstanbul();
+export async function getRecentDeclarations(user: AuthUser, limit = 40) {
   return withScope(user.scope, (tx) =>
-    rows<{ id: number; unit_id: number; unit_code: string; brand: string; business_date: string; gross: number; refunds: number; discounts: number; net: number; vat: number; cash: number; card: number; other: number; receipt_count: number; source: string; status: string; version: number; is_late: boolean; submitted_at: Date; pending_correction: boolean }>(
+    rows<{ id: number; unit_id: number; unit_code: string; brand: string; period_type: PeriodType; period_start: string; gross: number; refunds: number; discounts: number; net: number; vat: number; cash: number; card: number; other: number; receipt_count: number; source: string; status: string; version: number; is_late: boolean; submitted_at: string; pending_correction: boolean }>(
       tx,
-      sql`select d.id, d.unit_id, u.code as unit_code, b.name as brand, d.business_date::text, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8,
+      sql`select d.id, d.unit_id, u.code as unit_code, b.name as brand, d.period_type::text, d.period_start::text, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8,
                  d.cash::float8, d.card::float8, d.other::float8, d.receipt_count, d.source::text, d.status::text, d.version, d.is_late, d.submitted_at,
-                 exists (select 1 from correction_requests c where c.daily_sales_id = d.id and c.status = 'beklemede') as pending_correction
-          from daily_sales d join units u on u.id = d.unit_id join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-          where d.is_current and d.business_date > ${addDays(today, -days)} order by d.business_date desc, u.code`,
+                 exists (select 1 from correction_requests c where c.declaration_id = d.id and c.status = 'beklemede') as pending_correction
+          from declarations d join units u on u.id = d.unit_id join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
+          where d.is_current order by d.submitted_at desc, u.code limit ${limit}`,
     ),
   );
 }
 
-export async function getMissingDays(user: AuthUser, days = 14) {
+/** Verilmesi gereken beyanlar: son günü geçenler ve sıradakiler. */
+export async function getOpenDeclarations(user: AuthUser) {
   const today = todayIstanbul();
-  return withScope(user.scope, (tx) =>
-    rows<{ unit_id: number; unit_code: string; brand: string; d: string }>(
+  return withScope(user.scope, async (tx) => {
+    const units = await unitsQuery(tx, today);
+    const decls = await rows<DeclLite>(
       tx,
-      sql`select u.id as unit_id, u.code as unit_code, b.name as brand, g.d::date::text as d
-          from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id
-          cross join generate_series(${addDays(today, -days)}::date, ${addDays(today, -1)}::date, '1 day') g(d)
-          where g.d::date between l.start_date and l.end_date
-            and not exists (select 1 from daily_sales s where s.unit_id = u.id and s.is_current and s.business_date = g.d::date)
-            and not exists (select 1 from unit_closures c where c.unit_id = u.id and g.d::date between c.start_date and c.end_date and c.reason in ('tadilat','kapali_gun'))
-          order by g.d desc, u.code`,
-    ),
-  );
+      sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late from declarations where is_current and period_start >= ${addMonths(today, -26)}`,
+    );
+    return openPeriods(units, decls, today).sort((a, b) => a.due.localeCompare(b.due));
+  });
 }
 
 export async function getTenantRequests(user: AuthUser) {

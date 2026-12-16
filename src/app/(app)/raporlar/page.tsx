@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds } from "@/server/context";
-import { BREAKDOWN_LABELS, getPeriodReport, periodOptions, type Breakdown } from "@/server/queries/reports";
-import { formatDate, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { BREAKDOWN_LABELS, getPeriodReport, periodOptions, REPORT_GRANULARITIES, type Breakdown } from "@/server/queries/reports";
+import { formatNumber, formatPeriod, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { GRANULARITY_LABELS, type Granularity } from "@/lib/dates";
 import { param, type SearchParams, cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,7 +17,7 @@ import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 
 export const metadata = { title: "Dönem raporları" };
 
-const GRANS: Granularity[] = ["gun", "hafta", "ay", "ceyrek", "yil"];
+const GRANS: Granularity[] = REPORT_GRANULARITIES;
 const BYS: Breakdown[] = ["magaza", "kategori", "avm", "kat"];
 
 export default async function ReportsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -45,13 +45,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <ParamSelect name="kirilim" label="Kırılım" value={by} options={BYS.map((b) => ({ value: b, label: BREAKDOWN_LABELS[b] }))} />
       </FilterBar>
       <p className="-mt-2 mb-4 text-[12.5px] text-ink-3">
-        {formatDate(r.from)} – {formatDate(r.to)} ({r.days} gün){r.ongoing ? " · dönem devam ediyor, dün itibarıyla" : ""} · karşılaştırma: {formatDate(r.ly.from)} – {formatDate(r.ly.to)}
+        {formatPeriod(r.from, r.to)} aylık beyanları{r.ongoing ? " · dönem devam ediyor, son beyan edilen aya kadar" : ""} · karşılaştırma: {formatPeriod(r.ly.from, r.ly.to)}
       </p>
 
       <StatGrid>
         <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel="nominal, geçen yıla göre" />
         <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`TÜFE değişimi ${formatPercent(r.totals.cpiChange, 1, true)}`} />
-        <Stat label="m² verimi (aylık)" value={formatTL(r.totals.perM2)} hint="Net ciro / kiralanan net m², 30,4 güne ölçeklenmiş" />
+        <Stat label="m² verimi (aylık)" value={formatTL(r.totals.perM2)} hint="Net ciro / kiralanan net m², ay başına" />
         <Stat label="Ortalama sepet" value={formatTL(r.totals.basket)} hint={`${formatNumber(r.totals.receipts)} fiş`} />
       </StatGrid>
 

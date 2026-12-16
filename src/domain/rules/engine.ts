@@ -1,17 +1,33 @@
 /**
- * Kural motoru: her mağaza-ay için beyanı belge, tahmin, emsal ve mağazanın kendi geçmişiyle karşılaştırır.
+ * Kural motoru: her mağaza-ay için aylık beyanı belge, tahmin, emsal ve dönem beyanlarıyla karşılaştırır.
+ * Kiracı cirosunu aylık beyan eder; Z raporu ve banka POS kayıtları günlük gelir ve ay toplamına çevrilerek
+ * kıyaslanır. Belge eksik günleri yalnız belge toplamını düşürür, bu yüzden kıyas her zaman ihtiyatlıdır.
  * Saf fonksiyonlardır; veritabanına dokunmaz, böylece birim testleriyle doğrulanır.
  */
-import { formatPercent, formatTL } from "@/lib/format";
-import { binomialUpperTail, clamp, median, modifiedZ } from "@/domain/stats";
-import type { ActivityRow, Certainty, Closure, DayRow, FindingOut, MallDayRow, PosRow, RuleConfig, ZRow } from "@/domain/analytics/types";
+import { formatDate, formatPercent, formatPeriod, formatTL } from "@/lib/format";
+import { clamp, median, modifiedZ } from "@/domain/stats";
+import type { ActivityRow, Certainty, Closure, DeclRow, FindingOut, MallDayRow, PosRow, RuleConfig, ZRow } from "@/domain/analytics/types";
+
+/** Bu ay biten bir 3 aylık veya yıllık dönem beyanının aylık beyanlarla kıyası. */
+export type PeriodCheck = {
+  type: "uc_aylik" | "yillik";
+  start: string;
+  end: string;
+  declared: number; // dönem beyanındaki net ciro
+  monthlySum: number; // aynı dönemin aylık beyanlarının toplamı
+  monthsDeclared: number;
+  monthsTotal: number;
+};
 
 export type UnitMonthContext = {
   unitId: number;
   month: string;
   days: string[]; // ayın günleri (verinin son gününe kadar)
   coldStart: boolean;
-  sales: Map<string, DayRow>;
+  decl: DeclRow | null; // aylık beyan
+  dueDate: string; // aylık beyanın son günü
+  asOf: string; // verinin son günü
+  periods: PeriodCheck[];
   z: ZRow[]; // bu ayın Z raporları
   zPrevByDevice: Map<number, ZRow>; // ay başından önceki son Z (süreklilik kontrolü için)
   pos: PosRow[];
@@ -22,9 +38,8 @@ export type UnitMonthContext = {
   forecast?: { expected: number; lower: number; upper: number };
   peers: { cashShare: number[]; refundRate: number[]; logProductivity: number[] };
   netM2: number;
-  lateCount: number;
-  correctionCount: number;
-  digitWindow: number[]; // son 180 günün beyan edilen net tutarları
+  lateCount: number; // son 6 ayda geç verilen beyan
+  correctionCount: number; // son 6 ayda düzeltme talebi
 };
 
 type Emit = Omit<FindingOut, "unitId" | "month" | "ruleCode" | "certainty" | "suppressed" | "suppressionReason"> & {
@@ -42,8 +57,8 @@ function closedOn(date: string, closures: Closure[]): Closure | undefined {
 export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): FindingOut[] {
   const out: FindingOut[] = [];
   const byCode = new Map(rules.map((r) => [r.code, r]));
-  const declaredDays = ctx.days.filter((d) => ctx.sales.has(d));
-  const rows = declaredDays.map((d) => ctx.sales.get(d)!);
+  const rows = ctx.decl ? [ctx.decl] : [];
+  const declNet = ctx.decl?.net ?? 0;
   const totalNet = rows.reduce((s, r) => s + r.net, 0);
   const totalVat = rows.reduce((s, r) => s + r.vat, 0);
   const vatRatio = totalNet > 0 ? totalVat / totalNet : 0.1;
@@ -77,11 +92,10 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
 
   /* R01: Beyan < banka POS kart tutarı */
   const r01 = active("R01");
-  if (r01 && ctx.pos.length) {
+  if (r01 && ctx.decl && ctx.pos.length) {
     const posDays = new Set(ctx.pos.map((p) => p.date));
     const posCard = ctx.pos.reduce((s, p) => s + p.card, 0);
     const posCardNet = posCard / (1 + vatRatio);
-    const declNet = [...posDays].reduce((s, d) => s + (ctx.sales.get(d)?.net ?? 0), 0);
     const diff = posCardNet > 0 ? (posCardNet - declNet) / posCardNet : 0;
     if (diff > r01.params.tolerans) {
       emit("R01", {
@@ -89,7 +103,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         metric: diff,
         threshold: r01.params.tolerans,
         gapAmount: posCardNet - declNet,
-        message: `Banka POS kart tahsilatının KDV hariç karşılığı (${formatTL(posCardNet)}) beyanı ${formatTL(posCardNet - declNet)} aşıyor.`,
+        message: `${posDays.size} günlük banka POS kart tahsilatının KDV hariç karşılığı (${formatTL(posCardNet)}) aylık beyanı ${formatTL(posCardNet - declNet)} aşıyor.`,
         details: { posKart: r2(posCard), posKartKdvHaric: r2(posCardNet), beyanNet: r2(declNet), gun: posDays.size },
       });
     }
@@ -99,9 +113,8 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
   const r02 = active("R02");
   const zByDate = new Map<string, ZRow[]>();
   for (const z of ctx.z) zByDate.set(z.date, [...(zByDate.get(z.date) ?? []), z]);
-  if (r02 && ctx.z.length) {
+  if (r02 && ctx.decl && ctx.z.length) {
     const zNet = ctx.z.reduce((s, z) => s + z.net, 0);
-    const declNet = [...zByDate.keys()].reduce((s, d) => s + (ctx.sales.get(d)?.net ?? 0), 0);
     const diff = zNet > 0 ? (zNet - declNet) / zNet : 0;
     if (diff > r02.params.tolerans) {
       emit("R02", {
@@ -109,7 +122,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         metric: diff,
         threshold: r02.params.tolerans,
         gapAmount: zNet - declNet,
-        message: `Z raporlarının net toplamı (${formatTL(zNet)}) beyanı ${formatTL(zNet - declNet)} (${formatPercent(diff)}) aşıyor.`,
+        message: `${zByDate.size} günün Z raporu net toplamı (${formatTL(zNet)}) aylık beyanı ${formatTL(zNet - declNet)} (${formatPercent(diff)}) aşıyor.`,
         details: { zNet: r2(zNet), beyanNet: r2(declNet), gun: zByDate.size },
       });
     }
@@ -193,60 +206,48 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
     }
   }
 
-  /* R06: Fiş adedi uyumsuzluğu */
+  /* R06: Beyandaki fiş adedi Z raporlarının toplamından az */
   const r06 = active("R06");
-  if (r06 && zByDate.size) {
-    let compared = 0;
-    let mismatched = 0;
-    let missingReceipts = 0;
-    for (const [d, zs] of zByDate) {
-      const s = ctx.sales.get(d);
-      if (!s) continue;
-      compared++;
-      const zr = zs.reduce((a, z) => a + z.receipts, 0);
-      if (zr !== s.receipts) {
-        mismatched++;
-        if (zr > s.receipts) missingReceipts += zr - s.receipts;
-      }
-    }
-    if (mismatched >= r06.params.minGun) {
-      const basket = rows.reduce((a, r) => a + r.receipts, 0) > 0 ? totalNet / rows.reduce((a, r) => a + r.receipts, 0) : 0;
+  if (r06 && ctx.decl && ctx.z.length) {
+    const zReceipts = ctx.z.reduce((a, z) => a + z.receipts, 0);
+    const declared = ctx.decl.receipts;
+    const diff = zReceipts > 0 ? (zReceipts - declared) / zReceipts : 0;
+    if (diff > r06.params.tolerans) {
+      const basket = declared > 0 ? declNet / declared : 0;
       emit("R06", {
-        severity: clamp((mismatched / Math.max(1, compared)) * 2, 0.3, 1),
-        metric: mismatched,
-        threshold: r06.params.minGun,
-        gapAmount: missingReceipts * basket,
-        message: `${compared} günün ${mismatched}'inde beyandaki fiş adedi Z raporundan farklı (toplam ${missingReceipts} fiş eksik).`,
-        details: { karsilastirilanGun: compared, uyumsuzGun: mismatched, eksikFis: missingReceipts },
+        severity: clamp(diff * 10, 0.3, 1),
+        metric: diff,
+        threshold: r06.params.tolerans,
+        gapAmount: (zReceipts - declared) * basket,
+        message: `Aylık beyanda ${declared.toLocaleString("tr-TR")} fiş var; ${zByDate.size} günün Z raporlarında ${zReceipts.toLocaleString("tr-TR")} fiş (${formatPercent(diff)} eksik).`,
+        details: { beyanFis: declared, zFis: zReceipts, gun: zByDate.size },
       });
     }
   }
 
-  /* R07: Faal mağaza, sıfır veya eksik beyan */
+  /* R07: Faal mağaza, aylık beyan verilmedi (süre geçtikten sonra) */
   const r07 = active("R07");
-  if (r07 && ctx.activityMedianKwh > 0) {
-    const flagged: string[] = [];
+  if (r07 && declNet <= 0 && ctx.asOf > ctx.dueDate && ctx.activityMedianKwh > 0) {
+    const active: string[] = [];
     const suppressedDays: { date: string; reason: string }[] = [];
     for (const d of ctx.days) {
       const md = ctx.mallDays.get(d);
       const act = ctx.activity.get(d);
-      const s = ctx.sales.get(d);
       if (!md?.isOpen || !act) continue;
       if (act.kwh < ctx.activityMedianKwh * r07.params.faaliyetOrani) continue;
-      if (s && s.net > 0) continue;
       const c = closedOn(d, ctx.closures);
       if (c) suppressedDays.push({ date: d, reason: c.reason });
-      else flagged.push(d);
+      else active.push(d);
     }
-    const typical = rows.length ? median(rows.filter((r) => r.net > 0).map((r) => r.net)) : 0;
-    if (flagged.length >= r07.params.minGun) {
+    const what = ctx.decl ? "aylık beyan sıfır" : "aylık beyan verilmedi";
+    if (active.length >= r07.params.minGun) {
       emit("R07", {
-        severity: clamp(0.5 + flagged.length * 0.1, 0.5, 1),
-        metric: flagged.length,
+        severity: clamp(0.5 + active.length / 30, 0.5, 1),
+        metric: active.length,
         threshold: r07.params.minGun,
-        gapAmount: flagged.length * (typical || 0),
-        message: `AVM açık ve mağazada elektrik tüketimi varken ${flagged.length} gün beyan sıfır ya da eksik.`,
-        details: { gunler: flagged.slice(0, 15) },
+        gapAmount: ctx.forecast?.expected ?? 0,
+        message: `Beyan süresi ${formatDate(ctx.dueDate)} tarihinde doldu, ${what}. Mağaza ay içinde ${active.length} gün faal (AVM açık, elektrik tüketimi var).`,
+        details: { sonGun: ctx.dueDate, faalGun: active.length, gunler: active.slice(0, 10) },
       });
     } else if (suppressedDays.length >= r07.params.minGun) {
       emit("R07", {
@@ -254,8 +255,8 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         metric: suppressedDays.length,
         threshold: r07.params.minGun,
         gapAmount: 0,
-        message: `${suppressedDays.length} gün beyan yok, ancak bilinen neden kayıtlı.`,
-        details: { gunler: suppressedDays.map((x) => x.date).slice(0, 15) },
+        message: `${what[0].toUpperCase()}${what.slice(1)}; mağaza kapalılığı kayıtlı.`,
+        details: { gunler: suppressedDays.map((x) => x.date).slice(0, 10) },
         suppressed: true,
         suppressionReason: suppressedDays[0].reason,
       });
@@ -292,7 +293,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
 
   /* R09: Tahmin aralığının altında */
   const r09 = active("R09");
-  if (r09 && ctx.forecast && ctx.forecast.lower > 0) {
+  if (r09 && ctx.decl && ctx.forecast && ctx.forecast.lower > 0) {
     const f = ctx.forecast;
     if (totalNet < f.lower) {
       const closedDays = ctx.days.filter((d) => closedOn(d, ctx.closures)).length;
@@ -333,17 +334,17 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
 
   /* R16: Brüt − iade − indirim ≠ net */
   const r16 = active("R16");
-  if (r16) {
-    const bad = rows.filter((r) => Math.abs(r.gross - r.refunds - r.discounts - r.net) > r16.params.toleransTL);
-    if (bad.length) {
-      const gap = bad.reduce((s, r) => s + Math.max(0, r.gross - r.refunds - r.discounts - r.net), 0);
+  if (r16 && ctx.decl) {
+    const d = ctx.decl;
+    const delta = d.gross - d.refunds - d.discounts - d.net;
+    if (Math.abs(delta) > r16.params.toleransTL) {
       emit("R16", {
         severity: 0.8,
-        metric: bad.length,
+        metric: delta,
         threshold: r16.params.toleransTL,
-        gapAmount: gap,
-        message: `${bad.length} günde brüt − iade − indirim, net ciroya eşit değil.`,
-        details: { gunler: bad.map((r) => r.date).slice(0, 10) },
+        gapAmount: Math.max(0, delta),
+        message: `Aylık beyanda brüt − iade − indirim (${formatTL(d.gross - d.refunds - d.discounts)}) net ciroya (${formatTL(d.net)}) eşit değil.`,
+        details: { brut: d.gross, iade: d.refunds, indirim: d.discounts, net: d.net },
       });
     }
   }
@@ -366,25 +367,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
     }
   }
 
-  /* R20: Yuvarlak sayı fazlalığı (son iki hane 00) */
-  const r20 = active("R20");
-  if (r20 && ctx.digitWindow.length >= r20.params.minGozlem) {
-    const n = ctx.digitWindow.length;
-    const k = ctx.digitWindow.filter((v) => Math.round(v) % 100 === 0).length;
-    const p = binomialUpperTail(n, k, 0.01);
-    if (p < r20.params.pDegeri) {
-      emit("R20", {
-        severity: clamp(0.3 + (k / n) * 2, 0.3, 1),
-        metric: k / n,
-        threshold: r20.params.pDegeri,
-        gapAmount: 0,
-        message: `Son ${n} beyanın ${k}'i (${formatPercent(k / n)}) 100'ün katı; beklenen %1 (p = ${p.toExponential(1)}).`,
-        details: { n, k, p },
-      });
-    }
-  }
-
-  /* R23: Geç beyan veya sık düzeltme */
+  /* R23: Geç beyan veya sık düzeltme (son 6 ay) */
   const r23 = active("R23");
   if (r23) {
     const count = ctx.lateCount + ctx.correctionCount;
@@ -394,8 +377,28 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         metric: count,
         threshold: r23.params.esik,
         gapAmount: 0,
-        message: `Ay içinde ${ctx.lateCount} geç beyan ve ${ctx.correctionCount} düzeltme talebi var.`,
+        message: `Son 6 ayda ${ctx.lateCount} beyan süresinden sonra verildi, ${ctx.correctionCount} düzeltme talebi var.`,
         details: { gecBeyan: ctx.lateCount, duzeltme: ctx.correctionCount },
+      });
+    }
+  }
+
+  /* R24: Dönem beyanı (3 aylık, yıllık) aylık beyanların toplamından farklı */
+  const r24 = active("R24");
+  if (r24) {
+    for (const p of ctx.periods) {
+      if (p.monthsDeclared < p.monthsTotal || p.monthlySum <= 0) continue;
+      const diff = (p.declared - p.monthlySum) / p.monthlySum;
+      if (Math.abs(diff) <= r24.params.tolerans) continue;
+      const label = p.type === "yillik" ? "Yıllık beyan" : "3 aylık beyan";
+      const dir = diff > 0 ? "fazla" : "az";
+      emit("R24", {
+        severity: diff > 0 ? clamp(0.7 + diff * 4, 0.7, 1) : 0.6,
+        metric: diff,
+        threshold: r24.params.tolerans,
+        gapAmount: Math.max(0, p.declared - p.monthlySum),
+        message: `${label} (${formatPeriod(p.start, p.end)}: ${formatTL(p.declared)}) aylık beyanların toplamından (${formatTL(p.monthlySum)}) ${formatTL(Math.abs(p.declared - p.monthlySum))} ${dir}.`,
+        details: { donem: p.type, baslangic: p.start, bitis: p.end, donemBeyani: r2(p.declared), aylikToplam: r2(p.monthlySum), fark: r2(p.declared - p.monthlySum) },
       });
     }
   }

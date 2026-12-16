@@ -4,7 +4,8 @@
  *
  *   1. avm_app rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
  *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse yalnız göçleri uygular.
- *   3. Veritabanı doluysa: yalnız yeni göçleri uygular.
+ *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. (Demo modunda eski günlük beyan şeması
+ *      bulunursa demo verisi dönemsel beyanlarla yeniden üretilir.)
  *
  * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL yeter; avm_app şifresi src/db/url.ts kurallarıyla bulunur)
  */
@@ -43,8 +44,13 @@ async function main() {
   let seed = false;
   try {
     await ensureAppRole(sql, password);
-    const [{ ready }] = await sql<{ ready: boolean }[]>`select to_regclass('public.organizations') is not null as ready`;
+    const [{ ready, periodic }] = await sql<{ ready: boolean; periodic: boolean }[]>`
+      select to_regclass('public.organizations') is not null as ready, to_regclass('public.declarations') is not null as periodic`;
     if (!ready && process.env.DEMO_MODE === "true") {
+      seed = true;
+    } else if (ready && !periodic && process.env.DEMO_MODE === "true") {
+      // Demo veritabanı günlük beyan dönemine ait: dönemsel beyan modeline geçişte demo verisi yeniden üretilir.
+      console.log("• Demo veritabanı eski (günlük beyan) şemada: demo verisi dönemsel beyanlarla yeniden üretilecek.");
       seed = true;
     } else {
       await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });

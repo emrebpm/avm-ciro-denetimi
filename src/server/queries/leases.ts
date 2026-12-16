@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import type { RentTier, TurnoverDefinition } from "@/db/schema";
-import { todayIstanbul } from "@/lib/dates";
+import { addMonths, monthStart, todayIstanbul } from "@/lib/dates";
 import { mallIn, one, rows } from "./common";
 
 export type LeaseRow = {
@@ -30,7 +30,7 @@ export async function getLeases(user: AuthUser, mallIds: number[]) {
       tx,
       sql`select l.id, l.contract_no, b.name as brand, t.legal_name as tenant, u.id as unit_id, u.code as unit_code, m.name as mall,
                  l.start_date::text, l.end_date::text, l.reconciliation, l.document_protocol, lt.min_rent_monthly::float8 as min_rent, lt.tiers,
-                 coalesce((select sum(net) from daily_sales d where d.lease_id = l.id and d.is_current and d.business_date > (${today}::date - 365)),0)::float8 as last12
+                 coalesce((select sum(net) from declarations d where d.lease_id = l.id and d.is_current and d.period_type = 'aylik' and d.period_start >= ${addMonths(monthStart(today), -12)}),0)::float8 as last12
           from leases l join brands b on b.id = l.brand_id join tenants t on t.id = l.tenant_id join units u on u.id = l.unit_id join malls m on m.id = l.mall_id
           left join lateral (select * from lease_terms x where x.lease_id = l.id and x.valid_from <= ${today} order by x.valid_from desc limit 1) lt on true
           where ${mallIn("l.mall_id", mallIds)} order by m.id, l.contract_no`,
@@ -42,11 +42,11 @@ export async function getLease(user: AuthUser, id: number) {
   return withScope(user.scope, async (tx) => {
     const lease = await one<{
       id: number; contract_no: string; brand: string; category: string; tenant: string; tax_no: string; tax_office: string; tenant_type: string; unit_id: number; unit_code: string; net_m2: number; mall: string; mall_id: number;
-      start_date: string; end_date: string; reconciliation: string; turnover_definition: TurnoverDefinition; reporting_deadline_hour: number; audit_right: boolean; document_protocol: boolean; late_penalty: string | null;
+      start_date: string; end_date: string; reconciliation: string; turnover_definition: TurnoverDefinition; declaration_due_day: number; audit_right: boolean; document_protocol: boolean; late_penalty: string | null;
     }>(
       tx,
       sql`select l.id, l.contract_no, b.name as brand, c.name as category, t.legal_name as tenant, t.tax_no, t.tax_office, t.tenant_type::text, u.id as unit_id, u.code as unit_code, u.net_m2, m.name as mall, m.id as mall_id,
-                 l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.reporting_deadline_hour, l.audit_right, l.document_protocol, l.late_penalty
+                 l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.declaration_due_day, l.audit_right, l.document_protocol, l.late_penalty
           from leases l join brands b on b.id = l.brand_id join categories c on c.id = b.category_id join tenants t on t.id = l.tenant_id join units u on u.id = l.unit_id join malls m on m.id = l.mall_id
           where l.id = ${id}`,
     );
@@ -61,7 +61,7 @@ export async function getLease(user: AuthUser, id: number) {
     );
     const avgMonthly = await one<{ v: number }>(
       tx,
-      sql`select (coalesce(sum(net),0) / greatest(1, count(distinct date_trunc('month', business_date))))::float8 as v from daily_sales where lease_id = ${id} and is_current and business_date > (current_date - 365)`,
+      sql`select (coalesce(sum(net),0) / greatest(1, count(*)))::float8 as v from declarations where lease_id = ${id} and is_current and period_type = 'aylik' and period_start >= ${addMonths(monthStart(todayIstanbul()), -12)}`,
     );
     return { lease, terms, devices, avgMonthly: avgMonthly?.v ?? 0 };
   });

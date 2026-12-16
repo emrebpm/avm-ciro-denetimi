@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { evaluateRules, type UnitMonthContext } from "@/domain/rules/engine";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
-import type { DayRow, RuleConfig, ZRow } from "@/domain/analytics/types";
+import type { DeclRow, RuleConfig, ZRow } from "@/domain/analytics/types";
 import { eachDay } from "@/lib/dates";
 
-const rules: RuleConfig[] = RULE_CATALOG.map((r) => ({ code: r.code, certainty: r.certainty, weight: r.weight, enabled: true, params: { ...r.params } }));
+const rules: RuleConfig[] = RULE_CATALOG.filter((r) => r.phase === "MVP").map((r) => ({ code: r.code, certainty: r.certainty, weight: r.weight, enabled: true, params: { ...r.params } }));
 const days = eachDay("2026-11-01", "2026-11-30");
 
-function day(date: string, net: number): DayRow {
+/** Aylık beyan: 30 gün × 40.000 TL net, günde 100 fiş. */
+function monthDecl(net = 1_200_000, o: Partial<DeclRow> = {}): DeclRow {
   const vat = net * 0.2;
-  return { date, gross: net, refunds: 0, discounts: 0, net, vat, cash: (net + vat) * 0.2, card: (net + vat) * 0.8, other: 0, receipts: Math.round(net / 400), isLate: false, version: 1 };
+  return { month: "2026-11-01", gross: net, refunds: 0, discounts: 0, net, vat, cash: (net + vat) * 0.2, card: (net + vat) * 0.8, other: 0, receipts: 3000, isLate: false, version: 1, ...o };
 }
 
 function ctx(o: Partial<UnitMonthContext> = {}): UnitMonthContext {
@@ -18,7 +19,10 @@ function ctx(o: Partial<UnitMonthContext> = {}): UnitMonthContext {
     month: "2026-11-01",
     days,
     coldStart: false,
-    sales: new Map(days.map((d) => [d, day(d, 40_000)])),
+    decl: monthDecl(),
+    dueDate: "2026-12-10",
+    asOf: "2026-12-15",
+    periods: [],
     z: [],
     zPrevByDevice: new Map(),
     pos: [],
@@ -30,12 +34,11 @@ function ctx(o: Partial<UnitMonthContext> = {}): UnitMonthContext {
     netM2: 120,
     lateCount: 0,
     correctionCount: 0,
-    digitWindow: [],
     ...o,
   };
 }
 
-/** Beyanla birebir uyumlu Z raporları; `scale` ile Z neti beyandan büyütülür. */
+/** Beyanla birebir uyumlu günlük Z raporları; `scale` ile Z neti beyandan büyütülür. */
 function zReports(scale = 1, skip: number[] = []): ZRow[] {
   let cum = 5_000_000;
   const out: ZRow[] = [];
@@ -49,18 +52,24 @@ function zReports(scale = 1, skip: number[] = []): ZRow[] {
 
 const codes = (f: { ruleCode: string }[]) => f.map((x) => x.ruleCode).sort();
 
-describe("kural motoru", () => {
+describe("kural motoru (aylık beyan)", () => {
   it("tutarlı bir ayda kesin bulgu üretmez", () => {
     const f = evaluateRules(ctx({ z: zReports() }), rules);
     expect(f.filter((x) => x.certainty === "kesin")).toHaveLength(0);
   });
 
-  it("R02: Z raporu net toplamı beyanı aşarsa fark tutarıyla kesin bulgu üretir", () => {
+  it("R02: ay içindeki Z raporu net toplamı aylık beyanı aşarsa fark tutarıyla kesin bulgu üretir", () => {
     const f = evaluateRules(ctx({ z: zReports(1.1) }), rules);
     const r02 = f.find((x) => x.ruleCode === "R02");
     expect(r02).toBeDefined();
     expect(r02!.certainty).toBe("kesin");
     expect(r02!.gapAmount).toBeCloseTo(30 * 4_000, 0);
+  });
+
+  it("R02: eksik Z günleri Z toplamını yalnız düşürür; beyan tam ise bulgu yok", () => {
+    const f = evaluateRules(ctx({ z: zReports(1, [1010, 1011, 1012]) }), rules);
+    expect(codes(f)).not.toContain("R02");
+    expect(codes(f)).toContain("R04");
   });
 
   it("R04: Z numarası boşluğunu yakalar", () => {
@@ -70,23 +79,51 @@ describe("kural motoru", () => {
     expect(r04?.details).toMatchObject({ eksik: 2 });
   });
 
-  it("R01: banka POS kart tahsilatı beyanın üstündeyse kesin bulgu", () => {
+  it("R01: banka POS kart tahsilatı aylık beyanın üstündeyse kesin bulgu", () => {
     const pos = days.map((d) => ({ date: d, deviceId: 9, card: 70_000, txn: 120 }));
     const f = evaluateRules(ctx({ pos }), rules);
     expect(codes(f)).toContain("R01");
   });
 
-  it("R07: kayıtlı kapanış varsa beyansız günler bastırılır", () => {
-    const sales = new Map([...ctx().sales].filter(([d]) => d < "2026-11-20"));
+  it("R06: beyandaki fiş adedi Z raporlarının toplamından azsa", () => {
+    const f = evaluateRules(ctx({ z: zReports(), decl: monthDecl(1_200_000, { receipts: 2800 }) }), rules);
+    const r06 = f.find((x) => x.ruleCode === "R06");
+    expect(r06?.details).toMatchObject({ beyanFis: 2800, zFis: 3000 });
+  });
+
+  it("R07: süresi geçen aylık beyan yoksa ve mağaza faalse bulgu; kapanış varsa bastırılır", () => {
     const activity = new Map(days.map((d) => [d, { date: d, kwh: 300 }]));
-    const open = evaluateRules(ctx({ sales, activity, activityMedianKwh: 300 }), rules).find((x) => x.ruleCode === "R07");
+    const open = evaluateRules(ctx({ decl: null, activity, activityMedianKwh: 300 }), rules).find((x) => x.ruleCode === "R07");
     expect(open?.suppressed).toBe(false);
+    const notDue = evaluateRules(ctx({ decl: null, activity, activityMedianKwh: 300, asOf: "2026-12-05" }), rules).find((x) => x.ruleCode === "R07");
+    expect(notDue).toBeUndefined();
     const closed = evaluateRules(
-      ctx({ sales, activity, activityMedianKwh: 300, closures: [{ start: "2026-11-20", end: "2026-11-30", reason: "tadilat" }] }),
+      ctx({ decl: null, activity, activityMedianKwh: 300, closures: [{ start: "2026-11-01", end: "2026-11-30", reason: "tadilat" }] }),
       rules,
     ).find((x) => x.ruleCode === "R07");
     expect(closed?.suppressed).toBe(true);
     expect(closed?.suppressionReason).toBe("tadilat");
+  });
+
+  it("R16: aylık beyanda brüt − iade − indirim net ciroya eşit değilse", () => {
+    const f = evaluateRules(ctx({ decl: monthDecl(1_200_000, { gross: 1_250_000 }) }), rules);
+    expect(f.find((x) => x.ruleCode === "R16")?.gapAmount).toBeCloseTo(50_000, 0);
+  });
+
+  it("R24: 3 aylık beyan aylıkların toplamından fazlaysa fark kesin bulgudur", () => {
+    const periods = [{ type: "uc_aylik" as const, start: "2026-09-01", end: "2026-11-30", declared: 3_800_000, monthlySum: 3_600_000, monthsDeclared: 3, monthsTotal: 3 }];
+    const r24 = evaluateRules(ctx({ periods }), rules).find((x) => x.ruleCode === "R24");
+    expect(r24?.certainty).toBe("kesin");
+    expect(r24?.gapAmount).toBeCloseTo(200_000, 0);
+    const partial = evaluateRules(ctx({ periods: [{ ...periods[0], monthsDeclared: 2 }] }), rules);
+    expect(codes(partial)).not.toContain("R24");
+    const same = evaluateRules(ctx({ periods: [{ ...periods[0], declared: 3_601_000 }] }), rules);
+    expect(codes(same)).not.toContain("R24");
+  });
+
+  it("R23: son 6 aydaki geç beyan ve düzeltme sayısı eşiği aşarsa", () => {
+    const f = evaluateRules(ctx({ lateCount: 2, correctionCount: 1 }), rules);
+    expect(codes(f)).toContain("R23");
   });
 
   it("devre dışı kural ve soğuk başlangıç kuralı susturur", () => {

@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { dailySales, devices, evidence, leases, rawRecords, units } from "@/db/schema";
+import { declarations, devices, evidence, leases, rawRecords, units } from "@/db/schema";
 import type { Tx } from "@/db/scoped";
-import type { DailySalesInput, PosEodInput, ZReportInput } from "@/domain/ingest/schemas";
-import { addDays, todayIstanbul } from "@/lib/dates";
+import type { DeclarationInput, PosEodInput, ZReportInput } from "@/domain/ingest/schemas";
+import { PERIOD_LABELS, periodDueDate, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
+import { addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
 
 export type IngestContext = { tenantId: number; mallIds: number[]; userId: number | null; unitIds?: number[] | "*" };
@@ -21,46 +22,52 @@ export async function storeRaw(tx: Tx, ctx: { mallId: number; tenantId: number }
   return r.id;
 }
 
-/** Beyan, iş gününü izleyen gün sözleşmedeki saatten (İstanbul) sonra gelirse geç sayılır. */
-export function isLateSubmission(businessDate: string, deadlineHour: number, at: Date): boolean {
-  const deadline = new Date(`${addDays(businessDate, 1)}T${String(deadlineHour).padStart(2, "0")}:00:00+03:00`);
+/** Beyan, son günün (İstanbul) bitiminden sonra gelirse geç sayılır. */
+export function isLateSubmission(type: PeriodType, periodStart: string, dueDay: number, at: Date): boolean {
+  const deadline = new Date(`${periodDueDate(type, periodStart, dueDay)}T23:59:59+03:00`);
   return at.getTime() > deadline.getTime();
 }
 
-async function findLease(tx: Tx, ctx: IngestContext, unitCode: string, date: string) {
+async function findLease(tx: Tx, ctx: IngestContext, unitCode: string, from: string, to: string) {
   const [l] = await tx
-    .select({ leaseId: leases.id, unitId: units.id, mallId: leases.mallId, deadline: leases.reportingDeadlineHour })
+    .select({ leaseId: leases.id, unitId: units.id, mallId: leases.mallId, dueDay: leases.declarationDueDay })
     .from(leases)
     .innerJoin(units, eq(units.id, leases.unitId))
-    .where(and(eq(units.code, unitCode), eq(leases.tenantId, ctx.tenantId), sql`${leases.startDate} <= ${date} and ${leases.endDate} >= ${date}`, sql`${leases.mallId} = any(${sql.raw(`array[${ctx.mallIds.join(",") || 0}]::int[]`)})`))
+    .where(and(eq(units.code, unitCode), eq(leases.tenantId, ctx.tenantId), sql`${leases.startDate} <= ${to} and ${leases.endDate} >= ${from}`, sql`${leases.mallId} = any(${sql.raw(`array[${ctx.mallIds.join(",") || 0}]::int[]`)})`))
     .limit(1);
   if (!l) return null;
   if (ctx.unitIds && ctx.unitIds !== "*" && !ctx.unitIds.includes(l.unitId)) return null;
   return l;
 }
 
-export async function insertDailySales(tx: Tx, ctx: IngestContext, input: DailySalesInput, source: "portal" | "excel" | "api", batchId?: number | null): Promise<IngestResult> {
+export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: DeclarationInput, source: "portal" | "excel" | "api", batchId?: number | null): Promise<IngestResult> {
   const today = todayIstanbul();
-  if (input.isGunu >= today) return { ok: false, status: 422, error: "İş günü bugünden önce olmalı (gün sonu kapandıktan sonra beyan edilir)" };
-  if (input.isGunu < addDays(today, -400)) return { ok: false, status: 422, error: "400 günden eski beyan girilemez" };
-  const lease = await findLease(tx, ctx, input.birimKodu, input.isGunu);
-  if (!lease) return { ok: false, status: 404, error: `${input.birimKodu} biriminde ${input.isGunu} için yetkili olduğunuz bir sözleşme yok` };
+  const type = input.donemTuru;
+  const start = input.donem;
+  const end = periodEnd(type, start);
+  const label = `${periodLabel(type, start)} ${PERIOD_LABELS[type].toLocaleLowerCase("tr-TR")} beyanı`;
+  if (end >= today) return { ok: false, status: 422, error: `Dönem bitmeden beyan verilemez (${label} ${end.split("-").reverse().join(".")} sonrasında girilir)` };
+  if (start < addMonths(today, -36)) return { ok: false, status: 422, error: "3 yıldan eski dönem için beyan girilemez" };
+  const lease = await findLease(tx, ctx, input.birimKodu, start, end);
+  if (!lease) return { ok: false, status: 404, error: `${input.birimKodu} biriminde bu dönem için yetkili olduğunuz bir sözleşme yok` };
   const [existing] = await tx
-    .select({ id: dailySales.id, status: dailySales.status })
-    .from(dailySales)
-    .where(and(eq(dailySales.unitId, lease.unitId), eq(dailySales.businessDate, input.isGunu), eq(dailySales.isCurrent, true)))
+    .select({ id: declarations.id })
+    .from(declarations)
+    .where(and(eq(declarations.unitId, lease.unitId), eq(declarations.periodType, type), eq(declarations.periodStart, start), eq(declarations.isCurrent, true)))
     .limit(1);
-  if (existing) return { ok: false, status: 409, error: "Bu gün için beyan zaten var; değişiklik için düzeltme talebi oluşturun" };
+  if (existing) return { ok: false, status: 409, error: `${label} zaten verilmiş; değişiklik için düzeltme talebi oluşturun` };
   const now = new Date();
-  const isLate = isLateSubmission(input.isGunu, lease.deadline, now);
+  const isLate = isLateSubmission(type, start, lease.dueDay, now);
   const [row] = await tx
-    .insert(dailySales)
+    .insert(declarations)
     .values({
       mallId: lease.mallId,
       tenantId: ctx.tenantId,
       unitId: lease.unitId,
       leaseId: lease.leaseId,
-      businessDate: input.isGunu,
+      periodType: type,
+      periodStart: start,
+      periodEnd: end,
       gross: round2(input.brut),
       refunds: round2(input.iade),
       discounts: round2(input.indirim),
@@ -78,7 +85,7 @@ export async function insertDailySales(tx: Tx, ctx: IngestContext, input: DailyS
       batchId: batchId ?? null,
       note: input.not ?? null,
     })
-    .returning({ id: dailySales.id });
+    .returning({ id: declarations.id });
   return { ok: true, id: row.id, isLate };
 }
 

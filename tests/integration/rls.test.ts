@@ -22,7 +22,7 @@ run("RLS ile kiracı ve AVM yalıtımı", () => {
     const rows = await owner<{ tenant_id: number; mall_id: number; unit_id: number; org_id: number }[]>`
       select distinct on (l.tenant_id) l.tenant_id, l.mall_id, l.unit_id, m.org_id
       from leases l join malls m on m.id = l.mall_id
-      where exists (select 1 from daily_sales s where s.unit_id = l.unit_id)
+      where exists (select 1 from declarations s where s.unit_id = l.unit_id)
       order by l.tenant_id, l.id limit 2`;
     if (rows.length < 2) throw new Error("Demo verisi yok: önce npm run db:setup çalıştırın");
     [a, b] = rows;
@@ -43,27 +43,27 @@ run("RLS ile kiracı ve AVM yalıtımı", () => {
     }) as Promise<T>;
 
   it("kapsam ayarlanmadan hiçbir satır görünmez", async () => {
-    const [r] = await app.begin((tx) => tx`select count(*)::int as n from daily_sales`);
+    const [r] = await app.begin((tx) => tx`select count(*)::int as n from declarations`);
     expect(r.n).toBe(0);
   });
 
   it("kiracı yalnız kendi beyanlarını görür", async () => {
     const seen = await scoped({ org: a.org_id, malls: String(a.mall_id), tenants: String(a.tenant_id), units: "*" }, (tx) =>
-      tx<{ tenant_id: number }[]>`select distinct tenant_id from daily_sales`,
+      tx<{ tenant_id: number }[]>`select distinct tenant_id from declarations`,
     );
     expect(seen.map((r) => r.tenant_id)).toEqual([a.tenant_id]);
   });
 
   it("kiracı başka kiracının birimini sorgulasa da boş sonuç alır", async () => {
     const [r] = await scoped({ org: a.org_id, malls: `${a.mall_id},${b.mall_id}`, tenants: String(a.tenant_id), units: "*" }, (tx) =>
-      tx`select count(*)::int as n from daily_sales where unit_id = ${b.unit_id}`,
+      tx`select count(*)::int as n from declarations where unit_id = ${b.unit_id}`,
     );
     expect(r.n).toBe(0);
   });
 
   it("kiracı başka kiracının kaydını değiştiremez ve onun adına kayıt ekleyemez", async () => {
     const scope = { org: a.org_id, malls: `${a.mall_id},${b.mall_id}`, tenants: String(a.tenant_id), units: "*" };
-    const updated = await scoped(scope, (tx) => tx`update daily_sales set note = 'x' where unit_id = ${b.unit_id}`);
+    const updated = await scoped(scope, (tx) => tx`update declarations set note = 'x' where unit_id = ${b.unit_id}`);
     expect(updated.count).toBe(0);
     await expect(
       scoped(scope, (tx) =>

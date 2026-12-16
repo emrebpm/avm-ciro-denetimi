@@ -1,6 +1,6 @@
 # AVM Ciro Denetimi
 
-AVM yönetimlerinin kiracı cirolarını günlük toplayıp belgeyle, tahminle ve emsalle çapraz denetlediği SaaS uygulamasının MVP sürümü.
+AVM yönetimlerinin kiracıların aylık, 3 aylık ve yıllık ciro beyanlarını toplayıp belgeyle, tahminle ve emsalle çapraz denetlediği SaaS uygulamasının MVP sürümü.
 
 Kiracı beyanı portaldan, Excel'den ya da ÖKC/POS entegrasyonundan gelir. Sistem her mağaza-ay için tahmini ciroyu hesaplar, 15 kurallık motorla beyanı Z raporu, banka POS gün sonu, ziyaretçi sayısı ve emsal mağazalarla karşılaştırır, ardından bir risk skoru ve tahmini kira kaybı üretir. Denetçi riskli mağazalar için vaka açar, belge ister ve karar verir. Onaylanan fark, ciro kirası tahakkukuna dönüşür ve ERP'ye aktarılır.
 
@@ -35,10 +35,10 @@ Giriş ekranı BPM Türkiye platformu olarak açılır: logo `bpmturkey.com`'a, 
 | --- | --- |
 | Genel bakış | Dönem cirosu, beyan uyumu, açık vakalar, risk dağılımı, AVM ve kategori trendleri |
 | Denetim masası | Mağaza-ay risk listesi: bulgu olasılığı, tahmini kira kaybı, öncelik, rastgele örneklem |
-| Mağazalar | Mağaza kartı: aylık ve günlük ciro, tahmin bandı, bulgular, risk geçmişi, sözleşme koşulları |
+| Mağazalar | Mağaza kartı: aylık beyan, tahmin bandı, belge kapsamı, 3 aylık ve yıllık beyan karşılaştırması, bulgular, sözleşme koşulları |
 | Vakalar | Vaka akışı: açık → belge istendi → yerinde denetim → karar → kapandı; kararla ek kira tahakkuku |
-| Beyanlar | 14 günlük beyan takip matrisi, eksik/geç beyanlar, kiracı düzeltme taleplerinin onayı |
-| Raporlar | Günlük, haftalık, aylık, çeyreklik ve yıllık rapor; mağaza, kategori, AVM ve kat kırılımı; geçen yıl ve TÜFE'den arındırılmış (reel) değişim; Excel çıktısı |
+| Beyanlar | Dönem takip matrisi (12 ay, 4 çeyrek, geçen yıl), eksik/geç beyanlar, kiracı düzeltme taleplerinin onayı |
+| Raporlar | Aylık, çeyreklik ve yıllık rapor; mağaza, kategori, AVM ve kat kırılımı; geçen yıl ve TÜFE'den arındırılmış (reel) değişim; Excel çıktısı |
 | Ciro kirası | Aylık, yıl sonu ve denetim farkı tahakkukları, onay ve ERP'ye CSV aktarımı |
 | Sözleşmeler | Asgari kira, kademeli ciro kirası oranları, ciro tanımı, eşik ciro ve kira hesaplayıcı |
 | Veri kaynakları | Ziyaretçi sayacı, AYD ve TÜFE endeksleri, hava durumu, takvim (bayram, kampanya, okul) |
@@ -47,7 +47,7 @@ Giriş ekranı BPM Türkiye platformu olarak açılır: logo `bpmturkey.com`'a, 
 
 **Kiracı portalı**
 
-- Günlük beyan formu: net ciro canlı hesaplanır, tahsilat toplamı net + KDV ile karşılaştırılır, eksik günler hatırlatılır.
+- Dönem beyan formu (aylık, 3 aylık, yıllık): net ciro canlı hesaplanır, tahsilat toplamı net + KDV ile karşılaştırılır, açık ve geciken dönemler hatırlatılır.
 - Excel ile toplu beyan: şablon indirme, satır bazında doğrulama önizlemesi, onaylayınca işleme.
 - Z raporu ve POS gün sonu belgesi yükleme, AVM'nin belge taleplerine yanıt.
 - Kilitli beyanlar için düzeltme talebi (finans onayıyla yeni sürüm oluşur, eski sürüm saklanır).
@@ -56,7 +56,7 @@ Giriş ekranı BPM Türkiye platformu olarak açılır: logo `bpmturkey.com`'a, 
 **Analitik**
 
 - Tahmini ciro: emsal m² verimliliği, ziyaretçi × dönüşüm × sepet zinciri ve log-log regresyondan oluşan topluluk tahmini. Demo verisinde aylık MAPE %5,8, %90 tahmin bandı kapsaması %89.
-- Kural motoru (15 MVP kuralı, R01–R23 kodlu katalog): kesin (belgeye dayalı), güçlü ve zayıf sinyaller. Bilinen kapanışlar (tadilat, sayaç arızası, onaylı kampanya) alarmı bastırır.
+- Kural motoru (15 MVP kuralı, R01–R24 kodlu katalog): kesin (belgeye dayalı), güçlü ve zayıf sinyaller. Bilinen kapanışlar (tadilat, sayaç arızası, onaylı kampanya) alarmı bastırır.
 - Risk skoru: `P = 1 − Π(1 − wᵢ·sᵢ)`; kesin bulgu skoru 90'ın üstüne taşır. Denetim önceliği = olasılık × tahmini kira kaybı. Kapasitenin %20'si rastgele örneklemle seçilir.
 
 ## Hızlı başlangıç
@@ -105,7 +105,7 @@ Tüm hesapların şifresi `Demo2026!`.
 | `merkez@bereket.example.com` | Kiracı merkez | Bereket Market (API ile veri gönderen kiracı) |
 | `ymm@denetim.example.com` | Dış denetçi | Kiracının raporlarını salt okunur görür |
 
-Demo verisi: 2 AVM (Lalezar AVM İstanbul, Defne AVM İzmir), 39 kiracı, 57 mağaza, 1 Ocak 2025'ten 15 Aralık 2026'ya kadar yaklaşık 40 bin günlük beyan, Z raporları, POS gün sonları, saatlik ziyaretçi sayımı, endeksler, hava ve takvim verisi. Senaryolar arasında eksik beyan eden, Z raporunda boşluk bırakan, ÖKC dışı POS kullanan ve tadilat nedeniyle kapanan mağazalar vardır.
+Demo verisi: 2 AVM (Lalezar AVM İstanbul, Defne AVM İzmir), 39 kiracı, 57 mağaza, 1 Ocak 2025'ten 15 Aralık 2026'ya kadar aylık, 3 aylık ve yıllık beyanlar (yaklaşık 1.700), günlük Z raporları, POS gün sonları, saatlik ziyaretçi sayımı, endeksler, hava ve takvim verisi. Senaryolar arasında eksik beyan eden, Z raporunda boşluk bırakan, ÖKC dışı POS kullanan ve tadilat nedeniyle kapanan mağazalar vardır.
 
 ## Entegrasyon API'si
 
@@ -113,7 +113,7 @@ Kiracının ERP'si, ÖKC'si veya POS sağlayıcısı, portaldan üretilen API an
 
 | Uç nokta | Yetki | Açıklama |
 | --- | --- | --- |
-| `POST /api/v1/beyan/gunluk` | `beyan:gunluk` | Günlük ciro beyanı |
+| `POST /api/v1/beyan/donem` | `beyan:donem` | Aylık, 3 aylık veya yıllık ciro beyanı |
 | `POST /api/v1/okc/z-raporu` | `okc:z_raporu` | ÖKC Z raporu |
 | `POST /api/v1/pos/gun-sonu` | `pos:gun_sonu` | Banka POS gün sonu |
 | `GET /api/v1/saglik` | — | Servis durumu |
@@ -162,7 +162,7 @@ src/
   domain/              Saf iş mantığı (veritabanına dokunmaz, birim testli)
     rent.ts            Ciro kirası, kademeler, eşik ciro
     forecast/          Tahmini ciro modelleri
-    rules/             Kural kataloğu ve motoru (R01–R23)
+    rules/             Kural kataloğu ve motoru (R01–R24)
     risk.ts            Risk skoru ve rastgele örneklem
     ingest/            Beyan, Z raporu ve POS doğrulama şemaları
   server/

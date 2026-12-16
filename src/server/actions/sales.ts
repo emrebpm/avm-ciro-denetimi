@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { correctionRequests, dailySales } from "@/db/schema";
+import { correctionRequests, declarations } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
@@ -32,16 +32,16 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
     if (!cr) return { error: "Talep bulunamadı" };
     if (cr.status !== "beklemede") return { error: "Talep zaten karara bağlanmış" };
     if (decision === "onaylandi") {
-      const [old] = await tx.select().from(dailySales).where(and(eq(dailySales.id, cr.dailySalesId), eq(dailySales.isCurrent, true))).limit(1);
+      const [old] = await tx.select().from(declarations).where(and(eq(declarations.id, cr.declarationId), eq(declarations.isCurrent, true))).limit(1);
       if (!old) return { error: "Beyanın güncel sürümü bulunamadı" };
       const r = cr.requested;
       const net = r.net ?? old.net;
       const delta = net - old.net;
       const vatRatio = old.net > 0 ? old.vat / old.net : 0;
-      await tx.update(dailySales).set({ isCurrent: false }).where(eq(dailySales.id, old.id));
+      await tx.update(declarations).set({ isCurrent: false }).where(eq(declarations.id, old.id));
       const { id: _omit, ...rest } = old;
       void _omit;
-      await tx.insert(dailySales).values({
+      await tx.insert(declarations).values({
         ...rest,
         net: round2(net),
         gross: round2(r.gross ?? old.gross + delta),

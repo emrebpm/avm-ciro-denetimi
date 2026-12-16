@@ -14,12 +14,15 @@ export type UnitInfo = {
   leaseStart: string;
   leaseEnd: string;
   definition: TurnoverDefinition;
+  /** Beyan süresi: dönemi izleyen ayın bu günü. */
+  dueDay: number;
   /** Ayın ilk günü için geçerli asgari kira ve kademeler. */
   termsFor: (month: string) => { minRent: number; tiers: RentTier[] };
 };
 
-export type DayRow = {
-  date: string;
+/** Aylık beyan (güncel sürüm). */
+export type DeclRow = {
+  month: string; // ayın ilk günü
   gross: number;
   refunds: number;
   discounts: number;
@@ -31,6 +34,18 @@ export type DayRow = {
   receipts: number;
   isLate: boolean;
   version: number;
+};
+
+/** 3 aylık veya yıllık dönem beyanı. */
+export type PeriodDecl = {
+  type: "uc_aylik" | "yillik";
+  start: string;
+  end: string;
+  net: number;
+  gross: number;
+  refunds: number;
+  discounts: number;
+  isLate: boolean;
 };
 
 export type ZRow = {
@@ -66,9 +81,9 @@ export type RuleConfig = { code: string; certainty: Certainty; weight: number; e
 export type AnalysisInput = {
   months: string[]; // analiz edilecek tam aylar (ayın ilk günü)
   lastDataDate: string; // verinin son günü (dün)
-  dailyForecastFrom: string; // günlük tahmin bandının üretileceği ilk gün
   units: UnitInfo[];
-  sales: Map<number, Map<string, DayRow>>; // unitId → tarih → güncel beyan
+  sales: Map<number, Map<string, DeclRow>>; // unitId → ay → güncel aylık beyan
+  periods: Map<number, PeriodDecl[]>; // unitId → 3 aylık ve yıllık beyanlar
   z: Map<number, ZRow[]>; // unitId → Z raporları (tarih sıralı)
   pos: Map<number, PosRow[]>;
   mallDays: Map<number, Map<string, MallDayRow>>;
@@ -78,7 +93,7 @@ export type AnalysisInput = {
   rain: Map<number, Map<string, number>>; // mallId → tarih → yağış (mm)
   cpi: Map<string, Map<string, number>>; // kategori TÜFE kodu → ay → endeks
   categoryCpiCode: Map<string, string>;
-  lateAndCorrections: Map<number, Map<string, { late: number; corrections: number }>>; // unitId → ay → sayılar
+  lateAndCorrections: Map<number, Map<string, { late: number; corrections: number }>>; // unitId → beyan ayı → sayılar
   rules: RuleConfig[];
   auditCapacity: number; // aylık yerinde denetim kapasitesi
   randomShare: number; // kapasitenin rastgele örneklem payı (0,2)
@@ -113,8 +128,6 @@ export type MonthlyForecastOut = {
   coldStart: boolean;
 };
 
-export type DailyForecastOut = { unitId: number; date: string; expected: number; lower: number; upper: number };
-
 export type RiskOut = {
   unitId: number;
   month: string;
@@ -137,7 +150,6 @@ export type RiskOut = {
 
 export type AnalysisOutput = {
   monthly: MonthlyForecastOut[];
-  daily: DailyForecastOut[];
   findings: FindingOut[];
   risks: RiskOut[];
   stats: Record<string, unknown>;

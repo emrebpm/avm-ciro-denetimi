@@ -62,12 +62,13 @@ export type Scenario =
   | "nakit_eksik" // S1: nakit satışların bir kısmı beyan dışı (R08, R09)
   | "pos_alti" // S2: beyan banka POS kart tutarının altında (R01)
   | "z_eksik" // S3: Z numarası boşlukları ve Z'nin altında beyan (R04, R02)
-  | "yuvarlak" // S4: yuvarlanmış, hafif düşük beyan (R20)
+  | "donem_farki" // S4: aylık beyan düşük, 3 aylık beyan gerçeği gösteriyor (R24)
+  | "yillik_fark" // S14: 2025 yıllık (YMM) beyanı aylıkların toplamından yüksek (R24)
   | "okc_disi_pos" // S5: ÖKC dışı POS (R03)
-  | "sifir_gun" // S6: faal mağazada sıfır beyan günleri (R07)
+  | "sifir_gun" // S6: faal mağaza Kasım 2026 aylık beyanını vermedi (R07)
   | "iade_yuksek" // S7: hayali iadeler (R14)
   | "dusuk_verim" // S8: gerçekten düşük verimli mağaza (R17, yanlış alarm örneği)
-  | "gec_beyan" // S9: geç beyan, düzeltme ve fiş farkı (R23, R06)
+  | "gec_beyan" // S9: geç aylık beyan, düzeltme talebi ve fiş farkı (R23, R06)
   | "kumulatif" // S10: kümülatif toplam tutarsızlığı (R05)
   | "tadilat" // S13: tadilat kapanışı (bastırılan bulgu)
   | "yeni"; // S12: yeni açılan mağaza (soğuk başlangıç)
@@ -111,7 +112,7 @@ export const TENANTS: TenantSpec[] = [
   ] },
   { key: "kahve", legalName: "Kahve Durağı Gıda Ltd. Şti.", taxOffice: "Bornova", type: "tuzel_kisi", brand: "Kahve Durağı", category: "yeme_icme", stores: [
     { mall: "LAL", code: "F-07", floor: 2, m2: 90, location: "food_court", z: true, pos: true },
-    { mall: "DEF", code: "DF-02", floor: 1, m2: 110, location: "food_court", z: false, pos: false, sc: "yuvarlak" },
+    { mall: "DEF", code: "DF-02", floor: 1, m2: 110, location: "food_court", z: false, pos: false, sc: "donem_farki" },
   ] },
   { key: "lale", legalName: "Lale Kozmetik A.Ş.", taxOffice: "Kozyatağı", type: "tuzel_kisi", brand: "Lale Kozmetik", category: "kozmetik", stores: [
     { mall: "LAL", code: "L-020", floor: 0, m2: 210, location: "ana_giris", z: false, pos: true, sc: "sifir_gun" },
@@ -164,7 +165,7 @@ export const TENANTS: TenantSpec[] = [
     { mall: "DEF", code: "D-122", floor: 1, m2: 280, z: true, pos: false },
   ] },
   { key: "kusak", legalName: "Kuşak Erkek Giyim Ltd. Şti.", taxOffice: "Kadıköy", type: "tuzel_kisi", brand: "Kuşak", category: "giyim", stores: [
-    { mall: "LAL", code: "L-210", floor: 2, m2: 330, z: false, pos: false },
+    { mall: "LAL", code: "L-210", floor: 2, m2: 330, z: false, pos: false, sc: "yillik_fark" },
   ] },
   { key: "elif", legalName: "E. Kaya Elif Butik", taxOffice: "Bornova", type: "sahis_sirketi", brand: "Elif Butik", category: "giyim", stores: [
     { mall: "DEF", code: "D-125", floor: 1, m2: 160, z: false, pos: true },

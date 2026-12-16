@@ -1,8 +1,10 @@
 /**
  * Veri alım doğrulama şemaları (portal, Excel, API ortak).
+ * Kiracı cirosunu dönem dönem beyan eder: aylık (esas), 3 aylık ve yıllık.
  * Tutarlar TL; ciro alanları KDV hariç, tahsilat alanları (nakit/kart/diğer) KDV dahildir.
  */
 import { z } from "zod";
+import { alignPeriodStart, PERIOD_LABELS, type PeriodType } from "@/domain/periods";
 
 const money = (label: string) =>
   z.preprocess(
@@ -22,11 +24,38 @@ export const isoDate = z
 
 export const TOLERANCE_TL = 1;
 
+const norm = (s: string) => s.toLocaleLowerCase("tr-TR").replace(/[^a-zçğıöşü0-9]/g, "");
+
+/** "aylik", "Aylık", "3 aylık", "çeyreklik", "yıllık" → dönem türü. */
+export function parsePeriodType(v: unknown): PeriodType | undefined {
+  if (v == null || v === "") return undefined;
+  const n = norm(String(v));
+  if (["aylik", "aylık", "ay"].includes(n)) return "aylik";
+  if (["ucaylik", "3aylik", "3aylık", "üçaylık", "ceyrek", "çeyrek", "çeyreklik", "ceyreklik"].includes(n)) return "uc_aylik";
+  if (["yillik", "yıllık", "yil", "yıl"].includes(n)) return "yillik";
+  return undefined;
+}
+
+/** "2026-11", "11.2026", "2026-11-01", "2026" (yıllık) → "2026-11-01". Geçersizse undefined. */
+export function parsePeriodStart(v: unknown): string | undefined {
+  if (v instanceof Date) return `${v.toISOString().slice(0, 7)}-01`;
+  if (typeof v === "number" && v >= 2000 && v <= 2100) return `${v}-01-01`;
+  if (typeof v !== "string") return undefined;
+  const t = v.trim();
+  let m = /^(\d{4})-(\d{2})(?:-01)?$/.exec(t);
+  if (m) return Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${m[1]}-${m[2]}-01` : undefined;
+  m = /^(\d{1,2})[./](\d{4})$/.exec(t);
+  if (m) return Number(m[1]) >= 1 && Number(m[1]) <= 12 ? `${m[2]}-${m[1].padStart(2, "0")}-01` : undefined;
+  if (/^\d{4}$/.test(t)) return `${t}-01-01`;
+  return undefined;
+}
+
 /** brüt − iade − indirim = net (KDV hariç) ve nakit + kart + diğer ≈ net + KDV (%1 veya 5 TL tolerans). */
-export const dailySalesSchema = z
+export const declarationSchema = z
   .object({
     birimKodu: z.string({ error: "Birim kodu gerekli" }).trim().min(1, "Birim kodu gerekli").max(20),
-    isGunu: isoDate,
+    donemTuru: z.preprocess((v) => (v === undefined ? "aylik" : (parsePeriodType(v) ?? v)), z.enum(["aylik", "uc_aylik", "yillik"], { error: "Dönem türü Aylık, 3 aylık ya da Yıllık olmalı" })),
+    donem: z.preprocess((v) => parsePeriodStart(v) ?? v, z.string({ error: "Dönem gerekli" }).regex(/^\d{4}-\d{2}-01$/, "Dönem YYYY-AA biçiminde olmalı (ör. 2026-11)")),
     brut: money("Brüt satış"),
     iade: money("İade").default(0),
     indirim: money("İndirim").default(0),
@@ -39,6 +68,10 @@ export const dailySalesSchema = z
     not: z.string().max(500).optional(),
   })
   .superRefine((v, ctx) => {
+    if (/^\d{4}-\d{2}-01$/.test(v.donem) && alignPeriodStart(v.donemTuru, v.donem) !== v.donem) {
+      const hint = v.donemTuru === "uc_aylik" ? "çeyreğin ilk ayı olmalı (Ocak, Nisan, Temmuz, Ekim)" : "Ocak olmalı";
+      ctx.addIssue({ code: "custom", path: ["donem"], message: `${PERIOD_LABELS[v.donemTuru]} beyanda dönem başlangıcı ${hint}` });
+    }
     const diff = Math.abs(v.brut - v.iade - v.indirim - v.net);
     if (diff > TOLERANCE_TL) ctx.addIssue({ code: "custom", path: ["net"], message: `Brüt − iade − indirim (${(v.brut - v.iade - v.indirim).toFixed(2)}) net ciroya eşit olmalı` });
     const paid = v.nakit + v.kart + v.diger;
@@ -48,7 +81,7 @@ export const dailySalesSchema = z
     if (v.net > 0 && v.kdv / v.net > 0.21) ctx.addIssue({ code: "custom", path: ["kdv"], message: "KDV, net cironun %20'sinden fazla olamaz" });
     if (v.net > 0 && v.fisAdedi === 0) ctx.addIssue({ code: "custom", path: ["fisAdedi"], message: "Satış varken fiş adedi sıfır olamaz" });
   });
-export type DailySalesInput = z.infer<typeof dailySalesSchema>;
+export type DeclarationInput = z.infer<typeof declarationSchema>;
 
 export const zReportSchema = z.object({
   cihazSeriNo: z.string().trim().min(4, "ÖKC seri numarası gerekli").max(40),
@@ -77,36 +110,35 @@ export const posEodSchema = z.object({
 export type PosEodInput = z.infer<typeof posEodSchema>;
 
 /** Excel şablonu sütunları (başlık → alan). Şablon ve okuma aynı tanımı kullanır. */
-export const EXCEL_COLUMNS: { header: string; key: keyof DailySalesInput; example: string | number; note: string }[] = [
+export const EXCEL_COLUMNS: { header: string; key: keyof DeclarationInput; example: string | number; note: string }[] = [
   { header: "Birim kodu", key: "birimKodu", example: "L-112", note: "Sözleşmedeki birim kodu" },
-  { header: "İş günü", key: "isGunu", example: "2026-12-15", note: "YYYY-AA-GG veya Excel tarihi" },
-  { header: "Brüt satış (KDV hariç)", key: "brut", example: 512340.5, note: "İade ve indirim öncesi" },
-  { header: "İade", key: "iade", example: 10250, note: "KDV hariç" },
-  { header: "İndirim", key: "indirim", example: 15400, note: "KDV hariç" },
-  { header: "Net ciro (KDV hariç)", key: "net", example: 486690.5, note: "Brüt − iade − indirim" },
-  { header: "KDV", key: "kdv", example: 48669.05, note: "" },
-  { header: "Nakit tahsilat", key: "nakit", example: 68000, note: "KDV dahil" },
-  { header: "Kart tahsilat", key: "kart", example: 457359.55, note: "KDV dahil" },
-  { header: "Diğer tahsilat", key: "diger", example: 10000, note: "Yemek kartı, hediye çeki vb." },
-  { header: "Fiş adedi", key: "fisAdedi", example: 412, note: "" },
+  { header: "Dönem türü", key: "donemTuru", example: "Aylık", note: "Aylık, 3 aylık ya da Yıllık (boşsa Aylık)" },
+  { header: "Dönem", key: "donem", example: "2026-11", note: "YYYY-AA: dönemin ilk ayı (3 aylıkta çeyreğin ilk ayı)" },
+  { header: "Brüt satış (KDV hariç)", key: "brut", example: 15370215, note: "İade ve indirim öncesi" },
+  { header: "İade", key: "iade", example: 307500, note: "KDV hariç" },
+  { header: "İndirim", key: "indirim", example: 462000, note: "KDV hariç" },
+  { header: "Net ciro (KDV hariç)", key: "net", example: 14600715, note: "Brüt − iade − indirim" },
+  { header: "KDV", key: "kdv", example: 1460071.5, note: "" },
+  { header: "Nakit tahsilat", key: "nakit", example: 2040000, note: "KDV dahil" },
+  { header: "Kart tahsilat", key: "kart", example: 13720786.5, note: "KDV dahil" },
+  { header: "Diğer tahsilat", key: "diger", example: 300000, note: "Yemek kartı, hediye çeki vb." },
+  { header: "Fiş adedi", key: "fisAdedi", example: 12360, note: "Dönemdeki toplam fiş" },
 ];
 
-const norm = (s: string) => s.toLocaleLowerCase("tr-TR").replace(/[^a-zçğıöşü0-9]/g, "");
-
 /** Excel satırlarını doğrular. Başlıklar büyük/küçük harf ve noktalamaya duyarsız eşleşir. */
-export function validateRows(headerRow: unknown[], rows: unknown[][]): { valid: (DailySalesInput & { row: number })[]; errors: { row: number; field?: string; message: string }[] } {
-  const map = new Map<number, keyof DailySalesInput>();
+export function validateRows(headerRow: unknown[], rows: unknown[][]): { valid: (DeclarationInput & { row: number })[]; errors: { row: number; field?: string; message: string }[] } {
+  const map = new Map<number, keyof DeclarationInput>();
   headerRow.forEach((h, i) => {
     const col = EXCEL_COLUMNS.find((c) => norm(c.header) === norm(String(h ?? "")) || norm(c.key) === norm(String(h ?? "")));
     if (col) map.set(i, col.key);
   });
   const errors: { row: number; field?: string; message: string }[] = [];
-  const required: (keyof DailySalesInput)[] = ["birimKodu", "isGunu", "brut", "net", "kdv", "fisAdedi"];
+  const required: (keyof DeclarationInput)[] = ["birimKodu", "donem", "brut", "net", "kdv", "fisAdedi"];
   const missing = required.filter((k) => ![...map.values()].includes(k));
   if (missing.length) {
     return { valid: [], errors: [{ row: 1, message: `Eksik sütun: ${missing.map((k) => EXCEL_COLUMNS.find((c) => c.key === k)?.header).join(", ")}` }] };
   }
-  const valid: (DailySalesInput & { row: number })[] = [];
+  const valid: (DeclarationInput & { row: number })[] = [];
   const seen = new Set<string>();
   rows.forEach((r, idx) => {
     const rowNo = idx + 2;
@@ -114,20 +146,18 @@ export function validateRows(headerRow: unknown[], rows: unknown[][]): { valid: 
     const obj: Record<string, unknown> = {};
     map.forEach((key, i) => {
       let v = r[i];
-      if (key === "isGunu" && v instanceof Date) v = v.toISOString().slice(0, 10);
-      if (key === "isGunu" && typeof v === "string" && /^\d{2}\.\d{2}\.\d{4}$/.test(v.trim())) v = v.trim().split(".").reverse().join("-");
       if (key === "birimKodu" && v != null) v = String(v);
       if (v === null || v === "") v = undefined;
       obj[key] = v;
     });
-    const p = dailySalesSchema.safeParse(obj);
+    const p = declarationSchema.safeParse(obj);
     if (!p.success) {
       for (const iss of p.error.issues) errors.push({ row: rowNo, field: String(iss.path[0] ?? ""), message: iss.message });
       return;
     }
-    const k = `${p.data.birimKodu}|${p.data.isGunu}`;
+    const k = `${p.data.birimKodu}|${p.data.donemTuru}|${p.data.donem}`;
     if (seen.has(k)) {
-      errors.push({ row: rowNo, field: "isGunu", message: "Aynı birim ve gün dosyada birden fazla kez var" });
+      errors.push({ row: rowNo, field: "donem", message: "Aynı birim ve dönem dosyada birden fazla kez var" });
       return;
     }
     seen.add(k);

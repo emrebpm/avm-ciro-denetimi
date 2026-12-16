@@ -5,7 +5,8 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getUnitDetail } from "@/server/queries/units";
 import { openCase } from "@/server/actions/cases";
-import { formatDate, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
 import { param, toId, type SearchParams } from "@/lib/utils";
 import { breakpoint } from "@/domain/rent";
 import { CASE_DECISION_LABELS, CASE_STATUS_LABELS, CLOSURE_REASON_LABELS, LOCATION_LABELS, floorLabel, type CaseDecision, type CaseStatus } from "@/domain/labels";
@@ -14,7 +15,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
-import { Segmented } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
@@ -26,7 +26,6 @@ export const metadata = { title: "Mağaza" };
 
 const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
 const MS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
-const DOW = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 
 export default async function UnitPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   const user = await requirePermission("magaza.gor");
@@ -36,14 +35,13 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   if (!unitId) notFound();
   const d = await getUnitDetail(user, unitId, param(sp, "ay"));
   if (!d) notFound();
-  const view = param(sp, "gorunum") === "gunluk" ? "gunluk" : "aylik";
   const h = d.header;
   const cur = d.monthly.find((m) => m.month === d.month);
-  const vatRatio = cur && cur.declared > 0 ? cur.vat / cur.declared : 0.1;
+  const vatRatio = cur?.declared ? cur.vat / cur.declared : 0.1;
   const term = [...d.terms].reverse().find((t) => t.valid_from <= d.month) ?? d.terms.at(-1);
 
   const monthlyPoints: ForecastPoint[] = d.monthly.map((m) => {
-    const v = m.declared > 0 ? m.vat / m.declared : vatRatio;
+    const v = m.declared ? m.vat / m.declared : vatRatio;
     return {
       x: `${MS[Number(m.month.slice(5, 7)) - 1]} ${m.month.slice(2, 4)}`,
       xLabel: formatMonth(m.month),
@@ -52,18 +50,6 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
       band: m.lower != null && m.upper != null ? [m.lower, m.upper] : null,
       z: m.z_days >= m.days * 0.8 ? m.z_net : null,
       pos: m.pos_card != null && m.pos_days >= m.days * 0.8 ? m.pos_card / (1 + v) : null,
-    };
-  });
-  const dailyPoints: ForecastPoint[] = d.daily.map((x) => {
-    const dow = (new Date(`${x.date}T00:00:00Z`).getUTCDay() + 6) % 7;
-    return {
-      x: x.date.slice(8, 10),
-      xLabel: `${formatDate(x.date)} ${DOW[dow]}`,
-      declared: x.net,
-      expected: x.expected,
-      band: x.lower != null && x.upper != null ? [x.lower, x.upper] : null,
-      z: x.z_net,
-      pos: x.pos_card != null ? x.pos_card / (1 + vatRatio) : null,
     };
   });
   // Aynı kural birden çok ayda tekrar ettiğinde tek satırda toplanır: önce bu ayın bulguları, sonra en yeni ay.
@@ -80,7 +66,8 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
         certaintyRank[a.items[0].certainty] - certaintyRank[b.items[0].certainty] ||
         b.items.length - a.items.length,
     );
-  const deviation = cur?.expected ? cur.declared / cur.expected - 1 : null;
+  const deviation = cur?.expected && cur.declared != null ? cur.declared / cur.expected - 1 : null;
+  const declStatus = !cur || cur.declared == null ? "Verilmedi" : `${cur.late ? "Geç" : "Zamanında"}${cur.submitted_at ? ` · ${formatDateTime(cur.submitted_at)}` : ""}${cur.version && cur.version > 1 ? ` · v${cur.version}` : ""}`;
   const canCase = can(user.role, "vaka.yonet");
   const openForMonth = d.cases.find((c) => c.month === d.month);
 
@@ -121,23 +108,14 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
 
       <FilterBar>
         <ParamSelect name="ay" label="Ay" value={d.month} options={[...d.months].reverse().map((m) => ({ value: m, label: formatMonth(m) }))} />
-        <Segmented
-          active={view}
-          items={[
-            { key: "aylik", label: "Son 18 ay", href: `?ay=${d.month}` },
-            { key: "gunluk", label: "Günlük", href: `?ay=${d.month}&gorunum=gunluk` },
-          ]}
-        />
       </FilterBar>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <Card>
-            <CardHeader
-              title={view === "gunluk" ? `${formatMonth(d.month)} günlük beyan ve tahmin` : "Aylık beyan, beklenen ciro ve belgeler"}
-            />
+            <CardHeader title="Aylık beyan, beklenen ciro ve belgeler" description="Son 18 ay" />
             <CardBody>
-              <ForecastChart data={view === "gunluk" ? dailyPoints : monthlyPoints} height={360} />
+              <ForecastChart data={monthlyPoints} height={360} />
             </CardBody>
           </Card>
           <Card className="xl:hidden">
@@ -146,22 +124,22 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <div>
                 <p className="text-[12px] text-ink-3">Beyan (net, KDV hariç)</p>
                 <p className="num mt-0.5 text-[24px] leading-none font-semibold text-ink">{formatTL(cur?.declared)}</p>
-                {cur?.lower != null && cur.upper != null && cur.expected != null ? (
+                {cur?.lower != null && cur.upper != null && cur.expected != null && cur.declared != null ? (
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
               </div>
               <Row label="Beklenen ciro" value={formatTL(cur?.expected)} />
               <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} />
-              <p className="pt-1 text-[12px] text-ink-3">Gün sayısı</p>
-              <div className="-mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
+              <Row label="Aylık beyan" value={declStatus} />
+              <p className="pt-1 text-[12px] text-ink-3">Belge kapsamı (gün)</p>
+              <div className="-mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
                 {[
-                  { k: "Beyan", v: cur?.days },
+                  { k: "Takvim", v: cur?.days },
                   { k: "Z raporu", v: cur?.z_days },
                   { k: "POS", v: cur?.pos_days },
-                  { k: "Geç", v: cur?.late, warn: (cur?.late ?? 0) > 0 },
                 ].map((x) => (
                   <div key={x.k} className="bg-surface px-1 py-2">
-                    <p className={`num text-[15px] font-semibold ${x.warn ? "text-warn" : "text-ink"}`}>{x.v ?? "—"}</p>
+                    <p className="num text-[15px] font-semibold text-ink">{x.v ?? "—"}</p>
                     <p className="text-[11px] text-ink-3">{x.k}</p>
                   </div>
                 ))}
@@ -227,6 +205,58 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               </ul>
             )}
           </Card>
+          {d.periods.length ? (
+            <Card>
+              <CardHeader title="Dönem beyanları" description="3 aylık ve yıllık beyan, aynı dönemin aylık beyanlarının toplamıyla" />
+              <TableWrap>
+                <Table className="[&_td]:px-3 [&_th]:px-3">
+                  <THead>
+                    <tr>
+                      <TH>Dönem</TH>
+                      <TH numeric>Dönem beyanı</TH>
+                      <TH numeric className="hidden sm:table-cell">Aylıkların toplamı</TH>
+                      <TH numeric>Fark</TH>
+                      <TH className="hidden sm:table-cell">Verildi</TH>
+                    </tr>
+                  </THead>
+                  <tbody>
+                    {d.periods.map((p) => {
+                      const diff = p.monthly_sum ? p.net / p.monthly_sum - 1 : null;
+                      const off = diff != null && Math.abs(diff) > 0.005;
+                      return (
+                        <TR key={p.id}>
+                          <TD className="whitespace-nowrap">
+                            {periodLabel(p.period_type, p.period_start)}
+                            <span className="ml-1.5 text-[11.5px] text-ink-3">{PERIOD_LABELS[p.period_type]}</span>
+                            {p.note ? <p className="text-[11.5px] text-ink-3">{p.note}</p> : null}
+                          </TD>
+                          <TD numeric className="font-medium">{formatTL(p.net)}</TD>
+                          <TD numeric className="hidden sm:table-cell">
+                            {formatTL(p.monthly_sum)}
+                            <span className="ml-1 text-[11px] text-ink-3">{p.months} ay</span>
+                          </TD>
+                          <TD numeric className={off ? "font-semibold text-critical" : "text-ink-3"}>
+                            {diff != null ? (
+                              <>
+                                {formatTL(p.net - (p.monthly_sum ?? 0))}
+                                <span className="block text-[11.5px] sm:ml-1 sm:inline sm:text-[length:inherit]">({formatPercent(diff, 1, true)})</span>
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </TD>
+                          <TD className="hidden whitespace-nowrap text-[12.5px] text-ink-3 sm:table-cell">
+                            {formatDate(new Date(p.submitted_at))}
+                            {p.is_late ? <span className="ml-1 text-warn">geç</span> : null}
+                          </TD>
+                        </TR>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            </Card>
+          ) : null}
           <Card>
             <CardHeader title="Aylık özet" />
             <TableWrap>
@@ -245,7 +275,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 </THead>
                 <tbody>
                   {[...d.monthly].reverse().map((m) => {
-                    const v = m.declared > 0 ? m.vat / m.declared : vatRatio;
+                    const v = m.declared ? m.vat / m.declared : vatRatio;
                     const r = d.riskHistory.find((x) => x.month === m.month);
                     return (
                       <TR key={m.month} className={m.month === d.month ? "bg-brand-50/60" : undefined}>
@@ -254,12 +284,15 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                             {formatMonth(m.month)}
                           </Link>
                         </TD>
-                        <TD numeric className="font-medium">{formatTL(m.declared)}</TD>
+                        <TD numeric className="font-medium">
+                          {m.declared != null ? formatTL(m.declared) : <span className="text-critical">Verilmedi</span>}
+                          {m.late ? <span className="ml-1 text-[11px] text-warn">geç</span> : null}
+                        </TD>
                         <TD numeric className="hidden sm:table-cell">{formatTL(m.expected)}</TD>
-                        <TD numeric>{m.expected ? formatPercent(m.declared / m.expected - 1, 1, true) : "—"}</TD>
+                        <TD numeric>{m.expected && m.declared != null ? formatPercent(m.declared / m.expected - 1, 1, true) : "—"}</TD>
                         <TD numeric className="hidden sm:table-cell">{m.z_net != null ? formatTL(m.z_net) : "—"}</TD>
                         <TD numeric className="hidden sm:table-cell">{m.pos_card != null ? formatTL(m.pos_card / (1 + v)) : "—"}</TD>
-                        <TD numeric className="hidden md:table-cell">{h.net_m2 ? formatTL(m.declared / h.net_m2) : "—"}</TD>
+                        <TD numeric className="hidden md:table-cell">{h.net_m2 && m.declared != null ? formatTL(m.declared / h.net_m2) : "—"}</TD>
                         <TD numeric>{r ? Math.round(r.probability) : "—"}</TD>
                       </TR>
                     );
@@ -280,22 +313,22 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <div>
                 <p className="text-[12px] text-ink-3">Beyan (net, KDV hariç)</p>
                 <p className="num mt-0.5 text-[24px] leading-none font-semibold text-ink">{formatTL(cur?.declared)}</p>
-                {cur?.lower != null && cur.upper != null && cur.expected != null ? (
+                {cur?.lower != null && cur.upper != null && cur.expected != null && cur.declared != null ? (
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
               </div>
               <Row label="Beklenen ciro" value={formatTL(cur?.expected)} />
               <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} />
-              <p className="pt-1 text-[12px] text-ink-3">Gün sayısı</p>
-              <div className="-mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
+              <Row label="Aylık beyan" value={declStatus} />
+              <p className="pt-1 text-[12px] text-ink-3">Belge kapsamı (gün)</p>
+              <div className="-mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
                 {[
-                  { k: "Beyan", v: cur?.days },
+                  { k: "Takvim", v: cur?.days },
                   { k: "Z raporu", v: cur?.z_days },
                   { k: "POS", v: cur?.pos_days },
-                  { k: "Geç", v: cur?.late, warn: (cur?.late ?? 0) > 0 },
                 ].map((x) => (
                   <div key={x.k} className="bg-surface px-1 py-2">
-                    <p className={`num text-[15px] font-semibold ${x.warn ? "text-warn" : "text-ink"}`}>{x.v ?? "—"}</p>
+                    <p className="num text-[15px] font-semibold text-ink">{x.v ?? "—"}</p>
                     <p className="text-[11px] text-ink-3">{x.k}</p>
                   </div>
                 ))}
@@ -314,11 +347,11 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           </Card>
           {cur?.weights ? (
             <Card>
-              <CardHeader title="Tahmin bileşenleri" description={cur.cold_start ? "90 günden kısa geçmiş" : undefined} />
+              <CardHeader title="Tahmin bileşenleri" description={cur.cold_start ? "3 aydan kısa beyan geçmişi" : undefined} />
               <CardBody className="space-y-2.5 text-[13px]">
                 <Component label="Emsal m² modeli" value={cur.peer} weight={cur.weights.peer} />
                 <Component label="Ziyaretçi zinciri" hint="trafik × dönüşüm × sepet" value={cur.traffic} weight={cur.weights.traffic} />
-                <Component label="Log-log regresyon" value={cur.regression} weight={cur.weights.regression} />
+                <Component label="Mevsimsel model" hint="geçen yılın aynı ayı × yıllık değişim" value={cur.regression} weight={cur.weights.regression} />
               </CardBody>
             </Card>
           ) : null}
@@ -342,7 +375,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 </div>
                 {term ? <Row label="Ciro kirası eşiği" value={formatTL(breakpoint(term.min_rent_monthly, term.tiers))} /> : null}
                 <Row label="Belge protokolü (Z/POS)" value={h.document_protocol ? "Var" : "Yok"} />
-                <Row label="Beyan saati" value={`Ertesi gün ${String(h.reporting_deadline_hour).padStart(2, "0")}:00`} />
+                <Row label="Aylık beyan süresi" value={`İzleyen ayın ${h.declaration_due_day ?? 10}. günü`} />
                 <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
                   Sözleşme ayrıntısı
                 </Link>

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { addDays, addMonths, eachMonth, monthEnd, todayIstanbul } from "@/lib/dates";
+import { periodDueDate } from "@/domain/periods";
 import { latestRun, mallIn, one, rows } from "./common";
 
 export async function getDashboard(user: AuthUser, mallIds: number[]) {
@@ -12,28 +13,24 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
     const lastDay = addDays(today, -1);
     const month = run?.toMonth ?? addMonths(today, -1);
     const mEnd = monthEnd(month);
-    const ly = { from: addDays(month, -364), to: addDays(mEnd, -364) };
-    const mtdFrom = `${today.slice(0, 7)}-01`;
+    const lyMonth = addMonths(month, -12);
 
-    const sumNet = (from: string, to: string) =>
-      one<{ net: number }>(tx, sql`select coalesce(sum(net),0)::float8 as net from daily_sales where is_current and business_date between ${from} and ${to} and ${mallIn("mall_id", mallIds)}`);
+    // Kiracı beyanı aylıktır: ay toplamları aylık beyanlardan, yıllık kıyas takvim ayıyla yapılır.
+    const sumNet = (m: string) =>
+      one<{ net: number }>(tx, sql`select coalesce(sum(net),0)::float8 as net from declarations where is_current and period_type = 'aylik' and period_start = ${m} and ${mallIn("mall_id", mallIds)}`);
 
-    const [cur, prev, mtd, mtdLy] = await Promise.all([
-      sumNet(month, mEnd),
-      sumNet(ly.from, ly.to),
-      sumNet(mtdFrom, lastDay),
-      sumNet(addDays(mtdFrom, -364), addDays(lastDay, -364)),
-    ]);
+    const [cur, prev] = await Promise.all([sumNet(month), sumNet(lyMonth)]);
 
-    const evidence = await one<{ matched: number; total: number; ontime: number; cnt: number }>(
+    const evidence = await one<{ matched: number; total: number; ontime: number; cnt: number; expected: number }>(
       tx,
       sql`select
-            coalesce(sum(d.net) filter (where exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date = d.business_date)),0)::float8 as matched,
+            coalesce(sum(d.net) filter (where exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind in ('z_raporu', 'pos_gun_sonu'))),0)::float8 as matched,
             coalesce(sum(d.net),0)::float8 as total,
             count(*) filter (where not d.is_late)::int as ontime,
-            count(*)::int as cnt
-          from daily_sales d
-          where d.is_current and d.business_date between ${month} and ${mEnd} and ${mallIn("d.mall_id", mallIds)}`,
+            count(*)::int as cnt,
+            (select count(*)::int from leases l where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}) as expected
+          from declarations d
+          where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)}`,
     );
 
     const casesOpen = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status <> 'kapandi' and ${mallIn("mall_id", mallIds)}`);
@@ -71,8 +68,8 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
     const year = Number(today.slice(0, 4));
     const monthly = await rows<{ m: string; net: number }>(
       tx,
-      sql`select to_char(date_trunc('month', business_date), 'YYYY-MM') as m, sum(net)::float8 as net
-          from daily_sales where is_current and business_date >= ${`${year - 1}-01-01`} and business_date <= ${lastDay} and ${mallIn("mall_id", mallIds)}
+      sql`select to_char(period_start, 'YYYY-MM') as m, sum(net)::float8 as net
+          from declarations where is_current and period_type = 'aylik' and period_start >= ${`${year - 1}-01-01`} and period_start <= ${lastDay} and ${mallIn("mall_id", mallIds)}
           group by 1 order by 1`,
     );
     const byMonth = new Map(monthly.map((r) => [r.m, r.net]));
@@ -89,11 +86,11 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
     const categories = await rows<{ category: string; net: number; m2: number; net_ly: number }>(
       tx,
       sql`with cur as (
-            select b.category_id, sum(d.net) as net from daily_sales d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-            where d.is_current and d.business_date between ${month} and ${mEnd} and ${mallIn("d.mall_id", mallIds)} group by 1
+            select b.category_id, sum(d.net) as net from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
+            where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)} group by 1
           ), prev as (
-            select b.category_id, sum(d.net) as net from daily_sales d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-            where d.is_current and d.business_date between ${ly.from} and ${ly.to} and ${mallIn("d.mall_id", mallIds)} group by 1
+            select b.category_id, sum(d.net) as net from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
+            where d.is_current and d.period_type = 'aylik' and d.period_start = ${lyMonth} and ${mallIn("d.mall_id", mallIds)} group by 1
           ), area as (
             select b.category_id, sum(u.net_m2) as m2 from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id
             where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)} group by 1
@@ -116,8 +113,10 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
       kpi: {
         monthNet: cur?.net ?? 0,
         monthYoy: prev?.net ? (cur!.net - prev.net) / prev.net : null,
-        mtdNet: mtd?.net ?? 0,
-        mtdYoy: mtdLy?.net ? (mtd!.net - mtdLy.net) / mtdLy.net : null,
+        declared: evidence?.cnt ?? 0,
+        expected: evidence?.expected ?? 0,
+        late: evidence ? evidence.cnt - evidence.ontime : 0,
+        dueDate: periodDueDate("aylik", month),
         evidenceShare: evidence?.total ? evidence.matched / evidence.total : null,
         onTimeShare: evidence?.cnt ? evidence.ontime / evidence.cnt : null,
         openCases: casesOpen?.n ?? 0,

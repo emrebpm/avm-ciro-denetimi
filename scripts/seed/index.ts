@@ -15,6 +15,7 @@ import postgres from "postgres";
 import * as schema from "../../src/db/schema";
 import { addDays, addMonths, dayOfWeek, eachDay, eachMonth, monthEnd, monthStart } from "../../src/lib/dates";
 import { calculateRent, contractTurnover } from "../../src/domain/rent";
+import { periodDueDate, periodEnd, periodMonths } from "../../src/domain/periods";
 import { RULE_CATALOG } from "../../src/domain/rules/catalog";
 import { seededRandom } from "../../src/domain/risk";
 import { runAndStoreAnalysis, type AnyDb } from "../../src/server/services/analysis";
@@ -266,10 +267,10 @@ async function main() {
         currency: "TRY",
         reconciliation,
         turnover_definition: J(definition),
-        reporting_deadline_hour: 12,
+        declaration_due_day: 10,
         audit_right: true,
         document_protocol: !!(st.z || st.pos),
-        late_penalty: "Geç bildirimde günlük asgari kiranın %2'si oranında cezai şart",
+        late_penalty: "Aylık beyan süresinde verilmezse o ayın asgari kirasının %5'i oranında cezai şart",
       })} returning id`;
       // Ocak 2026'da TÜFE ile asgari kira artışı
       await bulk(sqlc, "lease_terms", [
@@ -317,14 +318,30 @@ async function main() {
     }
   }
 
-  /* ---------------- Günlük ciro, kanıt, faaliyet ---------------- */
-  console.log("• Günlük ciro beyanları, Z raporları ve banka POS kayıtları üretiliyor…");
-  const salesRows: Row[] = [];
+  /* ---------------- Ciro (gerçek ve beyan), kanıt, faaliyet ---------------- */
+  // Satış gün gün simüle edilir. Kiracı bunu aylık beyan eder; Z raporu ve banka POS gün sonu günlük gelir.
+  console.log("• Aylık, 3 aylık ve yıllık beyanlar, Z raporları ve banka POS kayıtları üretiliyor…");
+  type Sums = { gross: number; refunds: number; discounts: number; net: number; vat: number; cash: number; card: number; other: number; receipts: number };
+  const zero = (): Sums => ({ gross: 0, refunds: 0, discounts: 0, net: 0, vat: 0, cash: 0, card: 0, other: 0, receipts: 0 });
+  const declMonth = new Map<string, Sums>(); // unitId|ay → beyan edilen
+  const truthMonth = new Map<string, Sums>(); // unitId|ay → gerçek (belgedeki)
+  const addTo = (map: Map<string, Sums>, key: string, v: Omit<Sums, "gross">) => {
+    const a = map.get(key) ?? zero();
+    a.net += v.net;
+    a.vat += v.vat;
+    a.cash += v.cash;
+    a.card += v.card;
+    a.other += v.other;
+    a.receipts += v.receipts;
+    a.discounts += v.discounts;
+    a.refunds += v.refunds;
+    a.gross += v.net + v.refunds + v.discounts;
+    map.set(key, a);
+  };
   const zRows: Row[] = [];
   const posRows: Row[] = [];
   const activityRows: Row[] = [];
   const closureRows: Row[] = [];
-  const missingToday = new Set(["Kuşak", "Elif Butik", "Döner Ustası", "Oyun Dünyası", "Moda Kuzey"]);
   for (const s of stores) {
     const mall = MALLS.find((m) => m.code === s.mallCode)!;
     const baseDaily = (s.cat.m2Sales * s.m2 * s.pf * mall.cityFactor) / 30.4;
@@ -338,8 +355,6 @@ async function main() {
       const closed = s.sc === "tadilat" && d >= "2026-02-02" && d <= "2026-02-22";
       activityRows.push({ unit_id: s.unitId, mall_id: s.mallId, date: d, electricity_kwh: r2(kwhBase * (closed ? 0.7 : 1) * logn(0.1)), shutter_open_minutes: closed ? 0 : 720 });
       if (closed) continue;
-      // Gün sonu son tarih: bugün eksik beyan senaryosu
-      if (d === END && missingToday.has(s.brand)) continue;
 
       const t = yearsSince(d);
       const traffic = Math.pow(dayFactor.get(`${s.mallId}|${d}`)!, s.cat.elasticity);
@@ -375,11 +390,9 @@ async function main() {
         decl.discounts = r2(truth.discounts * k);
         decl.refunds = r2(truth.refunds * k);
       };
-      let skip = false;
       let zSkip = false;
       let zCumExtra = 0;
       let posFactor = 1;
-      let isLate = rnd() < 0.015;
       if (s.sc === "nakit_eksik" && d >= "2026-03-01") {
         const hiddenCash = truth.cash * 0.55;
         const hiddenNet = hiddenCash / (1 + s.cat.vat);
@@ -393,25 +406,15 @@ async function main() {
       }
       if (s.sc === "pos_alti" && d >= "2026-07-01" && d <= "2026-09-30") scale(0.8);
       if (s.sc === "z_eksik" && d >= "2026-10-01" && d <= "2026-10-31") {
-        scale(0.92);
+        scale(0.88);
         if (["2026-10-04", "2026-10-11", "2026-10-18", "2026-10-25"].includes(d)) {
           zSkip = true;
           scale(0.4);
         }
       }
-      if (s.sc === "yuvarlak" && d >= "2026-05-01") {
-        decl.net = Math.round((truth.net * 0.94) / 100) * 100;
-        const k = decl.net / truth.net;
-        decl.vat = r2(decl.net * s.cat.vat);
-        decl.cash = r2(truth.cash * k);
-        decl.other = r2(truth.other * k);
-        decl.card = r2(decl.net + decl.vat - decl.cash - decl.other);
-        decl.receipts = Math.round(truth.receipts * k);
-        decl.discounts = r2(truth.discounts * k);
-        decl.refunds = r2(truth.refunds * k);
-      }
+      if (s.sc === "donem_farki" && d >= "2026-05-01") scale(0.93);
+      if (s.sc === "yillik_fark" && d <= "2025-12-31") scale(0.93);
       if (s.sc === "okc_disi_pos" && d >= "2026-08-01") posFactor = 1.1;
-      if (s.sc === "sifir_gun" && ["2026-11-09", "2026-11-10", "2026-11-16", "2026-11-17", "2026-11-23"].includes(d)) skip = true;
       if (s.sc === "iade_yuksek" && d >= "2026-06-01") {
         const fake = truth.net * 0.12;
         decl.refunds = r2(truth.refunds + fake);
@@ -423,37 +426,12 @@ async function main() {
         decl.card = r2(decl.net + decl.vat - decl.cash - decl.other);
       }
       if (s.sc === "gec_beyan" && d >= "2026-11-01" && d <= "2026-11-30") {
-        if (["2026-11-03", "2026-11-07", "2026-11-12", "2026-11-14", "2026-11-21", "2026-11-28"].includes(d)) isLate = true;
         if (["2026-11-02", "2026-11-05", "2026-11-09", "2026-11-13", "2026-11-18", "2026-11-22", "2026-11-26"].includes(d)) decl.receipts = Math.round(truth.receipts * 0.85);
       }
       if (s.sc === "kumulatif" && ["2026-09-12", "2026-09-26"].includes(d)) zCumExtra = r2(truth.net * 0.35 * (1 + s.cat.vat));
 
-      const gross = r2(decl.net + decl.refunds + decl.discounts);
-      if (!skip) {
-        const submitted = isLate ? `${addDays(d, 1)}T${String(13 + Math.floor(rnd() * 8)).padStart(2, "0")}:${String(Math.floor(rnd() * 60)).padStart(2, "0")}:00+03:00` : `${d}T${String(22 + Math.floor(rnd() * 2)).padStart(2, "0")}:${String(Math.floor(rnd() * 60)).padStart(2, "0")}:00+03:00`;
-        salesRows.push({
-          mall_id: s.mallId,
-          tenant_id: s.tenantId,
-          unit_id: s.unitId,
-          lease_id: s.leaseId,
-          business_date: d,
-          gross,
-          refunds: decl.refunds,
-          discounts: decl.discounts,
-          net: decl.net,
-          vat: decl.vat,
-          cash: decl.cash,
-          card: decl.card,
-          other: decl.other,
-          receipt_count: decl.receipts,
-          source: s.tenantKey === "bereket" || s.tenantKey === "perde" ? "api" : rnd() < 0.25 ? "excel" : "portal",
-          status: d <= LOCKED_UNTIL ? "kilitli" : "gonderildi",
-          version: 1,
-          is_current: true,
-          is_late: isLate,
-          submitted_at: submitted,
-        });
-      }
+      addTo(declMonth, `${s.unitId}|${monthStart(d)}`, decl);
+      addTo(truthMonth, `${s.unitId}|${monthStart(d)}`, truth);
 
       // Kanıt kayıtları (Temmuz 2025'ten itibaren)
       if (d < EVIDENCE_FROM) continue;
@@ -514,12 +492,84 @@ async function main() {
       }
     }
   }
-  await bulk(sqlc, "daily_sales", salesRows);
+  /* Beyanlar: aylık (her ay), 3 aylık (çeyrek sonu), yıllık (YMM onaylı). Yalnız son günü geçmiş dönemler. */
+  const salesRows: Row[] = [];
+  const at = (date: string, hourFrom = 9, hourTo = 18) =>
+    `${date}T${String(hourFrom + Math.floor(rnd() * (hourTo - hourFrom))).padStart(2, "0")}:${String(Math.floor(rnd() * 60)).padStart(2, "0")}:00+03:00`;
+  const submittedFor = (due: string, late: boolean) => {
+    const d = late ? addDays(due, 1 + Math.floor(rnd() * 6)) : addDays(due, -Math.floor(rnd() * 9));
+    return at(d < TODAY ? d : addDays(TODAY, -1));
+  };
+  const lateMonths = new Set(["2026-06-01", "2026-08-01", "2026-09-01", "2026-11-01"]);
+  const sumOf = (list: (Sums | undefined)[]) => {
+    const a = zero();
+    for (const x of list) if (x) for (const k of Object.keys(a) as (keyof Sums)[]) a[k] += x[k];
+    return a;
+  };
+  const toRow = (st: StoreCtx, type: "aylik" | "uc_aylik" | "yillik", start: string, v: Sums, late: boolean, source: string, note: string | null = null) => {
+    const net = r2(v.net);
+    const refunds = r2(v.refunds);
+    const discounts = r2(v.discounts);
+    const vat = r2(v.vat);
+    const cash = r2(v.cash);
+    const other = r2(v.other);
+    return {
+      mall_id: st.mallId,
+      tenant_id: st.tenantId,
+      unit_id: st.unitId,
+      lease_id: st.leaseId,
+      period_type: type,
+      period_start: start,
+      period_end: periodEnd(type, start),
+      gross: r2(net + refunds + discounts),
+      refunds,
+      discounts,
+      net,
+      vat,
+      cash,
+      card: r2(net + vat - cash - other),
+      other,
+      receipt_count: Math.round(v.receipts),
+      source,
+      status: periodEnd(type, start) <= LOCKED_UNTIL ? "kilitli" : "gonderildi",
+      version: 1,
+      is_current: true,
+      is_late: late,
+      submitted_at: submittedFor(periodDueDate(type, start), late),
+      note,
+    };
+  };
+  for (const s of stores) {
+    const src = () => (s.tenantKey === "bereket" || s.tenantKey === "perde" ? "api" : rnd() < 0.3 ? "excel" : "portal");
+    const months = eachMonth(START, END).filter((m) => periodDueDate("aylik", m) < TODAY && declMonth.has(`${s.unitId}|${m}`));
+    for (const m of months) {
+      // S6: faal mağaza Kasım 2026 beyanını vermedi
+      if (s.sc === "sifir_gun" && m === "2026-11-01") continue;
+      const late = s.sc === "gec_beyan" ? lateMonths.has(m) : rnd() < 0.03;
+      salesRows.push(toRow(s, "aylik", m, declMonth.get(`${s.unitId}|${m}`)!, late, src()));
+    }
+    for (const q of eachMonth(START, END).filter((m) => ["01", "04", "07", "10"].includes(m.slice(5, 7)))) {
+      if (periodDueDate("uc_aylik", q) >= TODAY) continue;
+      const ms = periodMonths("uc_aylik", q);
+      if (!ms.some((m) => declMonth.has(`${s.unitId}|${m}`))) continue;
+      // S4: aylık beyanlar düşük, 3 aylık beyan muhasebe kayıtlarındaki gerçeği gösteriyor
+      const honest = s.sc === "donem_farki" && q >= "2026-04-01";
+      const v = sumOf(ms.map((m) => (honest ? truthMonth : declMonth).get(`${s.unitId}|${m}`)));
+      salesRows.push(toRow(s, "uc_aylik", q, v, rnd() < 0.05, src() === "api" ? "api" : "portal"));
+    }
+    const ms2025 = periodMonths("yillik", "2025-01-01");
+    if (ms2025.some((m) => declMonth.has(`${s.unitId}|${m}`)) && periodDueDate("yillik", "2025-01-01") < TODAY) {
+      // S14: YMM onaylı yıllık beyan aylıkların toplamından yüksek
+      const v = sumOf(ms2025.map((m) => (s.sc === "yillik_fark" ? truthMonth : declMonth).get(`${s.unitId}|${m}`)));
+      salesRows.push(toRow(s, "yillik", "2025-01-01", v, rnd() < 0.05, "portal", "YMM tasdik raporu ekli"));
+    }
+  }
+  await bulk(sqlc, "declarations", salesRows);
   await bulk(sqlc, "evidence", zRows);
   await bulk(sqlc, "evidence", posRows);
   await bulk(sqlc, "unit_activity_daily", activityRows, 4000);
   await bulk(sqlc, "unit_closures", closureRows);
-  console.log(`  ${salesRows.length.toLocaleString("tr-TR")} beyan, ${zRows.length.toLocaleString("tr-TR")} Z raporu, ${posRows.length.toLocaleString("tr-TR")} POS gün sonu`);
+  console.log(`  ${salesRows.length.toLocaleString("tr-TR")} dönem beyanı, ${zRows.length.toLocaleString("tr-TR")} Z raporu, ${posRows.length.toLocaleString("tr-TR")} POS gün sonu`);
 
   /* ---------------- Kurallar ---------------- */
   await bulk(
@@ -574,21 +624,21 @@ async function main() {
 
   /* ---------------- Düzeltme talepleri ---------------- */
   const burger = stores.find((s) => s.tenantKey === "burger")!;
-  const burgerSales = await sqlc`select id, business_date, net, receipt_count from daily_sales where unit_id = ${burger.unitId} and business_date between '2026-11-15' and '2026-11-20' order by business_date`;
+  const burgerDecl = await sqlc`select id, period_start, net, receipt_count from declarations where unit_id = ${burger.unitId} and period_type = 'aylik' and period_start in ('2026-10-01', '2026-11-01') order by period_start`;
   await bulk(sqlc, "correction_requests", [
-    { mall_id: burger.mallId, tenant_id: burger.tenantId, unit_id: burger.unitId, daily_sales_id: burgerSales[0].id, business_date: burgerSales[0].business_date, requested: J({ net: r2(burgerSales[0].net * 1.06), receiptCount: burgerSales[0].receipt_count + 18 }), reason: "Akşam vardiyasının ikinci kasası gün sonuna dahil edilmemiş.", status: "beklemede", requested_at: "2026-11-21T10:12:00+03:00" },
-    { mall_id: burger.mallId, tenant_id: burger.tenantId, unit_id: burger.unitId, daily_sales_id: burgerSales[3].id, business_date: burgerSales[3].business_date, requested: J({ net: r2(burgerSales[3].net * 0.97) }), reason: "İptal edilen toplu sipariş düşülmemiş.", status: "beklemede", requested_at: "2026-11-24T16:40:00+03:00" },
+    { mall_id: burger.mallId, tenant_id: burger.tenantId, unit_id: burger.unitId, declaration_id: burgerDecl[1].id, period_start: burgerDecl[1].period_start, requested: J({ net: r2(burgerDecl[1].net * 1.02), receiptCount: burgerDecl[1].receipt_count + 140 }), reason: "Akşam vardiyasının ikinci kasası üç gün ay sonu toplamına eklenmemiş.", status: "beklemede", requested_at: "2026-12-14T10:12:00+03:00" },
+    { mall_id: burger.mallId, tenant_id: burger.tenantId, unit_id: burger.unitId, declaration_id: burgerDecl[0].id, period_start: burgerDecl[0].period_start, requested: J({ net: r2(burgerDecl[0].net * 0.99) }), reason: "İptal edilen toplu sipariş düşülmemiş.", status: "beklemede", requested_at: "2026-11-24T16:40:00+03:00" },
   ]);
   // Onaylanmış geçmiş düzeltme: sürüm 2
   const vadi = stores.find((s) => s.tenantKey === "vadi" && s.mallCode === "LAL")!;
-  const [v1] = await sqlc`select * from daily_sales where unit_id = ${vadi.unitId} and business_date = '2026-09-14'`;
+  const [v1] = await sqlc`select * from declarations where unit_id = ${vadi.unitId} and period_type = 'aylik' and period_start = '2026-09-01'`;
   if (v1) {
-    await sqlc`update daily_sales set is_current = false where id = ${v1.id}`;
+    await sqlc`update declarations set is_current = false where id = ${v1.id}`;
     const { id: _id, ...rest } = v1;
     void _id;
-    await sqlc`insert into daily_sales ${sqlc({ ...rest, version: 2, is_current: true, source: "duzeltme", net: r2(v1.net + 4200), gross: r2(v1.gross + 4200), vat: r2(v1.vat + 420), card: r2(v1.card + 4620), submitted_at: "2026-09-16T11:05:00+03:00", note: "Onaylı düzeltme: e-ticaret mağazadan teslim satışları eklendi" } as never)}`;
+    await sqlc`insert into declarations ${sqlc({ ...rest, version: 2, is_current: true, source: "duzeltme", net: r2(v1.net + 42000), gross: r2(v1.gross + 42000), vat: r2(v1.vat + 4200), card: r2(v1.card + 46200), submitted_at: "2026-10-16T11:05:00+03:00", note: "Onaylı düzeltme: mağazadan teslim e-ticaret satışları eklendi" } as never)}`;
     await bulk(sqlc, "correction_requests", [
-      { mall_id: vadi.mallId, tenant_id: vadi.tenantId, unit_id: vadi.unitId, daily_sales_id: v1.id, business_date: "2026-09-14", requested: J({ net: r2(v1.net + 4200) }), reason: "Mağazadan teslim online siparişler eklenmemişti.", attachment_name: "z_raporu_14092026.pdf", status: "onaylandi", requested_by: null, requested_at: "2026-09-15T09:30:00+03:00", decided_by: uid("finans@avm.example.com"), decided_at: "2026-09-16T11:05:00+03:00", decision_note: "Z raporu ve sipariş dökümüyle teyit edildi." },
+      { mall_id: vadi.mallId, tenant_id: vadi.tenantId, unit_id: vadi.unitId, declaration_id: v1.id, period_start: "2026-09-01", requested: J({ net: r2(v1.net + 42000) }), reason: "Mağazadan teslim online siparişler eklenmemişti.", attachment_name: "eylul_2026_siparis_dokumu.pdf", status: "onaylandi", requested_by: null, requested_at: "2026-10-14T09:30:00+03:00", decided_by: uid("finans@avm.example.com"), decided_at: "2026-10-16T11:05:00+03:00", decision_note: "Z raporları ve sipariş dökümüyle teyit edildi." },
     ]);
   }
 
@@ -599,7 +649,6 @@ async function main() {
     fromMonth: "2025-07-01",
     toMonth: monthStart(addMonths(TODAY, -1)),
     lastDataDate: END,
-    dailyForecastFrom: "2026-06-01",
     triggeredBy: uid("analist@avm.example.com"),
   });
   console.log(`  Çalıştırma #${result.runId}: ${result.findings} bulgu, ${result.risks} risk skoru`, result.stats);
@@ -607,10 +656,10 @@ async function main() {
   /* ---------------- Tahakkuklar ---------------- */
   console.log("• Ciro kirası tahakkukları hesaplanıyor…");
   const monthlyAgg = await sqlc`
-    select lease_id, date_trunc('month', business_date)::date::text as month,
-      sum(net)::float8 as net, sum(refunds)::float8 as refunds, sum(discounts)::float8 as discounts
-    from daily_sales where is_current group by 1, 2`;
-  const aggMap = new Map(monthlyAgg.map((r) => [`${r.lease_id}|${r.month}`, r]));
+    select lease_id, period_type::text as type, period_start::text as month, net::float8 as net, refunds::float8 as refunds, discounts::float8 as discounts
+    from declarations where is_current and period_type in ('aylik', 'yillik')`;
+  const aggMap = new Map(monthlyAgg.filter((r) => r.type === "aylik").map((r) => [`${r.lease_id}|${r.month}`, r]));
+  const yearlyMap = new Map(monthlyAgg.filter((r) => r.type === "yillik").map((r) => [`${r.lease_id}|${r.month.slice(0, 4)}`, r]));
   const accrualRows: Row[] = [];
   const lastClosed = monthStart(addMonths(TODAY, -1));
   for (const s of stores) {
@@ -653,7 +702,10 @@ async function main() {
     }
     const y2025 = annual.get("2025");
     if (s.reconciliation === "yillik" && y2025) {
-      const calc = calculateRent(y2025.turnover, y2025.minRent, s.tiers, 12);
+      // Yıl sonu mutabakatı YMM onaylı yıllık beyana göre yapılır (yoksa aylıkların toplamı).
+      const yd = yearlyMap.get(`${s.leaseId}|2025`);
+      const yTurnover = yd ? contractTurnover({ net: yd.net, refunds: yd.refunds, discounts: yd.discounts }, s.definition) : y2025.turnover;
+      const calc = calculateRent(yTurnover, y2025.minRent, s.tiers, 12);
       accrualRows.push({
         mall_id: s.mallId,
         tenant_id: s.tenantId,
@@ -773,15 +825,15 @@ async function main() {
   await createCase({
     store: modaLal,
     month: "2026-11-01",
-    title: "Nakit payı emsallerin çok altında, beyan tahmin aralığının altında",
+    title: "Nakit payı emsallerin çok altında (Mart 2026'dan beri)",
     status: "yerinde_denetim",
     origin: "risk_skoru",
     openedAt: "2026-12-02T09:00:00+03:00",
     events: [
-      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R08, R09).", at: "2026-12-02T09:00:00+03:00" },
+      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R08, 9 ay üst üste).", at: "2026-12-02T09:00:00+03:00" },
       { kind: "not", body: "Mart 2026'dan beri nakit payı %14'ten %7'ye düşmüş; kart tahsilatı banka POS ile uyumlu. Yerinde denetim planlandı.", at: "2026-12-02T09:30:00+03:00" },
       { kind: "yerinde_denetim", body: "Test alışverişi: 10.12.2026 14:32, 1.850,00 TL, nakit ödeme. Fiş kesilmedi.", at: "2026-12-10T15:05:00+03:00", data: { tur: "test_alisverisi", tarihSaat: "2026-12-10T14:32", tutar: 1850, odeme: "nakit", fisNo: null, fisKesildi: false } },
-      { kind: "yerinde_denetim", body: "X raporu alındı: 10.12.2026 15:00 itibarıyla 58.420,00 TL; aynı saatte beyan sistemine göre beklenen kasa ~71.000 TL.", at: "2026-12-10T15:20:00+03:00", data: { tur: "x_raporu", tutar: 58420 } },
+      { kind: "yerinde_denetim", body: "X raporu alındı: 10.12.2026 15:00 itibarıyla 58.420,00 TL; mağazanın son 3 aylık beyan ortalamasına göre aynı saatte beklenen kasa ~71.000 TL.", at: "2026-12-10T15:20:00+03:00", data: { tur: "x_raporu", tutar: 58420 } },
     ],
   });
 
@@ -831,11 +883,11 @@ async function main() {
   /* ---------------- Alım kayıtları ve API anahtarı ---------------- */
   const apiKey = process.env.DEMO_API_KEY || `avm_demo_${randomBytes(18).toString("base64url")}`;
   await bulk(sqlc, "api_keys", [
-    { org_id: org.id, mall_id: mallIds.LAL, tenant_id: tenantIds.bereket, name: "Bereket Market ERP entegrasyonu", key_prefix: apiKey.slice(0, 13), key_hash: createHash("sha256").update(apiKey).digest("hex"), scopes: ["okc:z_raporu", "pos:gun_sonu", "beyan:gunluk"], created_by: uid("merkez@bereket.example.com"), created_at: "2025-06-20T10:00:00+03:00", last_used_at: `${END}T23:58:00+03:00` },
+    { org_id: org.id, mall_id: mallIds.LAL, tenant_id: tenantIds.bereket, name: "Bereket Market ERP entegrasyonu", key_prefix: apiKey.slice(0, 13), key_hash: createHash("sha256").update(apiKey).digest("hex"), scopes: ["okc:z_raporu", "pos:gun_sonu", "beyan:donem"], created_by: uid("merkez@bereket.example.com"), created_at: "2025-06-20T10:00:00+03:00", last_used_at: `${END}T23:58:00+03:00` },
   ]);
   const batches = [
-    { mall_id: mallIds.LAL, tenant_id: tenantIds.modakuzey, source: "excel", file_name: "modakuzey_kasim_2026.xlsx", status: "onaylandi", row_count: 30, valid_count: 30, error_count: 0, errors: J([]), created_by: uid("merkez@modakuzey.example.com"), created_at: "2026-12-01T10:15:00+03:00", decided_at: "2026-12-01T10:17:00+03:00" },
-    { mall_id: mallIds.DEF, tenant_id: tenantIds.vadi, source: "excel", file_name: "vadi_defne_ekim.xlsx", status: "reddedildi", row_count: 31, valid_count: 28, error_count: 3, errors: J([{ row: 7, field: "Net Satış", message: "Brüt − iade − indirim net satışa eşit değil" }, { row: 15, field: "Tarih", message: "Tarih biçimi GG.AA.YYYY olmalı" }, { row: 22, field: "Mağaza Kodu", message: "Bu mağaza kodu kiracıya ait değil" }]), created_by: null, created_at: "2026-11-02T09:40:00+03:00", decided_at: "2026-11-02T09:41:00+03:00" },
+    { mall_id: mallIds.LAL, tenant_id: tenantIds.modakuzey, source: "excel", file_name: "modakuzey_kasim_2026.xlsx", status: "onaylandi", row_count: 2, valid_count: 2, error_count: 0, errors: J([]), created_by: uid("merkez@modakuzey.example.com"), created_at: "2026-12-01T10:15:00+03:00", decided_at: "2026-12-01T10:17:00+03:00" },
+    { mall_id: mallIds.DEF, tenant_id: tenantIds.vadi, source: "excel", file_name: "vadi_ekim_2026.xlsx", status: "reddedildi", row_count: 3, valid_count: 1, error_count: 2, errors: J([{ row: 2, field: "Net Satış", message: "Brüt − iade − indirim net satışa eşit değil" }, { row: 3, field: "Mağaza Kodu", message: "Bu mağaza kodu kiracıya ait değil" }]), created_by: null, created_at: "2026-11-05T09:40:00+03:00", decided_at: "2026-11-05T09:41:00+03:00" },
   ];
   await bulk(sqlc, "ingest_batches", batches);
 

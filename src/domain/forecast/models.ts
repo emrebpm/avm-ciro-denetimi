@@ -1,13 +1,36 @@
 /**
- * Tahmini ciro modelleri (MVP): emsal grup m² verimliliği, trafik zinciri ve log-log regresyon.
- * Üçü birbirini denetler; geriye dönük hatalarına göre ters orantılı ağırlıklarla birleştirilir.
+ * Tahmini ciro modelleri (MVP): emsal grup m² verimliliği, trafik zinciri ve mevsimsel model.
+ * Kiracı aylık beyan verdiği için modeller aylık çalışır. Log-log regresyon günlük veri ister;
+ * yalnız günlük otomatik kaynak (ÖKC/POS API) bağlanan mağazalarda kullanılmak üzere saklanır.
+ * Modeller birbirini denetler; geriye dönük hatalarına göre ters orantılı ağırlıklarla birleştirilir.
  * Tüm modeller "kayan başlangıçlı" çalışır: bir ayın tahmini yalnız o aydan önceki veriyle üretilir.
  */
 import { addDays, dayOfWeek, parseISO } from "@/lib/dates";
 import { clamp, dot, mean, median, ols, quantile } from "@/domain/stats";
 import type { CalendarFlags } from "@/domain/analytics/types";
 
-export const MODEL_VERSION = "mvp-1.0 (emsal + trafik + loglog)";
+export const MODEL_VERSION = "mvp-2.0 (emsal + trafik + mevsimsel)";
+
+/* ---------------- Mevsimsel model ---------------- */
+
+/**
+ * Mevsimsel model: geçen yılın aynı ayı × son 3 ayın yıllık değişimi × açık gün oranı düzeltmesi.
+ * Hem mevsimselliği hem enflasyonu mağazanın kendi aylık beyan geçmişinden alır; 15 ay geçmiş ister.
+ */
+export function seasonalForecast(args: {
+  lastYear: number | undefined; // geçen yılın aynı ayı
+  recent: (number | undefined)[]; // son 3 ay
+  recentLastYear: (number | undefined)[]; // bir yıl önceki aynı 3 ay
+  openShare: number;
+  openShareLastYear: number;
+}): number | null {
+  const ok = (v: number | undefined): v is number => v != null && v > 0;
+  if (!ok(args.lastYear) || args.recent.length < 3 || !args.recent.every(ok) || !args.recentLastYear.every(ok)) return null;
+  const sum = (xs: (number | undefined)[]) => xs.reduce<number>((a, b) => a + (b ?? 0), 0);
+  const growth = clamp(sum(args.recent) / sum(args.recentLastYear), 0.5, 2.5);
+  const open = args.openShareLastYear > 0 ? args.openShare / args.openShareLastYear : 1;
+  return args.lastYear * growth * open;
+}
 
 /* ---------------- Emsal grup ---------------- */
 
@@ -47,19 +70,21 @@ export function peerForecasts(obs: PeerObservation[], minPeers = 3): Map<number,
 
 /**
  * Trafik zinciri: AVM ziyaretçisi × yakalama-dönüşüm oranı (fiş / ziyaretçi) × ortalama sepet.
- * Oran mağazanın son 12 ayının medyanıdır (trafik arttıkça dönüşüm düştüğü için sabit kabul edilmez,
- * her ay yeniden hesaplanır). Sepet son 3 ayın medyanı, kategori TÜFE'si ile hedef aya taşınır.
+ * Oran, geçen yılın aynı ayı varsa o ayın oranıdır (mevsimsellik); yoksa son 12 ayın medyanıdır. Sepet son 3 ayın medyanı, kategori TÜFE'si ile hedef aya taşınır.
  */
 export function trafficForecast(args: {
   monthFootfall: number;
   history: { month: string; footfall: number; receipts: number; net: number }[]; // hedef aydan önceki aylar
   cpiTarget?: number;
   cpiHistory?: Map<string, number>;
+  /** Hedef ay: geçen yılın aynı ayı varsa dönüşüm oranı oradan alınır (mevsimsellik). */
+  sameMonthLastYear?: string;
 }): number | null {
   const h = args.history.filter((x) => x.footfall > 0 && x.receipts > 0 && x.net > 0);
   if (h.length < 3) return null;
   const last12 = h.slice(-12);
-  const ratio = median(last12.map((x) => x.receipts / x.footfall));
+  const seasonal = args.sameMonthLastYear ? h.find((x) => x.month === args.sameMonthLastYear) : undefined;
+  const ratio = seasonal ? seasonal.receipts / seasonal.footfall : median(last12.map((x) => x.receipts / x.footfall));
   const last3 = h.slice(-3);
   let basket = median(last3.map((x) => x.net / x.receipts));
   if (args.cpiTarget && args.cpiHistory) {

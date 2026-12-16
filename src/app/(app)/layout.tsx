@@ -46,7 +46,7 @@ const TENANT_NAV: { title?: string; items: Item[] }[] = [
   {
     items: [
       { href: "/portal", label: "Özet", icon: "Home", perm: "portal.gor" },
-      { href: "/portal/beyan", label: "Günlük beyan", icon: "PenLine", perm: "beyan.gir" },
+      { href: "/portal/beyan", label: "Beyan gir", icon: "PenLine", perm: "beyan.gir" },
       { href: "/portal/excel", label: "Excel ile yükleme", icon: "Upload", perm: "beyan.toplu" },
       { href: "/portal/belgeler", label: "Belgeler", icon: "FolderUp", perm: "belge.yukle" },
       { href: "/portal/talepler", label: "Talepler", icon: "Inbox", perm: "portal.gor" },

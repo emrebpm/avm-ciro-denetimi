@@ -25,11 +25,11 @@ const PAGES: [string, Permission][] = [
   ["/vakalar/1", "denetim.gor"],
   ["/magazalar", "magaza.gor"],
   ["/magazalar/1", "magaza.gor"],
-  ["/magazalar/1?gorunum=gunluk", "magaza.gor"],
+  ["/magazalar/1?ay=2026-06-01", "magaza.gor"],
   ["/beyanlar", "beyan.takip"],
   ["/beyanlar?sekme=duzeltme", "beyan.takip"],
   ["/raporlar", "rapor.gor"],
-  ["/raporlar?g=hafta&kirilim=magaza", "rapor.gor"],
+  ["/raporlar?g=ceyrek&kirilim=magaza", "rapor.gor"],
   ["/raporlar?g=yil&kirilim=kat", "rapor.gor"],
   ["/ciro-kirasi", "kira.gor"],
   ["/ciro-kirasi?tur=yil_sonu", "kira.gor"],
@@ -81,12 +81,14 @@ async function api(): Promise<Result[]> {
     });
   const cases: [string, Promise<Response>, number][] = [
     ["sağlık", fetch(BASE + "/api/v1/saglik"), 200],
-    ["anahtarsız", post("/api/v1/beyan/gunluk", {}, null), 401],
-    ["geçersiz anahtar", post("/api/v1/beyan/gunluk", {}, "avm_yok"), 401],
-    ["bozuk JSON", post("/api/v1/beyan/gunluk", "{"), 400],
-    ["olmayan tarih", post("/api/v1/beyan/gunluk", { birimKodu: "B-01", isGunu: "2026-02-30", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
-    ["büyük gövde", post("/api/v1/beyan/gunluk", JSON.stringify({ x: "a".repeat(100_000) })), 413],
-    ["başka kiracının birimi", post("/api/v1/beyan/gunluk", { birimKodu: "L-112", isGunu: "2026-11-02", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
+    ["anahtarsız", post("/api/v1/beyan/donem", {}, null), 401],
+    ["geçersiz anahtar", post("/api/v1/beyan/donem", {}, "avm_yok"), 401],
+    ["bozuk JSON", post("/api/v1/beyan/donem", "{"), 400],
+    ["olmayan ay", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2026-13", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["çeyrek başı olmayan 3 aylık", post("/api/v1/beyan/donem", { birimKodu: "B-01", donemTuru: "uc_aylik", donem: "2026-08", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["bitmemiş dönem", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2099-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],
+    ["başka kiracının birimi", post("/api/v1/beyan/donem", { birimKodu: "L-112", donem: "2026-11", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
   ];
   const out: Result[] = [];
   for (const [name, p, expected] of cases) {

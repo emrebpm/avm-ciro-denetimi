@@ -5,13 +5,14 @@ import { toId } from "@/lib/utils";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { caseEvents, correctionRequests, dailySales, documentRequests, ingestBatches, rawRecords } from "@/db/schema";
+import { caseEvents, correctionRequests, declarations, documentRequests, ingestBatches, rawRecords } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission, type AuthUser } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
-import { dailySalesSchema, posEodSchema, validateRows, zReportSchema, type DailySalesInput } from "@/domain/ingest/schemas";
-import { insertDailySales, insertPosEod, insertZReport, storeRaw } from "@/server/services/ingest";
-import { formatDate, formatTL } from "@/lib/format";
+import { declarationSchema, posEodSchema, validateRows, zReportSchema, type DeclarationInput } from "@/domain/ingest/schemas";
+import { insertDeclaration, insertPosEod, insertZReport, storeRaw } from "@/server/services/ingest";
+import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
+import { formatTL } from "@/lib/format";
 
 export type PortalState = { ok?: boolean; error?: string; message?: string; fieldErrors?: Record<string, string>; batchId?: number };
 
@@ -26,27 +27,27 @@ function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
   return out;
 }
 
-/** Portaldan günlük beyan. Doğrulama (brüt − iade − indirim = net, tahsilat = net + KDV) sunucuda tekrarlanır. */
+/** Portaldan dönem beyanı (aylık, 3 aylık, yıllık). Doğrulama (brüt − iade − indirim = net, tahsilat = net + KDV) sunucuda tekrarlanır. */
 export async function submitDeclaration(_p: PortalState, formData: FormData): Promise<PortalState> {
   const user = await requirePermission("beyan.gir");
   if (!user.tenantId) return { error: "Kiracı hesabı gerekli" };
-  const parsed = dailySalesSchema.safeParse(Object.fromEntries(formData));
+  const parsed = declarationSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Lütfen işaretli alanları düzeltin.", fieldErrors: fieldErrors(parsed.error.issues) };
   const res = await withScope(user.scope, async (tx) => {
-    const r = await insertDailySales(tx, ctxOf(user), parsed.data, "portal");
-    if (r.ok) await audit(tx, user, { action: "beyan.gonder", entity: "daily_sales", entityId: r.id, after: { birim: parsed.data.birimKodu, gun: parsed.data.isGunu, net: parsed.data.net } });
+    const r = await insertDeclaration(tx, ctxOf(user), parsed.data, "portal");
+    if (r.ok) await audit(tx, user, { action: "beyan.gonder", entity: "declarations", entityId: r.id, after: { birim: parsed.data.birimKodu, donemTuru: parsed.data.donemTuru, donem: parsed.data.donem, net: parsed.data.net } });
     return r;
   });
   if (!res.ok) return { error: res.error };
   revalidatePath("/portal", "layout");
   return {
     ok: true,
-    message: `${parsed.data.birimKodu} · ${formatDate(parsed.data.isGunu)} beyanı alındı (net ${formatTL(parsed.data.net, 2)})${res.isLate ? ". Beyan süresi geçtiği için geç beyan olarak kaydedildi." : "."}`,
+    message: `${parsed.data.birimKodu} · ${periodLabel(parsed.data.donemTuru, parsed.data.donem)} ${PERIOD_LABELS[parsed.data.donemTuru].toLocaleLowerCase("tr-TR")} beyanı alındı (net ${formatTL(parsed.data.net, 2)})${res.isLate ? ". Beyan süresi geçtiği için geç beyan olarak kaydedildi." : "."}`,
   };
 }
 
 const correctionSchema = z.object({
-  dailySalesId: z.coerce.number().int().positive(),
+  declarationId: z.coerce.number().int().positive(),
   net: z.coerce.number().min(0).max(1e9),
   receiptCount: z.coerce.number().int().min(0).max(1e6).optional(),
   reason: z.string().trim().min(10, "Gerekçe en az 10 karakter olmalı").max(1000),
@@ -61,9 +62,9 @@ export async function requestCorrection(_p: PortalState, formData: FormData): Pr
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const v = parsed.data;
   return withScope(user.scope, async (tx) => {
-    const [d] = await tx.select().from(dailySales).where(and(eq(dailySales.id, v.dailySalesId), eq(dailySales.isCurrent, true))).limit(1);
+    const [d] = await tx.select().from(declarations).where(and(eq(declarations.id, v.declarationId), eq(declarations.isCurrent, true))).limit(1);
     if (!d) return { error: "Beyan bulunamadı" };
-    const [pending] = await tx.select({ id: correctionRequests.id }).from(correctionRequests).where(and(eq(correctionRequests.dailySalesId, d.id), eq(correctionRequests.status, "beklemede"))).limit(1);
+    const [pending] = await tx.select({ id: correctionRequests.id }).from(correctionRequests).where(and(eq(correctionRequests.declarationId, d.id), eq(correctionRequests.status, "beklemede"))).limit(1);
     if (pending) return { error: "Bu beyan için bekleyen bir talep zaten var" };
     const requested: Record<string, number> = {};
     if (Math.abs(v.net - d.net) >= 0.01) requested.net = v.net;
@@ -71,7 +72,7 @@ export async function requestCorrection(_p: PortalState, formData: FormData): Pr
     if (!Object.keys(requested).length) return { error: "Değişiklik yok" };
     const [c] = await tx
       .insert(correctionRequests)
-      .values({ mallId: d.mallId, tenantId: d.tenantId, unitId: d.unitId, dailySalesId: d.id, businessDate: d.businessDate, requested, reason: v.reason, attachmentName: v.attachmentName ?? null, requestedBy: user.id })
+      .values({ mallId: d.mallId, tenantId: d.tenantId, unitId: d.unitId, declarationId: d.id, periodStart: d.periodStart, requested, reason: v.reason, attachmentName: v.attachmentName ?? null, requestedBy: user.id })
       .returning({ id: correctionRequests.id });
     await audit(tx, user, { action: "duzeltme.talep", entity: "correction_requests", entityId: c.id, mallId: d.mallId, before: { net: d.net, receiptCount: d.receiptCount }, after: requested, reason: v.reason });
     revalidatePath("/portal/beyan");
@@ -105,7 +106,7 @@ export async function uploadExcel(_p: PortalState, formData: FormData): Promise<
     matrix.push(vals);
   });
   if (matrix.length < 2) return { error: "Dosyada veri satırı yok" };
-  if (matrix.length > 2001) return { error: "Bir dosyada en fazla 2.000 satır yüklenebilir" };
+  if (matrix.length > 501) return { error: "Bir dosyada en fazla 500 satır yüklenebilir" };
   const { valid, errors } = validateRows(matrix[0], matrix.slice(1));
   const mallId = user.mallIds[0];
   const batchId = await withScope(user.scope, async (tx) => {
@@ -121,7 +122,7 @@ export async function uploadExcel(_p: PortalState, formData: FormData): Promise<
   return { ok: true, batchId, message: `${valid.length} satır geçerli, ${errors.length} hata. Önizlemeyi kontrol edip onaylayın.` };
 }
 
-/** Excel yükleme 2. adım: geçerli satırlar beyan olarak işlenir (zaten beyan edilmiş günler atlanır). */
+/** Excel yükleme 2. adım: geçerli satırlar beyan olarak işlenir (zaten beyan edilmiş dönemler atlanır). */
 export async function confirmBatch(_p: PortalState, formData: FormData): Promise<PortalState> {
   const user = await requirePermission("beyan.toplu");
   const id = toId(formData.get("batchId")) ?? 0;
@@ -139,8 +140,8 @@ export async function confirmBatch(_p: PortalState, formData: FormData): Promise
     let ok = 0;
     const skipped: { row: number; message: string }[] = [];
     for (const r of raws) {
-      const v = r.payload as DailySalesInput & { row: number };
-      const res = await insertDailySales(tx, ctxOf(user), v, "excel", id);
+      const v = r.payload as DeclarationInput & { row: number };
+      const res = await insertDeclaration(tx, ctxOf(user), v, "excel", id);
       if (res.ok) ok++;
       else skipped.push({ row: v.row, message: res.error });
     }

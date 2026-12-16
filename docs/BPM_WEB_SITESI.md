@@ -43,7 +43,7 @@ Aşağıdaki parçalarda bu adres kullanıldı; farklı bir adres seçilirse yal
 <a class="bpm-platform-card" href="https://avm.bpmturkey.com/giris">
   <span class="bpm-platform-card__tag">Yeni</span>
   <strong>AVM Ciro Denetimi</strong>
-  <p>Kiracıların günlük ciro beyanını Z raporu ve banka POS kayıtlarıyla eşleştirir,
+  <p>Kiracıların aylık ciro beyanını Z raporu ve banka POS kayıtlarıyla eşleştirir,
      ziyaretçi ve emsal verisiyle beklenen ciroyu hesaplar, kira kaybı riskini sıralar.</p>
   <span class="bpm-platform-card__cta">Platforma giriş yapın →</span>
 </a>

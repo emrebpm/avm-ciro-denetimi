@@ -1,44 +1,73 @@
 import { describe, expect, it } from "vitest";
-import { dailySalesSchema, EXCEL_COLUMNS, validateRows, zReportSchema } from "@/domain/ingest/schemas";
+import { declarationSchema, EXCEL_COLUMNS, parsePeriodStart, parsePeriodType, validateRows, zReportSchema } from "@/domain/ingest/schemas";
 import { isLateSubmission } from "@/server/services/ingest";
 
 const ok = {
   birimKodu: "Z-014",
-  isGunu: "2026-12-15",
-  brut: "112.500,00",
-  iade: "2.500",
+  donemTuru: "aylik",
+  donem: "2026-11",
+  brut: "3.375.000,00",
+  iade: "75.000",
   indirim: 0,
-  net: 110000,
-  kdv: 22000,
-  nakit: 12000,
-  kart: 120000,
+  net: 3300000,
+  kdv: 660000,
+  nakit: 360000,
+  kart: 3600000,
   diger: 0,
-  fisAdedi: 310,
+  fisAdedi: 9300,
 };
 
-describe("günlük beyan doğrulaması", () => {
-  it("Türkçe para biçimini çözer", () => {
-    const p = dailySalesSchema.parse(ok);
-    expect(p.brut).toBe(112500);
-    expect(p.iade).toBe(2500);
+describe("dönem beyanı doğrulaması", () => {
+  it("Türkçe para biçimini ve dönemi çözer", () => {
+    const p = declarationSchema.parse(ok);
+    expect(p.brut).toBe(3375000);
+    expect(p.iade).toBe(75000);
+    expect(p.donem).toBe("2026-11-01");
+    expect(p.donemTuru).toBe("aylik");
+  });
+
+  it("dönem türü verilmezse aylık sayılır; Türkçe adları tanır", () => {
+    const { donemTuru: _omit, ...rest } = ok;
+    void _omit;
+    expect(declarationSchema.parse(rest).donemTuru).toBe("aylik");
+    expect(parsePeriodType("3 aylık")).toBe("uc_aylik");
+    expect(parsePeriodType("Çeyreklik")).toBe("uc_aylik");
+    expect(parsePeriodType("YILLIK")).toBe("yillik");
+  });
+
+  it("dönem biçimlerini çözer, geçersiz ayı reddeder", () => {
+    expect(parsePeriodStart("11.2026")).toBe("2026-11-01");
+    expect(parsePeriodStart("2026-07-01")).toBe("2026-07-01");
+    expect(parsePeriodStart("2025")).toBe("2025-01-01");
+    expect(parsePeriodStart("2026-13")).toBeUndefined();
+    expect(declarationSchema.safeParse({ ...ok, donem: "2026-13" }).success).toBe(false);
+  });
+
+  it("3 aylık beyan çeyreğin ilk ayıyla, yıllık beyan Ocak ile başlamalı", () => {
+    expect(declarationSchema.safeParse({ ...ok, donemTuru: "uc_aylik", donem: "2026-07" }).success).toBe(true);
+    const r = declarationSchema.safeParse({ ...ok, donemTuru: "uc_aylik", donem: "2026-08" });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0].path[0]).toBe("donem");
+    expect(declarationSchema.safeParse({ ...ok, donemTuru: "yillik", donem: "2025" }).success).toBe(true);
+    expect(declarationSchema.safeParse({ ...ok, donemTuru: "yillik", donem: "2025-03" }).success).toBe(false);
   });
 
   it("brüt − iade − indirim net ciroya eşit olmalı", () => {
-    const r = dailySalesSchema.safeParse({ ...ok, net: 100000 });
+    const r = declarationSchema.safeParse({ ...ok, net: 3000000 });
     expect(r.success).toBe(false);
     expect(r.error?.issues.some((i) => i.path[0] === "net")).toBe(true);
   });
 
   it("tahsilat toplamı net + KDV ile uyuşmalı (%1 tolerans)", () => {
-    expect(dailySalesSchema.safeParse({ ...ok, kart: 119500 }).success).toBe(true);
-    const r = dailySalesSchema.safeParse({ ...ok, kart: 100000 });
+    expect(declarationSchema.safeParse({ ...ok, kart: 3590000 }).success).toBe(true);
+    const r = declarationSchema.safeParse({ ...ok, kart: 3000000 });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0].path[0]).toBe("kart");
   });
 
   it("satış varken fiş adedi sıfır olamaz, KDV oranı sınırlıdır", () => {
-    expect(dailySalesSchema.safeParse({ ...ok, fisAdedi: 0 }).success).toBe(false);
-    expect(dailySalesSchema.safeParse({ ...ok, kdv: 30000, kart: 128000 }).success).toBe(false);
+    expect(declarationSchema.safeParse({ ...ok, fisAdedi: 0 }).success).toBe(false);
+    expect(declarationSchema.safeParse({ ...ok, kdv: 900000, kart: 3840000 }).success).toBe(false);
   });
 
   it("Z raporu şeması negatif tutarı reddeder", () => {
@@ -54,19 +83,20 @@ describe("Excel satır doğrulaması", () => {
   it("geçerli satırları alır, hatalıları satır numarasıyla bildirir", () => {
     const res = validateRows(header, [
       row(ok),
-      row({ ...ok, isGunu: "16.12.2026" }),
-      row({ ...ok, isGunu: "2026-12-17", net: 1 }),
+      row({ ...ok, donemTuru: "3 aylık", donem: "07.2026" }),
+      row({ ...ok, donem: "2026-10", net: 1 }),
       [],
       row(ok),
+      row({ ...ok, donem: new Date("2026-09-01T00:00:00Z") }),
     ]);
-    expect(res.valid.map((v) => v.isGunu)).toEqual(["2026-12-15", "2026-12-16"]);
+    expect(res.valid.map((v) => `${v.donemTuru}|${v.donem}`)).toEqual(["aylik|2026-11-01", "uc_aylik|2026-07-01", "aylik|2026-09-01"]);
     expect([...new Set(res.errors.map((e) => e.row))]).toEqual([4, 6]);
     expect(res.errors.find((e) => e.row === 4)?.field).toBe("net");
     expect(res.errors.find((e) => e.row === 6)?.message).toMatch(/birden fazla/);
   });
 
   it("zorunlu sütun eksikse dosyayı reddeder", () => {
-    const res = validateRows(["Birim kodu", "İş günü"], []);
+    const res = validateRows(["Birim kodu", "Dönem türü"], []);
     expect(res.valid).toHaveLength(0);
     expect(res.errors[0].message).toMatch(/Eksik sütun/);
   });
@@ -78,8 +108,15 @@ describe("Excel satır doğrulaması", () => {
 });
 
 describe("geç beyan", () => {
-  it("ertesi gün sözleşme saatine kadar zamanında sayılır (İstanbul saati)", () => {
-    expect(isLateSubmission("2026-12-15", 12, new Date("2026-12-16T08:59:00Z"))).toBe(false); // 11:59 TRT
-    expect(isLateSubmission("2026-12-15", 12, new Date("2026-12-16T09:01:00Z"))).toBe(true); // 12:01 TRT
+  it("aylık beyan izleyen ayın sözleşmedeki gününün sonuna kadar zamanında sayılır (İstanbul saati)", () => {
+    expect(isLateSubmission("aylik", "2026-11-01", 10, new Date("2026-12-10T20:59:00Z"))).toBe(false); // 10.12 23:59 TRT
+    expect(isLateSubmission("aylik", "2026-11-01", 10, new Date("2026-12-10T21:01:00Z"))).toBe(true); // 11.12 00:01 TRT
+  });
+
+  it("3 aylık beyan izleyen ay sonuna, yıllık beyan 30 Nisan'a kadar", () => {
+    expect(isLateSubmission("uc_aylik", "2026-07-01", 10, new Date("2026-10-31T12:00:00Z"))).toBe(false);
+    expect(isLateSubmission("uc_aylik", "2026-07-01", 10, new Date("2026-11-01T12:00:00Z"))).toBe(true);
+    expect(isLateSubmission("yillik", "2025-01-01", 10, new Date("2026-04-30T12:00:00Z"))).toBe(false);
+    expect(isLateSubmission("yillik", "2025-01-01", 10, new Date("2026-05-01T12:00:00Z"))).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/ui/button";
 import type { KeyState } from "@/server/actions/api-keys";
 
 const SCOPES = [
-  { value: "beyan:gunluk", label: "Günlük ciro beyanı" },
+  { value: "beyan:donem", label: "Dönem ciro beyanı (aylık, 3 aylık, yıllık)" },
   { value: "okc:z_raporu", label: "ÖKC Z raporu" },
   { value: "pos:gun_sonu", label: "Banka POS gün sonu" },
 ];

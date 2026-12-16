@@ -16,7 +16,7 @@ export async function getIntegrations(user: AuthUser, mallIds: number[], tenantI
     const raw = await rows<{ id: number; source: string; tenant: string; received_at: Date; payload_hash: string; summary: string | null }>(
       tx,
       sql`select r.id, r.source::text, t.legal_name as tenant, r.received_at, r.payload_hash,
-                 coalesce(r.payload->>'cihazSeriNo', r.payload->>'terminalId', r.payload->>'birimKodu', r.payload->>'dosya') || ' · ' || coalesce(r.payload->>'isGunu','') as summary
+                 coalesce(r.payload->>'cihazSeriNo', r.payload->>'terminalId', r.payload->>'birimKodu', r.payload->>'dosya') || ' · ' || coalesce(r.payload->>'isGunu', r.payload->>'donem', '') as summary
           from raw_records r join tenants t on t.id = r.tenant_id where ${mallIn("r.mall_id", mallIds)} ${tenantId ? sql`and r.tenant_id = ${tenantId}` : sql``}
           order by r.id desc limit 25`,
     );

@@ -75,3 +75,13 @@ export const monthShortName = (m: number) => monthsShort[m - 1];
 export function toIstanbulDateString(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
+
+/** Beyan dönemi: "Kasım 2026", "Tem–Eyl 2026", "2025 yılı". */
+export function formatPeriod(start: string, end: string): string {
+  const [y1, m1] = start.split("-").map(Number);
+  const [y2, m2] = end.split("-").map(Number);
+  if (y1 === y2 && m1 === m2) return `${months[m1 - 1]} ${y1}`;
+  if (y1 === y2 && m1 === 1 && m2 === 12) return `${y1} yılı`;
+  if (y1 === y2) return `${monthsShort[m1 - 1]}–${monthsShort[m2 - 1]} ${y1}`;
+  return `${monthsShort[m1 - 1]} ${y1} – ${monthsShort[m2 - 1]} ${y2}`;
+}

@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as s from "@/db/schema";
 import { addMonths, eachDay, monthStart } from "@/lib/dates";
+import { periodDueDate } from "@/domain/periods";
 import { runAnalysis } from "@/domain/analytics/run";
 import { MODEL_VERSION } from "@/domain/forecast/models";
 import type {
@@ -14,8 +15,9 @@ import type {
   AnalysisInput,
   CalendarFlags,
   Closure,
-  DayRow,
+  DeclRow,
   MallDayRow,
+  PeriodDecl,
   PosRow,
   RuleConfig,
   UnitInfo,
@@ -37,7 +39,7 @@ async function insertChunked<T extends Record<string, unknown>>(db: AnyDb, table
 export async function loadAnalysisInput(
   db: AnyDb,
   orgId: number,
-  opts: { fromMonth: string; toMonth: string; lastDataDate: string; dailyForecastFrom: string },
+  opts: { fromMonth: string; toMonth: string; lastDataDate: string },
 ): Promise<AnalysisInput> {
   const malls = await db.select({ id: s.malls.id }).from(s.malls).where(eq(s.malls.orgId, orgId));
   const mallIds = malls.map((m) => m.id);
@@ -54,6 +56,7 @@ export async function loadAnalysisInput(
       leaseStart: s.leases.startDate,
       leaseEnd: s.leases.endDate,
       definition: s.leases.turnoverDefinition,
+      dueDay: s.leases.declarationDueDay,
       brandName: s.brands.name,
       categoryCode: s.categories.code,
       cpiCode: s.categories.cpiCode,
@@ -86,6 +89,7 @@ export async function loadAnalysisInput(
       leaseStart: r.leaseStart,
       leaseEnd: r.leaseEnd,
       definition: r.definition,
+      dueDay: r.dueDay,
       termsFor: (month: string) => {
         const t = [...leaseTerms].reverse().find((x) => x.validFrom <= month && (!x.validTo || x.validTo >= month)) ?? leaseTerms[0];
         return t ? { minRent: t.minRentMonthly, tiers: t.tiers } : { minRent: 0, tiers: [{ from: 0, rate: 0 }] };
@@ -93,25 +97,29 @@ export async function loadAnalysisInput(
     });
   }
 
-  const salesRows = await db
+  const d = s.declarations;
+  const declRows = await db
     .select({
-      unitId: s.dailySales.unitId,
-      date: s.dailySales.businessDate,
-      gross: s.dailySales.gross,
-      refunds: s.dailySales.refunds,
-      discounts: s.dailySales.discounts,
-      net: s.dailySales.net,
-      vat: s.dailySales.vat,
-      cash: s.dailySales.cash,
-      card: s.dailySales.card,
-      other: s.dailySales.other,
-      receipts: s.dailySales.receiptCount,
-      isLate: s.dailySales.isLate,
-      version: s.dailySales.version,
+      unitId: d.unitId,
+      type: d.periodType,
+      start: d.periodStart,
+      end: d.periodEnd,
+      gross: d.gross,
+      refunds: d.refunds,
+      discounts: d.discounts,
+      net: d.net,
+      vat: d.vat,
+      cash: d.cash,
+      card: d.card,
+      other: d.other,
+      receipts: d.receiptCount,
+      isLate: d.isLate,
+      version: d.version,
     })
-    .from(s.dailySales)
-    .where(and(inArray(s.dailySales.mallId, mallIds), eq(s.dailySales.isCurrent, true)));
-  const sales = new Map<number, Map<string, DayRow>>();
+    .from(d)
+    .where(and(inArray(d.mallId, mallIds), eq(d.isCurrent, true)));
+  const sales = new Map<number, Map<string, DeclRow>>();
+  const periods = new Map<number, PeriodDecl[]>();
   const lateAndCorrections = new Map<number, Map<string, { late: number; corrections: number }>>();
   const bump = (unitId: number, month: string, key: "late" | "corrections") => {
     const m = lateAndCorrections.get(unitId) ?? new Map();
@@ -120,17 +128,22 @@ export async function loadAnalysisInput(
     m.set(month, v);
     lateAndCorrections.set(unitId, m);
   };
-  for (const r of salesRows) {
-    const m = sales.get(r.unitId) ?? new Map<string, DayRow>();
-    m.set(r.date, { ...r });
-    sales.set(r.unitId, m);
-    if (r.isLate) bump(r.unitId, monthStart(r.date), "late");
+  for (const { type, start, end, ...r } of declRows) {
+    if (type === "aylik") {
+      const m = sales.get(r.unitId) ?? new Map<string, DeclRow>();
+      m.set(start, { month: start, ...r });
+      sales.set(r.unitId, m);
+    } else {
+      periods.set(r.unitId, [...(periods.get(r.unitId) ?? []), { type, start, end, net: r.net, gross: r.gross, refunds: r.refunds, discounts: r.discounts, isLate: r.isLate }]);
+    }
+    // Geç beyan, beyanın son gününün düştüğü aya sayılır.
+    if (r.isLate) bump(r.unitId, monthStart(periodDueDate(type, start)), "late");
   }
   const corrections = await db
-    .select({ unitId: s.correctionRequests.unitId, date: s.correctionRequests.businessDate })
+    .select({ unitId: s.correctionRequests.unitId, date: s.correctionRequests.requestedAt })
     .from(s.correctionRequests)
     .where(inArray(s.correctionRequests.mallId, mallIds));
-  for (const c of corrections) bump(c.unitId, monthStart(c.date), "corrections");
+  for (const c of corrections) bump(c.unitId, monthStart(c.date.toISOString().slice(0, 10)), "corrections");
 
   const evRows = await db
     .select({
@@ -250,9 +263,9 @@ export async function loadAnalysisInput(
   return {
     months,
     lastDataDate: opts.lastDataDate,
-    dailyForecastFrom: opts.dailyForecastFrom,
     units: [...unitMap.values()],
     sales,
+    periods,
     z,
     pos,
     mallDays,
@@ -273,7 +286,7 @@ export async function loadAnalysisInput(
 export async function runAndStoreAnalysis(
   db: AnyDb,
   orgId: number,
-  opts: { fromMonth: string; toMonth: string; lastDataDate: string; dailyForecastFrom: string; triggeredBy?: number | null },
+  opts: { fromMonth: string; toMonth: string; lastDataDate: string; triggeredBy?: number | null },
 ) {
   const input = await loadAnalysisInput(db, orgId, opts);
   const [run] = await db
@@ -291,16 +304,6 @@ export async function runAndStoreAnalysis(
   await insertChunked(db, s.forecastsMonthly, out.monthly.map((m) => ({ runId: run.id, ...ref(m.unitId), ...m })));
   await insertChunked(db, s.findings, out.findings.map((f) => ({ runId: run.id, ...ref(f.unitId), ...f })));
   await insertChunked(db, s.riskScores, out.risks.map((r) => ({ runId: run.id, ...ref(r.unitId), ...r })));
-  const mallIds = [...new Set(input.units.map((u) => u.mallId))];
-  await db.delete(s.forecastsDaily).where(inArray(s.forecastsDaily.mallId, mallIds));
-  await insertChunked(
-    db,
-    s.forecastsDaily,
-    out.daily.map((d) => {
-      const r = ref(d.unitId);
-      return { runId: run.id, mallId: r.mallId, tenantId: r.tenantId, unitId: d.unitId, date: d.date, expected: d.expected, lower: d.lower, upper: d.upper };
-    }),
-  );
   await db
     .update(s.analysisRuns)
     .set({ status: "tamamlandi", finishedAt: new Date(), stats: out.stats })

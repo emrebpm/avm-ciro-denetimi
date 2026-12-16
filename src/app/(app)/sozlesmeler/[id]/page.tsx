@@ -59,7 +59,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
             <CardBody className="grid gap-x-8 gap-y-2.5 text-[13px] sm:grid-cols-2">
               <Info label="Süre" value={`${formatDate(l.start_date)} – ${formatDate(l.end_date)}`} />
               <Info label="Mutabakat" value={l.reconciliation === "yillik" ? "Yıllık (yıl sonu farkı)" : "Aylık"} />
-              <Info label="Beyan süresi" value={`İş gününü izleyen gün ${String(l.reporting_deadline_hour).padStart(2, "0")}:00`} />
+              <Info label="Beyan süresi" value={`Aylık: izleyen ayın ${l.declaration_due_day}. günü · 3 aylık: izleyen ay sonu · Yıllık (YMM): 30 Nisan`} />
               <Info label="Denetim hakkı" value={l.audit_right ? "Var" : "Yok"} />
               <Info label="Z / POS belge protokolü" value={l.document_protocol ? "Var" : "Yok"} />
               <Info label="Geç beyan cezası" value={l.late_penalty ?? "—"} />

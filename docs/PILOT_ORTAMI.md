@@ -9,9 +9,8 @@ veritabanı kullanır; demo hesapları ve kurgusal veri yoktur.
 Demo ile aynı projede ("alert-respect") iki yeni kaynak:
 
 1. **Postgres-pilot**: yeni PostgreSQL veritabanı (demo veritabanından tamamen ayrı).
-2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`pilot`**, sağlık yolu `/api/v1/saglik`,
-   EU West (Amsterdam). "Wait for CI" kapalı: CI yalnız main'de çalışır ve pilot dalına yalnız CI'dan geçmiş
-   main sürümleri aktarılır.
+2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`main`** (demo ile aynı), "Wait for CI" açık,
+   sağlık yolu `/api/v1/saglik`, EU West (Amsterdam).
    Alan adı: Squarespace'te CNAME `pilot` → `z6kmxplc.up.railway.app` ve TXT `_railway-verify.pilot`.
 
 Servis değişkenleri:
@@ -55,10 +54,12 @@ menüden **Hesabım ve şifre** sayfasında değiştirir; unutan kullanıcıya y
 
 ## Yayın akışı
 
-- `main` → demo (avm.bpmturkey.com), her gönderimde CI geçince.
-- `pilot` → müşteri ortamı. Yalnız denetlenmiş bir main sürümü aktarılır: `git push origin <main-commit>:pilot`.
-  Railway bu dalda CI beklemez; o commit için main'deki CI geçmeden aktarma yapılmaz.
-- Göçler (drizzle/) geriye uyumlu yazılmalı: pilot veritabanında gerçek veri vardır, `hazirla.ts` veri silmez.
+- Demo (avm.bpmturkey.com) ve pilot (pilot.bpmturkey.com) aynı koddur: ikisi de `main` dalından, CI geçince
+  aynı anda güncellenir. Tek fark veritabanı ve `DEMO_MODE`: demo kurgusal veriyle her gece sıfırlanır, pilotun
+  verisi kalıcıdır.
+- Bu yüzden main'e giren her değişiklik müşteri verisi üzerinde de çalışır: göçler (drizzle/) geriye uyumlu
+  yazılmalı ve veri silmemeli, ekranlar veri yokken de hatasız açılmalı (pilot boş veritabanıyla başlar).
+- Railway'de harcama üst sınırı 10 $/ay (Usage → Spend limits); dolarsa iki ortam da durur.
 
 ## Bilinen sınırlar (Faz 2)
 

@@ -1,6 +1,6 @@
 /**
  * Takvim: resmi tatiller, bayramlar ve arefeler (Diyanet), okul tatilleri (MEB, yaklaşık),
- * kampanya dönemleri, maaş günleri ve AVM etkinlikleri. 2025-2026 demo verisi.
+ * kampanya dönemleri, maaş günleri ve AVM etkinlikleri. 2025-2027 demo verisi (veri bugüne göre üretildiği için 2027 de var).
  */
 import { eachMonth } from "../../src/lib/dates";
 
@@ -16,7 +16,7 @@ export type CalendarEvent = {
 export function buildCalendar(mallIds: Record<string, number>): CalendarEvent[] {
   const n = (kind: CalendarEvent["kind"], name: string, start: string, end = start, lift?: number): CalendarEvent => ({ mallId: null, kind, name, start, end, lift });
   const ev: CalendarEvent[] = [];
-  for (const y of [2025, 2026]) {
+  for (const y of [2025, 2026, 2027]) {
     ev.push(n("resmi_tatil", "Yılbaşı", `${y}-01-01`));
     ev.push(n("resmi_tatil", "Ulusal Egemenlik ve Çocuk Bayramı", `${y}-04-23`));
     ev.push(n("resmi_tatil", "Emek ve Dayanışma Günü", `${y}-05-01`));
@@ -34,6 +34,10 @@ export function buildCalendar(mallIds: Record<string, number>): CalendarEvent[] 
   ev.push(n("bayram", "Ramazan Bayramı", "2026-03-20", "2026-03-22"));
   ev.push(n("arefe", "Kurban Bayramı arefesi", "2026-05-26"));
   ev.push(n("bayram", "Kurban Bayramı", "2026-05-27", "2026-05-30"));
+  ev.push(n("arefe", "Ramazan Bayramı arefesi", "2027-03-08"));
+  ev.push(n("bayram", "Ramazan Bayramı", "2027-03-09", "2027-03-11"));
+  ev.push(n("arefe", "Kurban Bayramı arefesi", "2027-05-15"));
+  ev.push(n("bayram", "Kurban Bayramı", "2027-05-16", "2027-05-19"));
 
   ev.push(n("okul_tatili", "Yarıyıl tatili", "2025-01-20", "2025-01-31"));
   ev.push(n("okul_tatili", "Ara tatil", "2025-04-07", "2025-04-11"));
@@ -43,8 +47,9 @@ export function buildCalendar(mallIds: Record<string, number>): CalendarEvent[] 
   ev.push(n("okul_tatili", "Ara tatil", "2026-03-16", "2026-03-20"));
   ev.push(n("okul_tatili", "Yaz tatili", "2026-06-27", "2026-09-13"));
   ev.push(n("okul_tatili", "Ara tatil", "2026-11-16", "2026-11-20")); // MEB 2026-2027 takvimi
+  ev.push(n("okul_tatili", "Yarıyıl tatili", "2027-01-25", "2027-02-05")); // yaklaşık
 
-  for (const y of [2025, 2026]) {
+  for (const y of [2025, 2026, 2027]) {
     ev.push(n("kampanya", "Sevgililer Günü", `${y}-02-10`, `${y}-02-14`, 1.06));
     ev.push(n("kampanya", "11.11 indirimleri", `${y}-11-10`, `${y}-11-11`, 1.08));
     ev.push(n("kampanya", "Okula dönüş", `${y}-09-01`, `${y}-09-12`, 1.05));
@@ -57,7 +62,7 @@ export function buildCalendar(mallIds: Record<string, number>): CalendarEvent[] 
   ev.push(n("kampanya", "Efsane Cuma haftası", "2025-11-24", "2025-11-30", 1.22));
   ev.push(n("kampanya", "Efsane Cuma haftası", "2026-11-23", "2026-11-29", 1.22));
 
-  for (const m of eachMonth("2025-01-01", "2026-12-01")) {
+  for (const m of eachMonth("2025-01-01", "2027-12-01")) {
     ev.push(n("maas_gunu", "Maaş günü", m));
     ev.push(n("maas_gunu", "Maaş günü", `${m.slice(0, 8)}15`));
   }

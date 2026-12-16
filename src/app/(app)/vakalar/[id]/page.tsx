@@ -15,6 +15,7 @@ import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
+import { FillFieldsButton } from "@/components/forms/fill-fields-button";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -41,6 +42,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   if (!data) notFound();
   const { c, events, docs, risk, evidence, accrual } = data;
   const canManage = can(user.role, "vaka.yonet") && c.status !== "kapandi";
+  // Belgeden hesaplanan fark: vaka dönemindeki Z raporlarının net toplamı − beyan edilen ciro.
+  const z = evidence.find((e) => e.kind === "z_raporu");
+  const zGap = z?.net && risk?.declared ? Math.round((z.net - risk.declared) * 100) / 100 : 0;
+  const period = c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month);
 
   return (
     <>
@@ -271,6 +276,19 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       <p className="text-[12.5px] text-ink-3">
                         Model tahmini fark (yalnız bilgi): <span className="num text-ink-2">{formatTL(risk.est_turnover_gap)}</span>. Doğrulanan tutar belgeden girilir.
                       </p>
+                    ) : null}
+                    {z && zGap > 0 ? (
+                      <div className="rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
+                        <p>
+                          Z raporlarına göre fark: Z net toplamı <span className="num text-ink">{formatTL(z.net)}</span> ({z.n} rapor) − beyan{" "}
+                          <span className="num text-ink">{formatTL(risk!.declared)}</span> = <strong className="num text-ink">{formatTL(zGap)}</strong>
+                        </p>
+                        <div className="mt-1.5">
+                          <FillFieldsButton fields={{ at: zGap.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), bs: `${period} Z raporları (${z.n} adet)` }}>
+                            Bu farkı forma yaz
+                          </FillFieldsButton>
+                        </div>
+                      </div>
                     ) : null}
                     <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint="Fark doğrulandıysa zorunlu. Örnek: 1.250.000,50">
                       <Input id="at" name="additionalTurnover" inputMode="decimal" autoComplete="off" placeholder="0,00" />

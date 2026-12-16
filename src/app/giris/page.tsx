@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { homePath } from "@/lib/auth/rbac";
 import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
+import { isPresentationMode } from "@/lib/presentation";
 import { LoginPanel } from "./login-form";
 
 export const metadata = { title: "Giriş" };
@@ -26,6 +27,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   if (user) redirect(homePath(user.role));
   const sp = await searchParams;
   const demo = process.env.DEMO_MODE === "true";
+  // Sunum modunda demo hesapları ve şifre gösterilmez; yalnız "kurgusal veri" ibaresi kalır.
+  const presenting = demo && (await isPresentationMode());
+  const hints = demo && !presenting;
 
   return (
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0c22] text-white">
@@ -70,11 +74,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <LoginPanel donus={param(sp, "donus")} demoAccounts={demo ? DEMO : []} demoPassword={demo ? "Demo2026!" : undefined} support={BPM.support} />
+        <LoginPanel donus={param(sp, "donus")} demoAccounts={hints ? DEMO : []} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 text-[12px] text-white/60 sm:px-8">
-        <span>© 2026 BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik</span>
+        <span>
+          © 2026 BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik
+          {presenting ? <span className="ml-3 text-white/45">Demo · kurgusal veri</span> : null}
+        </span>
         <span className="flex items-center gap-4">
           <a href={BPM.site} className="hover:text-white">
             bpmturkey.com

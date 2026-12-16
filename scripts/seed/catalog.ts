@@ -71,6 +71,7 @@ export type Scenario =
   | "gec_beyan" // S9: geç aylık beyan, düzeltme talebi ve fiş farkı (R23, R06)
   | "kumulatif" // S10: kümülatif toplam tutarsızlığı (R05)
   | "tadilat" // S13: tadilat kapanışı (bastırılan bulgu)
+  | "son_ay_eksik" // S15 (sunum senaryosu): son beyan edilen ayda satışların ~%20'si beyan dışı; Z ve banka POS yakalar (R01, R02)
   | "yeni"; // S12: yeni açılan mağaza (soğuk başlangıç)
 
 export type TenantSpec = {
@@ -150,7 +151,7 @@ export const TENANTS: TenantSpec[] = [
     { mall: "DEF", code: "D-110", floor: 1, m2: 240, z: false, pos: true },
   ] },
   { key: "vadi", legalName: "Yeşil Vadi Giyim A.Ş.", taxOffice: "Ataşehir", type: "tuzel_kisi", brand: "Vadi", category: "giyim", stores: [
-    { mall: "LAL", code: "L-120", floor: 1, m2: 480, z: true, pos: true },
+    { mall: "LAL", code: "L-120", floor: 1, m2: 480, z: true, pos: true, sc: "son_ay_eksik" },
     { mall: "DEF", code: "D-115", floor: 1, m2: 390, z: true, pos: true },
   ] },
   { key: "nova", legalName: "Nova Moda Tekstil Ltd. Şti.", taxOffice: "Şişli", type: "tuzel_kisi", brand: "Nova", category: "giyim", stores: [

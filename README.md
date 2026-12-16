@@ -85,7 +85,8 @@ Docker kullanmıyorsanız `db/init/01-roller.sql` dosyasını veritabanı sahibi
 | `DATABASE_OWNER_URL` | Göç ve tohum verisi için tablo sahibi rol. |
 | `PRIVILEGED_IDLE_MINUTES` / `TENANT_IDLE_MINUTES` | Hareketsizlik süreleri (varsayılan 15 ve 120 dk). |
 | `DEMO_MODE` | `true` ise giriş ekranında demo hesapları listelenir. |
-| `DEMO_TODAY` | Uygulamanın "bugün" kabul ettiği tarih. Demo verisi bu tarihe göre üretilir (varsayılan 2026-12-16). Canlıda boş bırakın. |
+| `DEMO_TODAY` | Uygulamanın "bugün" kabul ettiği tarih; demo verisi bu tarihe göre üretilir. Boşsa İstanbul'da bugünün tarihi kullanılır: demo ortamında gece sıfırlaması veriyi her gün o güne göre yeniden üretir. Testler ve CI 2026-12-16'ya sabitler. |
+| `SUNUM_MODU` | `true` ise giriş ekranında demo hesapları ve şifre gösterilmez, uygulamadaki demo şeridi "Demo · kurgusal veri" ibaresine iner. Tek tarayıcı için `/sunum` adresini açmak yeter (`/sunum?kapat` kapatır). |
 | `DEMO_API_KEY` | Tohum verisindeki örnek ERP anahtarı. Boşsa rastgele üretilir ve bir kez yazdırılır. |
 
 ## Demo hesapları
@@ -104,6 +105,9 @@ Tüm hesapların şifresi `Demo2026!`.
 | `merkez@modakuzey.example.com` | Kiracı merkez | Kiracının tüm mağazaları, Excel, API anahtarı |
 | `merkez@bereket.example.com` | Kiracı merkez | Bereket Market (API ile veri gönderen kiracı) |
 | `ymm@denetim.example.com` | Dış denetçi | Kiracının raporlarını salt okunur görür |
+| `magaza@vadi.example.com` | Kiracı mağaza | Vadi, Lalezar L-120 (sunum senaryosunda belge talebini yanıtlayan kiracı) |
+
+**Sunum senaryosu (S15):** Vadi L-120'nin son beyan edilen ayın (16 Aralık için Kasım) beyanı Z raporları ve banka POS'un yaklaşık %20 altındadır. Mağaza denetim masasında ilk sırada, kiracı karnesinde E notundadır ve vakası açık değildir: denetçi vakayı açar, belge ister, kiracı portaldan yanıtlar, denetçi Z raporu farkıyla karar verir, ek ciro kirası tahakkuka düşer. Senaryo `DEMO_TODAY`'e göre her zaman son beyan edilen aya kurulur.
 
 Demo verisi: 2 AVM (Lalezar AVM İstanbul, Defne AVM İzmir), 39 kiracı, 57 mağaza, 1 Ocak 2025'ten 15 Aralık 2026'ya kadar aylık, 3 aylık ve yıllık beyanlar (yaklaşık 1.700), günlük Z raporları, POS gün sonları, saatlik ziyaretçi sayımı, endeksler, hava ve takvim verisi. Senaryolar arasında eksik beyan eden, Z raporunda boşluk bırakan, ÖKC dışı POS kullanan ve tadilat nedeniyle kapanan mağazalar vardır.
 

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/giris", "/aydinlatma", "/api/v1", "/favicon.ico", "/_next"];
+const PUBLIC_PATHS = ["/giris", "/aydinlatma", "/sunum", "/api/v1", "/favicon.ico", "/_next"];
 
 /**
  * İyimser kontrol: oturum çerezi yoksa giriş ekranına yönlendirir.

@@ -6,6 +6,7 @@ import { accruals } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
+import { freezePenalties } from "@/server/services/penalty";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -38,6 +39,7 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
       )
       .returning({ id: accruals.id, additionalRent: accruals.additionalRent });
     if (updated.length) {
+      await freezePenalties(tx, updated.map((u) => u.id));
       await audit(tx, user, {
         action: "tahakkuk.onayla",
         entity: "accruals",

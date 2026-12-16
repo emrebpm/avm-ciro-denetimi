@@ -1,6 +1,7 @@
 # Müşteri pilot ortamı
 
-Müşterinin kendi verisiyle denediği ortam. Demo ile aynı kodu çalıştırır ama ayrı bir servis ve ayrı, boş bir
+Müşterinin kendi verisiyle denediği ortam: **https://pilot.bpmturkey.com** (Railway adresi
+https://avm-pilot-production.up.railway.app). Demo ile aynı kodu çalıştırır ama ayrı bir servis ve ayrı, boş bir
 veritabanı kullanır; demo hesapları ve kurgusal veri yoktur.
 
 ## Railway kurulumu
@@ -11,6 +12,7 @@ Demo ile aynı projede ("alert-respect") iki yeni kaynak:
 2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`pilot`**, sağlık yolu `/api/v1/saglik`,
    EU West (Amsterdam). "Wait for CI" kapalı: CI yalnız main'de çalışır ve pilot dalına yalnız CI'dan geçmiş
    main sürümleri aktarılır.
+   Alan adı: Squarespace'te CNAME `pilot` → `z6kmxplc.up.railway.app` ve TXT `_railway-verify.pilot`.
 
 Servis değişkenleri:
 

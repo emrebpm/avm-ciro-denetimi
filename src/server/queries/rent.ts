@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { mallIn, one, rows } from "./common";
+import { accrualPenalty, PENALTY_SELECT, type AccrualPenalty, type PenaltyCols } from "@/server/services/penalty";
 
 export type AccrualRow = {
   id: number;
@@ -29,25 +30,26 @@ export type AccrualRow = {
   erp_ref: string | null;
   approved_by: string | null;
   approved_at: Date | null;
-};
+} & PenaltyCols & { penalty: AccrualPenalty | null };
 
 export async function getAccruals(user: AuthUser, mallIds: number[], kind: "aylik" | "yil_sonu" | "denetim_farki", month?: string, opts: { allMonths?: boolean } = {}) {
   return withScope(user.scope, async (tx) => {
     const months = (await rows<{ m: string }>(tx, sql`select distinct period_start::text as m from accruals where kind = 'aylik' and ${mallIn("mall_id", mallIds)} order by 1 desc limit 24`)).map((r) => r.m);
     const m = kind === "aylik" && !opts.allMonths ? (month && months.includes(month) ? month : months[0]) : null;
-    const list = await rows<AccrualRow>(
+    const raw = await rows<Omit<AccrualRow, "penalty">>(
       tx,
       sql`select a.id, a.unit_id, b.name as brand, u.code as unit_code, ml.name as mall, l.contract_no, t.legal_name as tenant, t.tax_no, a.kind::text,
                  a.period_start::text, a.period_end::text, a.turnover::float8, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8,
                  a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.declaration_missing, a.case_id,
                  (select c.id from cases c where c.unit_id = a.unit_id and c.status <> 'kapandi'
                     and a.period_start between c.month and coalesce(c.month_to, c.month) order by c.id limit 1) as open_case_id,
-                 a.erp_ref, us.name as approved_by, a.approved_at
+                 a.erp_ref, us.name as approved_by, a.approved_at, ${PENALTY_SELECT}
           from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id join units u on u.id = a.unit_id
           join malls ml on ml.id = a.mall_id join tenants t on t.id = a.tenant_id left join users us on us.id = a.approved_by
           where a.kind = ${kind} and ${mallIn("a.mall_id", mallIds)} ${m ? sql`and a.period_start = ${m}` : sql``}
           order by a.declaration_missing desc, a.additional_rent desc, b.name`,
     );
+    const list: AccrualRow[] = raw.map((r) => ({ ...r, penalty: accrualPenalty(r) }));
     const totals = await one<{ draft: number; draftSum: number; missing: number; approved: number; approvedSum: number; exported: number; extra: number; payable: number }>(
       tx,
       sql`select count(*) filter (where status = 'taslak' and not declaration_missing)::int as draft,

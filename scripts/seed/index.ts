@@ -27,6 +27,17 @@ import { DEMO_DATA_VERSION } from "./version";
 import { seedExtras } from "./ekler";
 import { seedAuditTests, seedObservations } from "./denetim-testleri";
 
+
+/** Demo sözleşmelerinde geç beyan cezası biçimleri (sırayla dağıtılır). */
+const PENALTY_VARIANTS = [
+  { late_penalty: "Aylık beyan süresinde verilmezse o ayın asgari kirasının %5'i oranında cezai şart", late_penalty_method: "oran", late_penalty_basis: "asgari_kira", late_penalty_rate: 0.05, late_penalty_amount: null, late_penalty_grace_days: 0, late_penalty_cap: null },
+  { late_penalty: "Süresinde verilmeyen beyan için o ayın ciro kirasının %10'u cezai şart", late_penalty_method: "oran", late_penalty_basis: "ciro_kirasi", late_penalty_rate: 0.1, late_penalty_amount: null, late_penalty_grace_days: 0, late_penalty_cap: null },
+  { late_penalty: "Gecikilen her gün için ödenecek toplam kiranın binde biri; ilk 2 gün uygulanmaz", late_penalty_method: "gunluk_oran", late_penalty_basis: "toplam_kira", late_penalty_rate: 0.001, late_penalty_amount: null, late_penalty_grace_days: 2, late_penalty_cap: null },
+  { late_penalty: "Her geç beyan için 5.000 TL; 3 güne kadar gecikmede uygulanmaz", late_penalty_method: "sabit", late_penalty_basis: "asgari_kira", late_penalty_rate: null, late_penalty_amount: 5000, late_penalty_grace_days: 3, late_penalty_cap: null },
+  { late_penalty: "Gecikilen her gün için 750 TL, ay başına en fazla 15.000 TL", late_penalty_method: "gunluk_sabit", late_penalty_basis: "asgari_kira", late_penalty_rate: null, late_penalty_amount: 750, late_penalty_grace_days: 0, late_penalty_cap: 15000 },
+  { late_penalty: "Aylık beyan süresinde verilmezse o ayın asgari kirasının %5'i oranında cezai şart", late_penalty_method: "oran", late_penalty_basis: "asgari_kira", late_penalty_rate: 0.05, late_penalty_amount: null, late_penalty_grace_days: 0, late_penalty_cap: null },
+];
+
 const TODAY = todayIstanbul();
 const START = "2025-01-01";
 const END = addDays(TODAY, -1);
@@ -277,6 +288,8 @@ async function main() {
       const tiers = tiered ? [{ from: 0, rate }, { from: Math.round(expectedMonthly * 1.6 / 100000) * 100000, rate: r2(rate + 0.02) }] : [{ from: 0, rate }];
       const definition: schema.TurnoverDefinition = { kdvHaric: true, iadeDusulur: true, indirimDusulur: true, hediyeKartiDahil: false, onlineSatisDahil: t.category === "giyim", personelSatisiDahil: false };
       const reconciliation = st.reconciliation ?? "aylik";
+      // Geç beyan cezası her sözleşmede farklı yazılır: demo, desteklenen tüm biçimleri gösterir.
+      const penalty = PENALTY_VARIANTS[contractSeq % PENALTY_VARIANTS.length];
       const [lease] = await sqlc`insert into leases ${sqlc({
         mall_id: mallId,
         tenant_id: tenant.id,
@@ -291,7 +304,7 @@ async function main() {
         declaration_due_day: 10,
         audit_right: true,
         document_protocol: !!(st.z || st.pos),
-        late_penalty: "Aylık beyan süresinde verilmezse o ayın asgari kirasının %5'i oranında cezai şart",
+        ...penalty,
       })} returning id`;
       // Ocak 2026'da TÜFE ile asgari kira artışı
       await bulk(sqlc, "lease_terms", [

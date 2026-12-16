@@ -4,6 +4,7 @@
  * Belge talebi süresinde yanıtlanmazsa yerinde denetim önerilir.
  */
 import { diffDays } from "@/lib/dates";
+import { formatMonth } from "@/lib/format";
 
 export const DOC_ITEMS = [
   { value: "z_raporlari", label: "Günlük Z raporları" },
@@ -84,4 +85,10 @@ export function nextCaseStep(input: {
   }
   if (answered) return step("karar", "Kiracı belge talebine yanıt verdi. Belgeleri inceleyip karar verin; belgeler yetersizse yerinde denetim yapın.");
   return step("belge", "İlk adım kiracıdan belge istemek. Bulgulara göre önerilen belgeler seçili; tek tuşla gönderebilirsiniz.");
+}
+
+/** Tek tuşla belge talebinde kiracıya giden standart mesaj. */
+export function docRequestMessage(month: string, monthTo?: string | null) {
+  const period = monthTo && monthTo !== month ? `${formatMonth(month)} – ${formatMonth(monthTo)}` : formatMonth(month);
+  return `${period} dönemi beyanlarınızın sözleşmenin denetim maddesi kapsamında doğrulanması için aşağıdaki belgeleri paylaşmanızı rica ederiz.`;
 }

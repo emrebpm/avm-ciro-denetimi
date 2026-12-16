@@ -18,7 +18,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 import { Tx } from "@/components/ui/tx";
-import { DOC_ITEMS, DOC_LABEL, nextCaseStep, suggestDocuments } from "@/domain/case-flow";
+import { DOC_ITEMS, DOC_LABEL, docRequestMessage, nextCaseStep, suggestDocuments } from "@/domain/case-flow";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: `Vaka #${toId((await params).id) ?? ""}` };
@@ -40,7 +40,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   const next = nextCaseStep({ status: c.status, docs, eventKinds: events.map((e) => e.kind), today: todayIstanbul() });
   const pending = docs.filter((d) => d.status === "beklemede").at(-1);
   const suggested = suggestDocuments(risk?.explanation.map((e) => e.ruleCode) ?? []);
-  const defaultMessage = `${c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} dönemi beyanlarınızın sözleşmenin denetim maddesi kapsamında doğrulanması için aşağıdaki belgeleri paylaşmanızı rica ederiz.`;
+  const defaultMessage = docRequestMessage(c.month, c.month_to);
 
   return (
     <>

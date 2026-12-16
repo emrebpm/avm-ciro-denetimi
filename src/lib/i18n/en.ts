@@ -515,4 +515,37 @@ export const EN: Record<string, string> = {
   Kesin: "Certain",
   Güçlü: "Strong",
   Zayıf: "Weak",
+  /* ---- Beyan öncesi kıyas ---- */
+  "Geçen ay": "Last month",
+  "Geçen yılın aynı ayı": "Same month last year",
+  "Aynı dönemin aylık beyanları toplamı": "Sum of monthly reports for the period",
+  "Girilen net ciro": "Entered net sales",
+  düşük: "lower",
+  yüksek: "higher",
+  "Bu tutar beklenenin çok dışında ({p} {d}). Bir basamak eksik ya da fazla girilmiş olabilir; tutarı kontrol edin.":
+    "This amount is far from what was expected ({p} {d}). A digit may be missing or extra; please check the amount.",
+  "Bu beyan aynı dönemin aylık beyanlarının toplamından {f} farklı. Gönderirseniz fark denetime düşer; doğruysa aylık beyanlar için düzeltme isteyin.":
+    "This report differs from the sum of the period's monthly reports by {f}. If you submit, the gap goes to audit; if it is correct, request a correction for the monthly reports.",
+  "Bu tutar olağandışı: beklenenden {p} {d}. Doğruysa gönderebilirsiniz; kapanış, tadilat gibi bir neden varsa talep olarak not düşün.":
+    "This amount is unusual: {p} {d} than expected. If it is correct you can submit; if there is a reason such as a closure or refit, add it as a request note.",
+  "Ortalama fiş tutarı geçmiş aylardan {p} farklı. Fiş adedini kontrol edin.": "The average receipt differs from past months by {p}. Please check the receipt count.",
+  "Bu dönemin {n} aylık beyanı eksik; kıyas eksik aylar verildikten sonra yapılır.": "{n} monthly reports for this period are missing; the comparison runs once they are submitted.",
+  "Tutar mağazanın geçmişiyle uyumlu.": "The amount is consistent with the store's history.",
+  /* ---- Gösterge açıklamaları ---- */
+  "Zamanında verilen": "Submitted on time",
+  "Beklenen beyan": "Reports expected",
+  Oran: "Rate",
+  "Tahmini kira etkisi": "Estimated rent impact",
+  "Kira etkisi": "Rent impact",
+  "Risk puanı": "Risk score",
+  "Belge kapsamı (gün)": "Document coverage (days)",
+  "Beyan (net, KDV hariç)": "Reported (net, excl. VAT)",
+  "Belgesi olan ciro payı": "Share of sales with documents",
+  "Z raporu veya banka POS kaydı olan mağazaların cirosu; mutabakat sonucu değildir": "Sales of stores with Z reports or bank POS records; not a reconciliation result",
+  Yapılacaklar: "To do",
+  "Bekleyen işler, en acil olan üstte": "Pending work, most urgent first",
+  "Listeyi gör": "See list",
+  İncele: "Review",
+  "Risk dağılımı": "Risk distribution",
+  "Toplu işlem": "Bulk actions",
 };

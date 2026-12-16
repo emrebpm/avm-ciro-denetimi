@@ -298,3 +298,45 @@ main {
     animation: login-drift 80s ease-in-out infinite alternate-reverse;
   }
 }
+
+/*
+ * Yazdırılabilir A4 sayfa (kiracı karnesi PDF'i). Ekranda gri zeminde kâğıt, yazdırırken tam sayfa.
+ * Sayfa kenar boşluğu sıfırdır (@page sayfanın kendisinde), iç boşluk kâğıdın içindedir.
+ */
+.paper {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  margin: 16px auto 32px;
+  padding: 11mm 12mm 22mm;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--color-line), 0 8px 24px rgba(66, 74, 83, 0.12);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.paper-foot {
+  position: absolute;
+  left: 12mm;
+  right: 12mm;
+  bottom: 9mm;
+}
+@media print {
+  .paper {
+    margin: 0;
+    box-shadow: none;
+    break-after: avoid;
+  }
+}
+/* Dar ekranda kâğıt ekrana sığacak kadar küçültülür; yazdırma ölçüsü değişmez. */
+@media screen and (max-width: 840px) {
+  .paper {
+    zoom: 0.72;
+  }
+}
+@media screen and (max-width: 600px) {
+  .paper {
+    zoom: 0.46;
+  }
+}

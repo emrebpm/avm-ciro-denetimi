@@ -212,8 +212,8 @@ export default async function PanelPage() {
               <div id="kesin-bulgular" className="scroll-mt-16" />
               <CardHeader title="Vakası açılmamış kesin bulgular" description="Tüm aylar · son analiz" />
               <ul className="divide-y divide-line">
-                {d.certainQueue.map((q) => (
-                  <li key={`${q.unit_id}-${q.month}-${q.rule_code}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
+                {d.certainQueue.map((q, i) => (
+                  <li key={`${q.unit_id}-${q.month}-${q.rule_code}-${i}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
                     <span className="code mt-0.5 rounded-[4px] border border-critical px-1 text-[11.5px] text-critical">{q.rule_code}</span>
                     <span className="min-w-0 flex-1">
                       <span className="text-[13px] font-medium text-ink">

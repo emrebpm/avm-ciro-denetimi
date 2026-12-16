@@ -55,6 +55,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/yonetim/analiz", label: "Model doğrulama", icon: "Activity", perm: "kural.gor" },
       { href: "/yonetim/veri-aktarimi", label: "Veri aktarımı", icon: "Upload", perm: "sozlesme.yonet" },
       { href: "/yonetim/kullanicilar", label: "Kullanıcılar", icon: "Users", perm: "kullanici.yonet" },
+      { href: "/yonetim/bildirimler", label: "Bildirimler", icon: "Mail", perm: "panel.gor" },
       { href: "/yonetim/denetim-izi", label: "Denetim izi", icon: "ScrollText", perm: "denetim_izi.gor" },
     ],
   },

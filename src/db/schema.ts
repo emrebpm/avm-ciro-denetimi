@@ -730,6 +730,11 @@ export const users = pgTable("users", {
   kvkkAcknowledgedAt: ts("kvkk_acknowledged_at"),
   lastLoginAt: ts("last_login_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
+  // Bildirim tercihleri (göç 0013)
+  weeklyDigest: boolean("weekly_digest").notNull().default(true),
+  phone: text("phone"),
+  reminderChannel: text("reminder_channel").notNull().default("yok"), // yok | whatsapp | sms
+  reminderConsentAt: ts("reminder_consent_at"),
 });
 
 export const sessions = pgTable("sessions", {
@@ -1102,4 +1107,33 @@ export const legalEvents = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("legal_events_file_idx").on(t.fileId, t.eventDate)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Bildirimler (göç 0013)                                              */
+/* ------------------------------------------------------------------ */
+
+/** Gönderilen (ya da demo modunda gönderilecek olan) her e-posta, WhatsApp ve SMS. dedupe_key aynı bildirimin iki kez gitmesini önler. */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull(),
+    mallId: integer("mall_id"),
+    tenantId: integer("tenant_id"),
+    userId: integer("user_id").references(() => users.id),
+    kind: text("kind").notNull(), // haftalik_ozet | beyan_hatirlatma | belge_hatirlatma | deneme
+    channel: text("channel").notNull(), // eposta | whatsapp | sms
+    recipient: text("recipient").notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    status: text("status").notNull().default("bekliyor"), // bekliyor | gonderildi | demo | atlandi | hata
+    providerId: text("provider_id"),
+    error: text("error"),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    sentAt: ts("sent_at"),
+  },
+  (t) => [uniqueIndex("notifications_dedupe_idx").on(t.dedupeKey), index("notifications_org_created_idx").on(t.orgId, t.createdAt)],
 );

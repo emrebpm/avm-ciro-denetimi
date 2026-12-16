@@ -123,6 +123,19 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   };
 });
 
+/**
+ * Zamanlanmış işler (haftalık özet) için: oturum olmadan kullanıcıyı ve veri kapsamını yükler.
+ * Pasif kullanıcı ya da AVM'si olmayan kullanıcı için null.
+ */
+export async function userForJob(userId: number): Promise<AuthUser | null> {
+  const [u] = await appDb.select().from(users).where(and(eq(users.id, userId), eq(users.isActive, true))).limit(1);
+  if (!u) return null;
+  const role = u.role as Role;
+  const { scope, mallIds } = await resolveScope({ ...u, role });
+  if (!mallIds.length) return null;
+  return { id: u.id, orgId: u.orgId, email: u.email, name: u.name, title: u.title, role, tenantId: u.tenantId, sessionId: "", scope, mallIds };
+}
+
 /** Oturum zorunlu sayfalar için: oturum yoksa giriş ekranına yönlendirir. */
 export async function requireUser(): Promise<AuthUser> {
   const user = await getCurrentUser();

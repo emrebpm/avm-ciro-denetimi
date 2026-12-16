@@ -42,6 +42,7 @@ const PAGES: [string, Permission][] = [
   ["/yonetim/analiz", "kural.gor"],
   ["/yonetim/kullanicilar", "kullanici.yonet"],
   ["/yonetim/denetim-izi", "denetim_izi.gor"],
+  ["/yonetim/bildirimler", "panel.gor"],
   ["/kiraci-karnesi", "karne.gor"],
   ["/kiraci-karnesi?grup=mudahale", "karne.gor"],
   ["/kiraci-karnesi/12", "karne.gor"],
@@ -120,6 +121,8 @@ async function api(): Promise<Result[]> {
     ["bitmemiş dönem", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2099-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],
     ["başka kiracının birimi", post("/api/v1/beyan/donem", { birimKodu: "L-112", donem: "2026-11", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
+    ["zamanlanmış iş: anahtarsız", fetch(BASE + "/api/zamanli/haftalik-ozet", { method: "POST" }), 401],
+    ["zamanlanmış iş: yanlış anahtar", fetch(BASE + "/api/zamanli/hatirlatma", { method: "POST", headers: { authorization: "Bearer yanlis" } }), 401],
   ];
   const out: Result[] = [];
   for (const [name, p, expected] of cases) {

@@ -7,7 +7,7 @@ import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/client";
 
-export type FormState = { ok?: boolean; error?: string; message?: string };
+export type FormState = { ok?: boolean; error?: string; message?: string; vars?: Record<string, string | number> };
 
 /**
  * Server Action formu: gönderim sırasında düğmeyi kilitler, sonucu (başarı/hata) ikon ve metinle gösterir.
@@ -30,6 +30,7 @@ export function ActionForm({
 }) {
   const [state, formAction] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null);
+  const t = useT();
   useEffect(() => {
     if (state.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess]);
@@ -40,11 +41,11 @@ export function ActionForm({
         <Submit label={submitLabel} variant={variant} />
         {state.error ? (
           <p role="alert" className="flex items-center gap-1.5 text-[13px] text-critical">
-            <AlertOctagon className="size-4" aria-hidden /> {state.error}
+            <AlertOctagon className="size-4" aria-hidden /> {t(state.error, state.vars)}
           </p>
         ) : state.ok && state.message ? (
           <p role="status" className="flex items-center gap-1.5 text-[13px] text-good">
-            <CheckCircle2 className="size-4" aria-hidden /> {state.message}
+            <CheckCircle2 className="size-4" aria-hidden /> {t(state.message, state.vars)}
           </p>
         ) : null}
       </div>

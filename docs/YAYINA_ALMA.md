@@ -36,6 +36,23 @@ Servis değişkenleri:
 | `ASISTAN_MODEL` | Varsayılan `claude-opus-5-5`. Daha ucuz seçenek: `claude-haiku-5-5`. |
 | `OCR_MODEL` | Z raporu okuma modeli; boşsa `ASISTAN_MODEL`. |
 
+Bildirimler (isteğe bağlı; tanımlı değilse mesaj gönderilmez, Yönetim > Bildirimler ekranındaki kayda yazılır):
+
+| Değişken | Değer |
+| --- | --- |
+| `APP_URL` | E-postadaki bağlantıların adresi: demo `https://avm.bpmturkey.com`, pilot `https://pilot.bpmturkey.com` |
+| `RESEND_API_KEY` | Haftalık özet e-postası (resend.com; bpmturkey.com alan adı Resend'de doğrulanmış olmalı) |
+| `MAIL_FROM` | Varsayılan `AVM Ciro Denetimi <bildirim@bpmturkey.com>` |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Meta WhatsApp Cloud API (kalıcı sistem kullanıcısı belirteci ve numara kimliği) |
+| `WHATSAPP_TEMPLATE` | Onaylı şablon adı, varsayılan `beyan_hatirlatma` (metin Bildirimler ekranında) |
+| `ILETIMERKEZI_KEY`, `ILETIMERKEZI_HASH`, `SMS_GONDEREN` | SMS (iletiMerkezi API anahtarı ve BTK onaylı gönderici adı). WhatsApp hata verirse ya da kurulu değilse SMS kullanılır. |
+| `BILDIRIM_ZAMANLAYICI` | `false` ise zamanlayıcı çalışmaz (varsayılan açık) |
+
+Zamanlayıcı (scripts/zamanlayici.mjs) web sunucusuyla aynı konteynerde çalışır: her pazartesi 08:30 haftalık özet,
+her gün 10:00 beyan hatırlatması. Aynı hafta ya da gün ikinci kez çalışsa da kimseye yinelenmez. Dışarıdan
+tetiklemek için `ZAMANLAYICI_ANAHTARI` verip `POST /api/zamanli/haftalik-ozet` (Authorization: Bearer anahtar).
+Demo hesaplarının adresleri (example.com) hiçbir zaman gönderilmez.
+
 Modele kiracı rakamı gitmez: "Soru sor"da yalnız soru ve kategori/AVM adları, Z raporu okumada yalnız
 fotoğraf ve kiracının yazarkasa seri numaraları gönderilir. Fotoğraf okunduktan sonra serviste saklanmaz.
 

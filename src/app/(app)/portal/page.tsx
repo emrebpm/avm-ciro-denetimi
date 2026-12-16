@@ -15,6 +15,11 @@ import { LinkButton } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { Cell, CellIcons } from "@/components/domain/tracking-matrix";
+import { eq } from "drizzle-orm";
+import { appDb } from "@/db/client";
+import { users } from "@/db/schema";
+import { can } from "@/lib/auth/rbac";
+import { Tx } from "@/components/ui/tx";
 
 export const metadata = { title: "Özet" };
 
@@ -22,7 +27,8 @@ const MONTH_LETTER = ["O", "Ş", "M", "N", "M", "H", "T", "A", "E", "E", "K", "A
 
 export default async function PortalHome() {
   const user = await requirePermission("portal.gor");
-  const s = await getPortalSummary(user);
+  const [s, pref] = await Promise.all([getPortalSummary(user), appDb.select({ channel: users.reminderChannel }).from(users).where(eq(users.id, user.id)).limit(1)]);
+  const askReminder = can(user.role, "beyan.gir") && (pref[0]?.channel ?? "yok") === "yok";
   const canEnter = user.role !== "dis_denetci";
   const lastNet = s.units.reduce((a, u) => a + (u.last?.net ?? 0), 0);
   const lastLy = s.units.reduce((a, u) => a + (u.lastLy?.net ?? 0), 0);
@@ -61,6 +67,14 @@ export default async function PortalHome() {
             Taleplere git
           </Link>
         </Callout>
+      ) : null}
+      {askReminder ? (
+        <p className="mb-4 text-[13px] text-ink-2">
+          <Tx>Son günü kaçırmamak için WhatsApp ya da SMS hatırlatmasını açın:</Tx>{" "}
+          <Link href="/hesap" className="font-medium text-brand-600 underline-offset-2 hover:underline">
+            <Tx>Hesabım</Tx>
+          </Link>
+        </p>
       ) : null}
       <StatGrid>
         <Stat label={`${formatMonth(s.lastMonth)} net ciro`} value={formatTLCompact(lastNet)} delta={lastLy ? lastNet / lastLy - 1 : null} deltaLabel="geçen yılın aynı ayına göre" />

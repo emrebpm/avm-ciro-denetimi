@@ -10,9 +10,13 @@ import { addMonths, eachDay, monthStart } from "@/lib/dates";
 import { periodDueDate } from "@/domain/periods";
 import { runAnalysis } from "@/domain/analytics/run";
 import { MODEL_VERSION } from "@/domain/forecast/models";
+import { buildPanel, modelSummary, rollingPanelForecasts } from "@/domain/forecast/regression";
+import { computeStatTests } from "./stat-tests";
+import { reconciliationFindings } from "./reconciliation";
 import type {
   ActivityRow,
   AnalysisInput,
+  ExternalFinding,
   CalendarFlags,
   Closure,
   DeclRow,
@@ -294,19 +298,98 @@ export async function runAndStoreAnalysis(
     .values({ orgId, modelVersion: MODEL_VERSION, status: "calisiyor", fromMonth: opts.fromMonth, toMonth: opts.toMonth, triggeredBy: opts.triggeredBy ?? null })
     .returning({ id: s.analysisRuns.id });
 
+  // Çok değişkenli regresyon: ziyaretçi, AYD, TÜFE, takvim ve hava ile kayan başlangıçlı tahmin
+  const extras = await loadRegressionExtras(db, orgId);
+  const reg = rollingPanelForecasts(buildPanel(input, extras), input.months);
+  input.regression = reg.forecasts;
+  input.external = await loadExternalFindings(db, extras.mallIds, opts);
+
   const out = runAnalysis(input);
+  out.stats.regresyon = modelSummary(reg);
   const unit = new Map(input.units.map((u) => [u.unitId, u]));
   const ref = (unitId: number) => {
     const u = unit.get(unitId)!;
     return { mallId: u.mallId, tenantId: u.tenantId, unitId, leaseId: u.leaseId };
   };
+  const tests = await computeStatTests(db, input, out, extras.ayd);
+  const testSummary: Record<string, Record<string, number>> = {};
+  for (const t of tests) {
+    testSummary[t.code] ??= {};
+    testSummary[t.code][t.status] = (testSummary[t.code][t.status] ?? 0) + 1;
+  }
+  out.stats.testler = testSummary;
 
   await insertChunked(db, s.forecastsMonthly, out.monthly.map((m) => ({ runId: run.id, ...ref(m.unitId), ...m })));
   await insertChunked(db, s.findings, out.findings.map((f) => ({ runId: run.id, ...ref(f.unitId), ...f })));
   await insertChunked(db, s.riskScores, out.risks.map((r) => ({ runId: run.id, ...ref(r.unitId), ...r })));
+  await insertChunked(
+    db,
+    s.testResults,
+    tests.map(({ code, ...t }) => ({ runId: run.id, ...ref(t.unitId), testCode: code, ...t })),
+  );
   await db
     .update(s.analysisRuns)
     .set({ status: "tamamlandi", finishedAt: new Date(), stats: out.stats })
     .where(eq(s.analysisRuns.id, run.id));
   return { runId: run.id, stats: out.stats, findings: out.findings.length, risks: out.risks.length };
+}
+
+/** Regresyon için ek seriler: AVM'nin bölgesine göre AYD m² ciro endeksi ve günlük en yüksek sıcaklık. */
+async function loadRegressionExtras(db: AnyDb, orgId: number) {
+  const malls = await db.select({ id: s.malls.id, region: s.malls.region }).from(s.malls).where(eq(s.malls.orgId, orgId));
+  const series = await db.select().from(s.externalSeries).where(sql`${s.externalSeries.code} like 'ayd_m2_ciro_%'`);
+  const ayd = new Map<number, Map<string, number>>();
+  for (const m of malls) {
+    const code = series.some((x) => x.code === `ayd_m2_ciro_${m.region}`) ? `ayd_m2_ciro_${m.region}` : "ayd_m2_ciro_genel";
+    ayd.set(m.id, new Map(series.filter((x) => x.code === code).map((x) => [x.period, x.value])));
+  }
+  const mallIds = malls.map((m) => m.id);
+  const temp = new Map<number, Map<string, number>>();
+  if (mallIds.length) {
+    const rows = await db
+      .select({ mallId: s.weatherDaily.mallId, date: s.weatherDaily.date, t: s.weatherDaily.tempMax })
+      .from(s.weatherDaily)
+      .where(inArray(s.weatherDaily.mallId, mallIds));
+    for (const r of rows) {
+      const m = temp.get(r.mallId) ?? new Map<string, number>();
+      m.set(r.date, r.t);
+      temp.set(r.mallId, m);
+    }
+  }
+  return { ayd, temp, mallIds };
+}
+
+/**
+ * Saha testleri ve belge mutabakatından risk skoruna giren bulgular:
+ * R31 gizli müşteride kesin bulgu, R32 tam gün gözlemine göre düşük beyan, R33/R34 belge mutabakatı.
+ */
+async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMonth: string; toMonth: string; lastDataDate: string }) {
+  const out = new Map<number, Map<string, ExternalFinding[]>>();
+  if (!mallIds.length) return out;
+  const add = (unitId: number, month: string, f: ExternalFinding) => {
+    const byMonth = out.get(unitId) ?? new Map<string, ExternalFinding[]>();
+    byMonth.set(month, [...(byMonth.get(month) ?? []), f]);
+    out.set(unitId, byMonth);
+  };
+  const visits = await db.select().from(s.fieldVisits).where(inArray(s.fieldVisits.mallId, mallIds));
+  for (const v of visits) {
+    const month = monthStart(v.visitDate);
+    for (const f of v.findings.filter((x) => x.certainty === "kesin"))
+      add(v.unitId, month, { ruleCode: "R31", severity: f.severity, gapAmount: f.gap ?? null, message: `Gizli müşteri (${v.visitDate.split("-").reverse().join(".")}): ${f.title}. ${f.message}`, details: { kaynak: "gizli_musteri", ziyaret: v.id, kod: f.code } });
+  }
+  const obs = await db.select().from(s.salesObservations).where(inArray(s.salesObservations.mallId, mallIds));
+  for (const o of obs) {
+    const months = (o.result?.months ?? []) as { month: string; declared: number; lower: number; gap: number }[];
+    for (const m of months.filter((x) => x.gap > 0))
+      add(o.unitId, m.month, {
+        ruleCode: "R32",
+        severity: Math.min(1, 0.5 + (m.gap / Math.max(1, m.declared)) * 2),
+        gapAmount: m.gap,
+        message: `Tam gün satış gözlemi (${o.observationDate.split("-").reverse().join(".")}): ihtiyatlı yeniden tahmin ${Math.round(m.lower).toLocaleString("tr-TR")} TL, beyan ${Math.round(m.declared).toLocaleString("tr-TR")} TL.`,
+        details: { kaynak: "tam_gun_gozlem", gozlem: o.id },
+      });
+  }
+  const rec = await reconciliationFindings(db, mallIds, { from: opts.fromMonth, to: opts.toMonth, lastDataDate: opts.lastDataDate });
+  for (const [unitId, byMonth] of rec) for (const [month, list] of byMonth) for (const f of list) add(unitId, month, f);
+  return out;
 }

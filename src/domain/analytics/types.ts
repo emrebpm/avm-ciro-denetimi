@@ -95,8 +95,20 @@ export type AnalysisInput = {
   categoryCpiCode: Map<string, string>;
   lateAndCorrections: Map<number, Map<string, { late: number; corrections: number }>>; // unitId → beyan ayı → sayılar
   rules: RuleConfig[];
+  /** Regresyon modelinin kayan başlangıçlı tahminleri: unitId → ay → beklenen ve %95 aralık. */
+  regression?: Map<number, Map<string, { expected: number; lower: number; upper: number }>>;
+  /** Saha testleri ve belge mutabakatından gelen bulgular: unitId → ay → bulgular (R31–R34). */
+  external?: Map<number, Map<string, ExternalFinding[]>>;
   auditCapacity: number; // aylık yerinde denetim kapasitesi
   randomShare: number; // kapasitenin rastgele örneklem payı (0,2)
+};
+
+export type ExternalFinding = {
+  ruleCode: string;
+  severity: number;
+  gapAmount: number | null;
+  message: string;
+  details: Record<string, unknown>;
 };
 
 export type FindingOut = {
@@ -123,6 +135,8 @@ export type MonthlyForecastOut = {
   peer: number | null;
   traffic: number | null;
   regression: number | null;
+  regressionLower: number | null;
+  regressionUpper: number | null;
   weights: { peer: number; traffic: number; regression: number };
   expected: number;
   lower: number;

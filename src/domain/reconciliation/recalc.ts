@@ -1,0 +1,213 @@
+/**
+ * Ciro yeniden hesaplama ve fark: her ay için
+ *
+ *   yeniden hesaplanan ciro = Z raporları net toplamı
+ *                           + ÖKC dışı satışlar (e-fatura, ÖKC'den geçmeyen paket servis ve yemek kartı, başka unvanla kesilen faturalar)
+ *                           + bankada görünüp Z'de görünmeyen kartlı ve nakit tahsilat (KDV'den arındırılmış)
+ *
+ * Bağımsız kaynaklar (600 hesap, KDV matrahı payı, franchise raporu, royalty ve reklam fonundan geri hesap,
+ * manuel liste) ayrı ayrı beyanla kıyaslanır. Denetim cirosu seçilen esasa göre belirlenir (varsayılan:
+ * belgeye dayanan kaynakların en yükseği). Fark, sözleşmedeki kademeli orana göre ek ciro kirasına çevrilir.
+ */
+import { calculateRent, contractTurnover, round2 } from "@/domain/rent";
+import type { RentTier, TurnoverDefinition } from "@/db/schema";
+import type { Certainty } from "@/domain/analytics/types";
+import { DOC_KINDS, docNet, type AuditDoc, type DocKind } from "./documents";
+
+export type MonthDeclared = { net: number; refunds: number; discounts: number; vat: number; cash: number; card: number; other: number };
+export type MonthZ = { net: number; card: number; cash: number; other: number; days: number; openDays: number };
+export type MonthBank = { posOver: number; cashExcess: number; foreignPos: number };
+
+export type RecalcFinding = { code: string; month: string; certainty: Certainty; title: string; message: string; gap: number };
+
+export const RECON_RULES: Record<string, { title: string; certainty: Certainty }> = {
+  M01: { title: "600 Yurt İçi Satışlar beyandan yüksek", certainty: "kesin" },
+  M02: { title: "610 İadeler olağandışı yüksek", certainty: "guclu" },
+  M03: { title: "KDV matrahındaki mağaza payı beyandan yüksek", certainty: "guclu" },
+  M04: { title: "Form Bs toplamı beyandan yüksek", certainty: "kesin" },
+  M05: { title: "Royalty'den geri hesaplanan ciro beyandan yüksek", certainty: "kesin" },
+  M06: { title: "Franchise raporu beyandan yüksek", certainty: "kesin" },
+  M07: { title: "Reklam fonundan geri hesaplanan ciro beyandan yüksek", certainty: "guclu" },
+  M08: { title: "Alış ve brüt kâr marjına göre beklenen ciro beyandan yüksek", certainty: "zayif" },
+  M09: { title: "Paket servis satışları beyana girmemiş", certainty: "kesin" },
+  M10: { title: "Yemek kartı tahsilatı Z'deki diğer ödemelerden yüksek", certainty: "guclu" },
+  M11: { title: "Banka POS tahsilatı Z kart satışından yüksek", certainty: "kesin" },
+  M12: { title: "Yatırılan nakit Z nakit satışından yüksek", certainty: "kesin" },
+  M13: { title: "Başka vergi numarasına kayıtlı POS tahsilatı", certainty: "kesin" },
+  M14: { title: "Başka unvanla kesilen mağaza satışları", certainty: "kesin" },
+  M15: { title: "Satış sonrası iptal örüntüsü", certainty: "guclu" },
+  M16: { title: "Manuel ciro listesi beyandan yüksek", certainty: "guclu" },
+  M17: { title: "ÖKC dışı faturalı satışlar beyana girmemiş", certainty: "kesin" },
+  M18: { title: "Nakit eşik altına bölünerek yatırılmış", certainty: "zayif" },
+};
+
+const COMPARE: Partial<Record<DocKind, string>> = {
+  muhasebe_600: "M01",
+  kdv_beyannamesi: "M03",
+  ba_bs: "M04",
+  royalty: "M05",
+  franchise_raporu: "M06",
+  reklam_fonu: "M07",
+  alis_faturasi: "M08",
+  manuel_liste: "M16",
+};
+
+export type Basis = "en_yuksek" | "yeniden_hesaplama" | DocKind;
+
+export type RecalcMonth = {
+  month: string;
+  declared: number | null;
+  declaredTurnover: number | null;
+  zNet: number | null;
+  zCoverage: number | null;
+  additions: { kind: DocKind | "banka_pos" | "banka_nakit" | "yabanci_pos"; label: string; net: number }[];
+  recalculated: number | null;
+  sources: { kind: DocKind; label: string; net: number; diff: number | null; role: string }[];
+  audited: number | null;
+  auditedSource: string | null;
+  gap: number;
+  additionalTurnover: number;
+  additionalRent: number;
+  findings: RecalcFinding[];
+};
+
+export function recalculate(args: {
+  months: string[];
+  declared: Map<string, MonthDeclared>;
+  z: Map<string, MonthZ>;
+  docs: AuditDoc[];
+  bank: Map<string, MonthBank>;
+  receiptFlags: Map<string, string[]>; // ay → satış sonrası iptal işaretleri
+  structuring: Map<string, number>; // ay → bölünmüş yatırma günü
+  vatRate: number;
+  definition: TurnoverDefinition;
+  termsFor: (month: string) => { minRent: number; tiers: RentTier[] };
+  basis?: Basis;
+}): { months: RecalcMonth[]; totals: { declared: number; audited: number; gap: number; additionalRent: number; findings: number } } {
+  const basis = args.basis ?? "en_yuksek";
+  const tol = (v: number) => Math.max(500, Math.abs(v) * 0.01);
+  const out: RecalcMonth[] = args.months.map((month) => {
+    const d = args.declared.get(month) ?? null;
+    const z = args.z.get(month) ?? null;
+    const docs = args.docs.filter((x) => x.month === month);
+    const bank = args.bank.get(month);
+    const findings: RecalcFinding[] = [];
+    const declaredNet = d?.net ?? null;
+    const flag = (code: string, message: string, gap: number) => findings.push({ code, month, certainty: RECON_RULES[code].certainty, title: RECON_RULES[code].title, message, gap: round2(gap) });
+    const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+
+    // Eklemeler (ÖKC dışı satış ve banka farkları)
+    const additions: RecalcMonth["additions"] = [];
+    for (const doc of docs) {
+      const spec = DOC_KINDS[doc.kind];
+      const net = docNet(doc, args.vatRate);
+      if (net == null) continue;
+      const additive = spec.role === "ek_satis" && (doc.kind !== "paket_servis" || doc.outsideOkc);
+      const cardAdd = doc.kind === "yemek_karti" && doc.outsideOkc;
+      if (additive || cardAdd) additions.push({ kind: doc.kind, label: doc.counterparty ? `${spec.label} (${doc.counterparty})` : spec.label, net: round2(net) });
+    }
+    if (bank?.posOver) additions.push({ kind: "banka_pos", label: "Bankada olup Z'de olmayan kartlı tahsilat", net: round2(bank.posOver / (1 + args.vatRate)) });
+    if (bank?.cashExcess) additions.push({ kind: "banka_nakit", label: "Z nakdini aşan yatırılan nakit", net: round2(bank.cashExcess / (1 + args.vatRate)) });
+    if (bank?.foreignPos) additions.push({ kind: "yabanci_pos", label: "Başka VKN'li POS'tan geçen tahsilat", net: round2(bank.foreignPos / (1 + args.vatRate)) });
+    const addSum = additions.reduce((s, a) => s + a.net, 0);
+    const zCoverage = z && z.openDays > 0 ? Math.min(1, z.days / z.openDays) : null;
+    const recalculated = z && zCoverage != null && zCoverage >= 0.9 ? round2(z.net + addSum) : addSum > 0 && declaredNet != null ? round2(declaredNet + addSum) : null;
+
+    // Bağımsız kaynaklar
+    const sources: RecalcMonth["sources"] = [];
+    const sumBy = (kind: DocKind) => docs.filter((x) => x.kind === kind).reduce<number | null>((s, x) => {
+      const v = docNet(x, args.vatRate);
+      return v == null ? s : (s ?? 0) + v;
+    }, null);
+    for (const kind of Object.keys(COMPARE) as DocKind[]) {
+      let v = sumBy(kind);
+      if (v == null) continue;
+      if (kind === "muhasebe_600") {
+        const ret = sumBy("muhasebe_610");
+        if (ret != null && args.definition.iadeDusulur) v -= ret;
+      }
+      const diff = declaredNet != null ? v - declaredNet : null;
+      sources.push({ kind, label: DOC_KINDS[kind].label, net: round2(v), diff: diff == null ? null : round2(diff), role: DOC_KINDS[kind].role });
+      if (diff != null && diff > tol(declaredNet!)) {
+        const code = COMPARE[kind]!;
+        const strong = kind === "alis_faturasi" && declaredNet! > 0 && v / declaredNet! > 1.3;
+        flag(code, `${DOC_KINDS[kind].label}: ${tl(v)}, beyan ${tl(declaredNet!)} (fark ${tl(diff)}).`, diff);
+        if (strong) findings[findings.length - 1].certainty = "guclu";
+      }
+    }
+
+    // Kontroller
+    const s600 = sumBy("muhasebe_600");
+    const s610 = sumBy("muhasebe_610");
+    if (s600 && s610 != null && d) {
+      const rate610 = s610 / s600;
+      const declRate = d.refunds / Math.max(1, d.net + d.refunds + d.discounts);
+      if (rate610 > Math.max(0.08, declRate * 1.5)) flag("M02", `610 İadeler 600 hesabın %${(rate610 * 100).toFixed(1)}'i; beyandaki iade oranı %${(declRate * 100).toFixed(1)}.`, 0);
+    }
+    for (const doc of docs.filter((x) => x.kind === "paket_servis")) {
+      const net = docNet(doc, args.vatRate) ?? 0;
+      if (doc.outsideOkc && declaredNet != null && z && declaredNet < z.net + net - tol(declaredNet))
+        flag("M09", `${doc.counterparty ?? "Platform"} hakedişi ${tl(net)} (KDV hariç) ÖKC dışında; beyan Z toplamı + platform satışını karşılamıyor.`, Math.min(net, z.net + net - declaredNet));
+    }
+    const meal = docs.filter((x) => x.kind === "yemek_karti").reduce((s, x) => s + x.amount * (x.vatIncluded ? 1 : 1 + args.vatRate), 0);
+    if (meal > 0 && z && meal > z.other + tol(meal)) flag("M10", `Yemek kartı / hediye çeki tahsilatı ${tl(meal)}, Z raporundaki diğer ödemeler ${tl(z.other)}.`, (meal - z.other) / (1 + args.vatRate));
+    if (bank?.posOver) flag("M11", `Bankaya geçen kartlı tahsilat, aynı günlerin Z kart satışını ${tl(bank.posOver)} aşıyor.`, bank.posOver / (1 + args.vatRate));
+    if (bank?.cashExcess) flag("M12", `Bankaya yatırılan nakit, Z raporundaki nakit satışı ${tl(bank.cashExcess)} aşıyor.`, bank.cashExcess / (1 + args.vatRate));
+    if (bank?.foreignPos) flag("M13", `Kiracı dışındaki bir vergi numarasına kayıtlı POS'tan ${tl(bank.foreignPos)} tahsilat.`, bank.foreignPos / (1 + args.vatRate));
+    for (const doc of docs.filter((x) => x.kind === "baska_unvan_fatura")) flag("M14", `${doc.counterparty ?? "Başka şirket"} adına kesilen mağaza satışı: ${tl(docNet(doc, args.vatRate) ?? 0)}.`, docNet(doc, args.vatRate) ?? 0);
+    const eInv = sumBy("e_fatura");
+    if (eInv && declaredNet != null && z && declaredNet < z.net + eInv - tol(declaredNet)) flag("M17", `ÖKC dışı faturalı satış ${tl(eInv)}; beyan Z toplamı + faturaları karşılamıyor.`, z.net + eInv - declaredNet);
+    for (const f of args.receiptFlags.get(month) ?? []) flag("M15", `Fiş dökümü: ${f}.`, 0);
+    const st = args.structuring.get(month);
+    if (st) flag("M18", `${st} gün nakit, bildirim eşiklerinin hemen altında birden fazla parçaya bölünerek yatırılmış.`, 0);
+
+    // Denetim cirosu
+    const candidates: { source: string; value: number }[] = [];
+    if (recalculated != null) candidates.push({ source: "Yeniden hesaplama (Z + ÖKC dışı + banka)", value: recalculated });
+    for (const s of sources) if (s.role === "kaynak") candidates.push({ source: s.label, value: s.net });
+    type Pick = { source: string; value: number } | null;
+    let chosen: Pick = null;
+    if (basis === "en_yuksek") chosen = candidates.reduce<Pick>((a, b) => (!a || b.value > a.value ? b : a), null);
+    else if (basis === "yeniden_hesaplama") chosen = recalculated != null ? candidates[0] : null;
+    else {
+      const s = sources.find((x) => x.kind === basis);
+      chosen = s ? { source: s.label, value: s.net } : null;
+    }
+    const gap = chosen && declaredNet != null ? Math.max(0, chosen.value - declaredNet) : 0;
+    let declaredTurnover: number | null = null;
+    let additionalRent = 0;
+    if (d) {
+      declaredTurnover = contractTurnover({ net: d.net, refunds: d.refunds, discounts: d.discounts }, args.definition);
+      if (gap > 0) {
+        const t = args.termsFor(month);
+        additionalRent = calculateRent(declaredTurnover + gap, t.minRent, t.tiers).payableRent - calculateRent(declaredTurnover, t.minRent, t.tiers).payableRent;
+      }
+    }
+    return {
+      month,
+      declared: declaredNet == null ? null : round2(declaredNet),
+      declaredTurnover: declaredTurnover == null ? null : round2(declaredTurnover),
+      zNet: z ? round2(z.net) : null,
+      zCoverage: zCoverage == null ? null : Math.round(zCoverage * 1000) / 1000,
+      additions,
+      recalculated,
+      sources,
+      audited: chosen ? round2(chosen.value) : null,
+      auditedSource: chosen?.source ?? null,
+      gap: round2(gap),
+      additionalTurnover: round2(gap),
+      additionalRent: round2(additionalRent),
+      findings,
+    };
+  });
+  return {
+    months: out,
+    totals: {
+      declared: round2(out.reduce((s, m) => s + (m.declared ?? 0), 0)),
+      audited: round2(out.reduce((s, m) => s + (m.audited ?? m.declared ?? 0), 0)),
+      gap: round2(out.reduce((s, m) => s + m.gap, 0)),
+      additionalRent: round2(out.reduce((s, m) => s + m.additionalRent, 0)),
+      findings: out.reduce((s, m) => s + m.findings.length, 0),
+    },
+  };
+}

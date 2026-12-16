@@ -8,7 +8,9 @@ veritabanı kullanır; demo hesapları ve kurgusal veri yoktur.
 Demo ile aynı projede ("alert-respect") iki yeni kaynak:
 
 1. **Postgres-pilot**: yeni PostgreSQL veritabanı (demo veritabanından tamamen ayrı).
-2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`pilot`**, "Wait for CI" açık.
+2. **avm-pilot** servisi: GitHub `emrebpm/avm-ciro-denetimi`, dal **`pilot`**, sağlık yolu `/api/v1/saglik`,
+   EU West (Amsterdam). "Wait for CI" kapalı: CI yalnız main'de çalışır ve pilot dalına yalnız CI'dan geçmiş
+   main sürümleri aktarılır.
 
 Servis değişkenleri:
 
@@ -52,8 +54,8 @@ menüden **Hesabım ve şifre** sayfasında değiştirir; unutan kullanıcıya y
 ## Yayın akışı
 
 - `main` → demo (avm.bpmturkey.com), her gönderimde CI geçince.
-- `pilot` → müşteri ortamı. Yalnız denetlenmiş bir main sürümü aktarılır: `git push origin <main-commit>:pilot`
-  (CI o commit için main'de zaten geçmiş olmalı).
+- `pilot` → müşteri ortamı. Yalnız denetlenmiş bir main sürümü aktarılır: `git push origin <main-commit>:pilot`.
+  Railway bu dalda CI beklemez; o commit için main'deki CI geçmeden aktarma yapılmaz.
 - Göçler (drizzle/) geriye uyumlu yazılmalı: pilot veritabanında gerçek veri vardır, `hazirla.ts` veri silmez.
 
 ## Bilinen sınırlar (Faz 2)

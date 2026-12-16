@@ -32,6 +32,7 @@ export const EN: Record<string, string> = {
   Bildirimler: "Notifications",
   "Kiracı karnesi": "Tenant scorecard",
   "Omnikanal satış": "Omnichannel sales",
+  "Denetim planı": "Audit plan",
   "Soru sor": "Ask a question",
   Özet: "Summary",
   "Beyan gir": "Submit report",
@@ -208,6 +209,21 @@ export const EN: Record<string, string> = {
   "Geçen aya ve geçen yılın aynı ayına göre değişim ayrıca gösterilir.": "Change versus last month and the same month last year is also shown.",
   "Uyarı gönderimi engellemez; yalnız yazım hatalarını (fazla ya da eksik sıfır gibi) gönderimden önce yakalar.": "The warning does not block submission; it only catches typos (such as an extra or missing zero) before you submit.",
   "Mağazanın kendi beyan geçmişi": "The store's own reporting history",
+  "Denetim planı: beklenen fayda": "Audit plan: expected benefit",
+  "Fayda = P × Test gücü × max(Bilinen kira etkisi, Maruziyet) × 1,5 yıl": "Benefit = P × Test power × max(Known rent effect, Exposure) × 1.5 years",
+  "P, karnedeki uyum riskidir (en az %2): hiç işaret vermeyen kiracı da eksik beyan edebilir.":
+    "P is the compliance risk from the scorecard (at least 2%): a tenant without any signal may still under-report.",
+  "Maruziyet: kiracı son 12 ayda cirosunun %5'ini beyan dışında bıraksaydı asgari kira ve kademelere göre doğacak ek kira.":
+    "Exposure: the additional rent, under the minimum rent and tiers, if the tenant had left 5% of its sales of the last 12 months unreported.",
+  "Test gücü bulma olasılığıdır: masa başı %30, belge ve mutabakat %55, yerinde gözlem %70, tam denetim %90.":
+    "Test power is the probability of detection: desk review 30%, documents and reconciliation 55%, on-site observation 70%, full audit 90%.",
+  "Maliyet = test günü × denetçi günü ücreti. Fayda maliyetten büyükse en yüksek net faydalı test seçilir.":
+    "Cost = test days × auditor day rate. If the benefit exceeds the cost, the test with the highest net benefit is chosen.",
+  "Kesin işaret en az belge talebi, E notu en az yerinde gözlem, D notu en az masa başı inceleme gerektirir.":
+    "A certain signal requires at least a document request, grade E at least on-site observation, grade D at least a desk review.",
+  "Kapasite aşılırsa oranı düşük kalem daha ucuz teste iner ya da çıkar; plan dışındakilerden rastgele örneklem alınır.":
+    "If capacity is exceeded, items with a low ratio move to a cheaper test or drop out; a random sample is drawn from the rest.",
+  "Kiracı karnesi, sözleşme kademeleri ve vaka geçmişi · src/domain/audit-plan.ts": "Tenant scorecard, lease tiers and case history · src/domain/audit-plan.ts",
 
   /* ---- Ekranlardaki başlıklar ve etiketler ---- */
   "Kiracı unvanı": "Tenant legal name",

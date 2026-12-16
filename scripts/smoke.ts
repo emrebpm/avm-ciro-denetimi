@@ -48,6 +48,8 @@ const PAGES: [string, Permission][] = [
   ["/kiraci-karnesi/6/pdf", "karne.gor"],
   ["/omnikanal", "omnikanal.gor"],
   ["/omnikanal/24", "omnikanal.gor"],
+  ["/denetim-plani", "plan.gor"],
+  ["/denetim-plani?yil=2026", "plan.gor"],
   ["/portal", "portal.gor"],
   ["/portal/beyan", "beyan.gir"],
   ["/portal/excel", "beyan.toplu"],

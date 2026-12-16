@@ -7,6 +7,7 @@ import {
   Activity,
   ArrowRight,
   BarChart3,
+  CalendarRange,
   ClipboardCheck,
   CornerDownLeft,
   Database,
@@ -48,6 +49,7 @@ import { Tour } from "./tour";
 const ICONS = {
   Activity,
   BarChart3,
+  CalendarRange,
   ClipboardCheck,
   Database,
   FileText,

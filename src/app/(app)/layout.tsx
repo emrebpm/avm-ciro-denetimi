@@ -15,6 +15,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
       { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
       { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
+      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
       { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
     ],

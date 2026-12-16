@@ -816,3 +816,60 @@ export const channelSales = pgTable(
   },
   (t) => [uniqueIndex("channel_sales_uq").on(t.unitId, t.month, t.channel, t.source), index("channel_sales_mall_month_idx").on(t.mallId, t.month)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Risk bazlı yıllık denetim planı (göç 0009)                           */
+/* ------------------------------------------------------------------ */
+
+export const planStatusEnum = pgEnum("plan_durumu", ["taslak", "onayli"]);
+export const planTestEnum = pgEnum("plan_testi", ["masa_basi", "belge_mutabakat", "yerinde_gozlem", "tam_denetim"]);
+export const planItemStatusEnum = pgEnum("plan_kalem_durumu", ["planlandi", "devam", "tamamlandi", "iptal"]);
+
+export const auditPlans = pgTable(
+  "audit_plans",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    year: integer("year").notNull(),
+    status: planStatusEnum("status").notNull().default("taslak"),
+    capacityDays: numeric("capacity_days", { precision: 8, scale: 1, mode: "number" }).notNull(),
+    dayRate: money("day_rate").notNull(),
+    sampleRate: numeric("sample_rate", { precision: 5, scale: 4, mode: "number" }).notNull(),
+    note: text("note"),
+    createdBy: integer("created_by"),
+    approvedBy: integer("approved_by"),
+    approvedAt: ts("approved_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("audit_plans_uq").on(t.mallId, t.year)],
+);
+
+export const auditPlanItems = pgTable(
+  "audit_plan_items",
+  {
+    id: serial("id").primaryKey(),
+    planId: integer("plan_id")
+      .notNull()
+      .references(() => auditPlans.id, { onDelete: "cascade" }),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    month: day("month").notNull(),
+    test: planTestEnum("test").notNull(),
+    reason: text("reason").notNull(), // kesin | not | risk | orneklem
+    reasonText: text("reason_text").notNull(),
+    grade: text("grade"),
+    risk: doublePrecision("risk"),
+    expectedBenefit: money("expected_benefit").notNull(),
+    cost: money("cost").notNull(),
+    days: numeric("days", { precision: 6, scale: 1, mode: "number" }).notNull(),
+    status: planItemStatusEnum("status").notNull().default("planlandi"),
+    caseId: integer("case_id").references(() => cases.id),
+    resultNote: text("result_note"),
+    completedAt: ts("completed_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("audit_plan_items_uq").on(t.planId, t.leaseId), index("audit_plan_items_mall_month_idx").on(t.mallId, t.month)],
+);

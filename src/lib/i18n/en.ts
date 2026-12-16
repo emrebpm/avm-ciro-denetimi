@@ -29,6 +29,7 @@ export const EN: Record<string, string> = {
   "Denetim izi": "Audit trail",
   Bildirimler: "Notifications",
   "Kiracı karnesi": "Tenant scorecard",
+  "Omnikanal satış": "Omnichannel sales",
   "Soru sor": "Ask a question",
   Özet: "Summary",
   "Beyan gir": "Submit report",

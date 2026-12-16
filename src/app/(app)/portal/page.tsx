@@ -41,7 +41,6 @@ export default async function PortalHome() {
     <>
       <PageHeader
         title={`Merhaba, ${user.name.split(" ")[0]}`}
-        description="Günlük ciro beyanlarınız, belgeleriniz ve AVM yönetiminden gelen talepler. Beyan süresi iş gününü izleyen gün 12:00'dir."
         actions={
           canEnter ? (
             <>
@@ -78,7 +77,7 @@ export default async function PortalHome() {
       </StatGrid>
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Son 60 gün net ciro" description="Tüm mağazalarınız toplamı (KDV hariç)" />
+          <CardHeader title="Son 60 gün net ciro" description="KDV hariç" />
           <CardBody>
             <TrendChart
               data={trend}
@@ -147,7 +146,7 @@ export default async function PortalHome() {
       </div>
       {s.rent.length ? (
         <Card className="mt-4">
-          <CardHeader title={`${formatMonth(s.lastMonth)} kira hesabı`} description="Asgari kira ile ciro kirasından yüksek olanı ödenir" />
+          <CardHeader title={`${formatMonth(s.lastMonth)} kira hesabı`} />
           <ul className="divide-y divide-line sm:hidden">
             {s.rent.map((r) => (
               <li key={r.unit_code} className="space-y-2 px-4 py-3 text-[13px]">

@@ -22,7 +22,6 @@ export default async function RulesPage() {
     <>
       <PageHeader
         title="Kurallar ve eşikler"
-        description="Çapraz denetim kuralları. Kesin kurallar belgeye dayanır; güçlü ve zayıf kurallar istatistiksel sinyaldir ve risk skoruna ağırlıklarıyla katılır. Eşikler pilot veriyle kalibre edilir."
         meta={run ? <span className="text-[12.5px] text-ink-3">Bulgu sayıları son analizden (#{run.id}, {formatDateTime(run.finishedAt)})</span> : null}
       />
       {canRun ? (

@@ -31,7 +31,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Beyan takibi" description="Kiracıların günlük ciro beyanı: zamanında, geç ve eksik beyanlar; düzeltme talepleri. Beyan saati sözleşmeye göre ertesi gün 12:00'dir." />
+      <PageHeader title="Beyan takibi" />
       <StatGrid className="mb-6">
         <Stat label="Dün beyanı eksik" value={String(t.missingYesterday.length)} hint={t.missingYesterday.slice(0, 3).map((m) => m.brand).join(", ") || "Eksik yok"} upIsGood={false} />
         <Stat label="Geç beyan oranı (30 gün)" value={formatPercent(lateRate)} hint={`${formatNumber(t.month.late)} / ${formatNumber(t.month.total)} beyan`} />
@@ -58,7 +58,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
         </Card>
       ) : (
         <Card>
-          <CardHeader title="Düzeltme talepleri" description="Kiracı, kilitli bir beyan için gerekçe ve belgeyle düzeltme ister; finans onaylarsa yeni sürüm oluşur." />
+          <CardHeader title="Düzeltme talepleri" />
           {corrections.length === 0 ? (
             <EmptyState title="Düzeltme talebi yok" />
           ) : (

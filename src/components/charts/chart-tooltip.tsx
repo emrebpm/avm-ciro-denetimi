@@ -6,7 +6,7 @@ export type TooltipRow = { color?: string; label: string; value: ReactNode; shap
 
 export function TooltipBox({ title, rows }: { title: ReactNode; rows: TooltipRow[] }) {
   return (
-    <div className="min-w-48 rounded-[8px] bg-surface px-3 py-2.5 text-[12px] shadow-[var(--shadow-pop)]">
+    <div className="min-w-48 rounded-[6px] bg-surface px-3 py-2 text-[12px] shadow-[var(--shadow-pop)]">
       <p className="mb-1.5 text-[11.5px] font-medium text-ink-3">{title}</p>
       <ul className="space-y-1">
         {rows.map((r, i) => (

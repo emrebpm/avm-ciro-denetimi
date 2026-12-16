@@ -78,101 +78,73 @@ function initials(name: string) {
     .toLocaleUpperCase("tr");
 }
 
-/** Kenar çubuğunun içeriği: ürün, kapsam seçici, menü ve kullanıcı. Masaüstünde sabit, mobilde çekmecede. */
-function SidebarContent({ sections, productLabel, scope, user, onNavigate }: { sections: NavSection[]; productLabel: string; scope: ReactNode; user: ShellUser; onNavigate?: () => void }) {
+/** Menü listesi: bölüm başlıkları ve bağlantılar. Masaüstünde kenar çubuğunda, mobilde çekmecede. */
+function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?: () => void }) {
   const isActive = useActive();
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-12 items-center gap-2.5 px-4">
-        <LogoMark />
-        <span className="font-display text-[14.5px] font-semibold tracking-[-0.02em] text-ink">{productLabel}</span>
-      </div>
-      <div className="px-3 pt-1 pb-3">{scope}</div>
-      <nav aria-label="Ana menü" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-        {sections.map((s, i) => (
-          <div key={i}>
-            {s.title ? <p className="mb-1 px-2 text-[11.5px] font-medium text-ink-3/90">{s.title}</p> : null}
-            <ul className="space-y-px">
-              {s.items.map((it) => {
-                const Icon = ICONS[it.icon];
-                const active = isActive(it.href);
-                return (
-                  <li key={it.href}>
-                    <Link
-                      href={it.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      className={cn(
-                        "group flex h-8 items-center gap-2.5 rounded-[6px] px-2 text-[13.5px] transition-colors",
-                        active ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgba(14,17,19,0.08),0_0_0_1px_rgba(14,17,19,0.05)]" : "text-ink-2 hover:bg-black/[0.045] hover:text-ink",
-                      )}
-                    >
-                      <Icon className={cn("size-4 shrink-0", active ? "text-ink" : "text-ink-3 group-hover:text-ink-2")} strokeWidth={1.75} aria-hidden />
-                      <span className="flex-1 truncate">{it.label}</span>
-                      {it.badge ? <span className="num rounded-[4px] bg-alarm px-1 text-[11px] font-semibold text-white">{it.badge}</span> : null}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-      <div className="border-t border-black/[0.06] p-3">
-        <div className="flex items-center gap-2.5 rounded-[8px] px-1.5 py-1">
-          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink font-display text-[11.5px] font-semibold text-white">
-            {initials(user.name)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] leading-tight font-medium text-ink">{user.name}</p>
-            <p className="truncate text-[11.5px] leading-tight text-ink-3">{user.role}</p>
-          </div>
-          <form action={logout}>
-            <button type="submit" className="flex size-8 items-center justify-center rounded-[6px] text-ink-3 transition-colors hover:bg-black/[0.05] hover:text-ink" title="Çıkış yap">
-              <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
-              <span className="sr-only">Çıkış yap</span>
-            </button>
-          </form>
+    <nav aria-label="Ana menü" className="space-y-3">
+      {sections.map((s, i) => (
+        <div key={i}>
+          {s.title ? <p className="mb-0.5 px-2 text-[12px] font-semibold text-ink-3">{s.title}</p> : null}
+          <ul>
+            {s.items.map((it) => {
+              const Icon = ICONS[it.icon];
+              const active = isActive(it.href);
+              return (
+                <li key={it.href}>
+                  <Link
+                    href={it.href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "relative flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] text-ink",
+                      active ? "bg-[#818b981f] font-semibold" : "hover:bg-[#818b9814]",
+                    )}
+                  >
+                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-500" /> : null}
+                    <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden />
+                    <span className="flex-1 truncate">{it.label}</span>
+                    {it.badge ? <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2 px-1.5 text-[11px] whitespace-nowrap text-ink-3">
-          <a href={BPM.site} className="font-medium hover:text-ink">
-            BPM Türkiye
-          </a>
-          {user.demo ? (
-            <span className="rounded-[4px] px-1.5 py-px ring-1 ring-black/10 ring-inset" title="Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır">
-              Demo · kurgusal veri
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </div>
+      ))}
+    </nav>
   );
 }
 
-export function Sidebar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; user: ShellUser }) {
+function SidebarFooter({ user }: { user: ShellUser }) {
   return (
-    <div className="hidden w-[244px] shrink-0 lg:block">
-      <aside className="sticky top-0 h-screen">
-        <SidebarContent {...props} />
-      </aside>
+    <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[12px] whitespace-nowrap text-ink-3">
+      <a href={BPM.site} className="hover:text-brand-500 hover:underline">
+        BPM Türkiye
+      </a>
+      {user.demo ? <span title="Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır">Demo ortamı</span> : null}
     </div>
   );
 }
 
-/** Üst çubuk: konum izi, arama (Ctrl K) ve mobilde menü çekmecesi. */
-export function Topbar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; user: ShellUser; canSearchStores: boolean }) {
-  const pathname = usePathname();
+/** Masaüstü kenar çubuğu: üst çubuğun altında, sabit. */
+export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
+  return (
+    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas lg:block">
+      <div className="sticky top-12 flex h-[calc(100vh-48px)] flex-col">
+        <div className="flex-1 overflow-y-auto px-4 py-3">
+          <NavList sections={props.sections} />
+        </div>
+        <SidebarFooter user={props.user} />
+      </div>
+    </aside>
+  );
+}
+
+/** Üst çubuk: ürün adı, kapsam (AVM seçimi), arama (Ctrl K), kullanıcı. Mobilde menü çekmecesini açar. */
+export function Topbar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; drawerScope: ReactNode; user: ShellUser; canSearchStores: boolean }) {
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
-  const isActive = useActive();
-
-  const trail = (() => {
-    for (const s of props.sections) {
-      const it = s.items.find((i) => isActive(i.href));
-      if (it) return { section: s.title, item: it, deeper: pathname !== it.href };
-    }
-    return null;
-  })();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -194,50 +166,65 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
 
   return (
     <>
-      <header data-topbar className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface/90 px-3 backdrop-blur-md sm:px-5 lg:rounded-t-[11px]">
-        <button type="button" onClick={() => setDrawer(true)} className="-ml-1 flex size-8 items-center justify-center rounded-[6px] text-ink-2 hover:bg-[#eef0f2] lg:hidden" aria-label="Menüyü aç">
-          <Menu className="size-[18px]" strokeWidth={1.75} aria-hidden />
+      <header data-topbar className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 bg-nav px-3 text-white sm:px-4">
+        <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 lg:hidden" aria-label="Menüyü aç">
+          <Menu className="size-4" strokeWidth={2} aria-hidden />
         </button>
-        <nav aria-label="Konum" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
-          <span className="lg:hidden">
-            <LogoMark className="size-6" />
-          </span>
-          {trail?.section ? (
-            <>
-              <span className="hidden truncate text-ink-3 sm:inline">{trail.section}</span>
-              <span aria-hidden className="hidden text-line-strong sm:inline">/</span>
-            </>
-          ) : null}
-          {trail ? (
-            trail.deeper ? (
-              <Link href={trail.item.href} className="truncate font-medium text-ink hover:underline hover:underline-offset-[3px]">
-                {trail.item.label}
-              </Link>
-            ) : (
-              <span className="truncate font-medium text-ink">{trail.item.label}</span>
-            )
-          ) : null}
-        </nav>
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap hover:text-nav-ink">
+          <LogoMark className="size-5" />
+          <span className="hidden text-[14px] sm:inline">{props.productLabel}</span>
+        </Link>
+        <span aria-hidden className="hidden text-white/30 md:inline">/</span>
+        <div className="hidden min-w-0 md:block">{props.scope}</div>
+        <div className="flex-1" />
         <button
           type="button"
           onClick={() => setPalette(true)}
-          className="flex h-8 items-center gap-2 rounded-[7px] border border-line bg-surface-2 pr-1.5 pl-2.5 text-[12.5px] text-ink-3 transition-colors hover:border-line-strong hover:text-ink-2 sm:w-64"
+          className="flex h-8 items-center gap-2 rounded-[6px] border border-white/25 px-2 text-[13px] text-nav-ink hover:border-white/45 sm:w-60"
         >
-          <Search className="size-3.5" strokeWidth={2} aria-hidden />
-          <span className="hidden flex-1 text-left sm:inline">Ara veya sayfaya git…</span>
-          <kbd className="hidden rounded-[4px] border border-line bg-surface px-1 font-sans text-[10.5px] font-medium text-ink-3 sm:inline">Ctrl K</kbd>
+          <Search className="size-4" strokeWidth={2} aria-hidden />
+          <span className="hidden flex-1 text-left sm:inline">Ara veya sayfaya git</span>
+          <kbd className="hidden rounded-[4px] border border-white/25 px-1 font-sans text-[11px] sm:inline">Ctrl K</kbd>
           <span className="sr-only sm:hidden">Ara</span>
         </button>
+        <div className="flex items-center gap-2 border-l border-white/15 pl-3">
+          <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-semibold">
+            {initials(props.user.name)}
+          </span>
+          <span className="hidden leading-tight xl:block">
+            <span className="block text-[13px] font-semibold">{props.user.name}</span>
+            <span className="block text-[11px] text-nav-ink">{props.user.role}</span>
+          </span>
+          <form action={logout}>
+            <button type="submit" className="flex size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white" title="Çıkış yap">
+              <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
+              <span className="sr-only">Çıkış yap</span>
+            </button>
+          </form>
+        </div>
       </header>
 
       {drawer ? (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menü">
-          <button type="button" className="absolute inset-0 animate-fade bg-ink/30" onClick={() => setDrawer(false)} aria-label="Menüyü kapat" />
-          <div className="absolute inset-y-0 left-0 w-[284px] max-w-[85vw] animate-fade bg-canvas shadow-[var(--shadow-pop)]">
-            <button type="button" onClick={() => setDrawer(false)} className="absolute top-2 right-2 flex size-8 items-center justify-center rounded-[6px] text-ink-3 hover:bg-black/[0.05]" aria-label="Menüyü kapat">
-              <X className="size-4" aria-hidden />
-            </button>
-            <SidebarContent sections={props.sections} productLabel={props.productLabel} scope={props.scope} user={props.user} onNavigate={() => setDrawer(false)} />
+          <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={() => setDrawer(false)} aria-label="Menüyü kapat" />
+          <div className="absolute inset-y-0 left-0 flex w-[288px] max-w-[85vw] flex-col bg-canvas shadow-[var(--shadow-pop)]">
+            <div className="flex h-12 items-center justify-between border-b border-line px-4">
+              <span className="flex items-center gap-2 text-[14px] font-semibold">
+                <LogoMark className="size-5" /> {props.productLabel}
+              </span>
+              <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[6px] text-ink-3 hover:bg-[#818b9826]" aria-label="Menüyü kapat">
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+            <div className="border-b border-line px-4 py-3">{props.drawerScope}</div>
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              <NavList sections={props.sections} onNavigate={() => setDrawer(false)} />
+            </div>
+            <div className="border-t border-line px-4 py-2.5 text-[13px]">
+              <p className="font-semibold">{props.user.name}</p>
+              <p className="text-[12px] text-ink-3">{props.user.role}</p>
+            </div>
+            <SidebarFooter user={props.user} />
           </div>
         </div>
       ) : null}
@@ -279,8 +266,8 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
   let lastGroup = "";
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Komut menüsü">
-      <button type="button" className="absolute inset-0 animate-fade bg-ink/25" onClick={onClose} aria-label="Kapat" tabIndex={-1} />
-      <div className="relative mx-auto mt-[12vh] w-[calc(100%-24px)] max-w-[560px] animate-rise overflow-hidden rounded-[12px] bg-surface shadow-[var(--shadow-pop)]">
+      <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={onClose} aria-label="Kapat" tabIndex={-1} />
+      <div className="relative mx-auto mt-[12vh] w-[calc(100%-24px)] max-w-[560px] overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-pop)]">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 text-ink-3" aria-hidden />
           <input
@@ -303,7 +290,7 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
               } else if (e.key === "Escape") onClose();
             }}
             placeholder={canSearchStores ? "Sayfa adı ya da mağaza, marka, birim kodu…" : "Sayfa adı…"}
-            className="h-12 flex-1 bg-transparent text-[15px] text-ink placeholder:text-[#8a939b] focus:outline-none focus-visible:outline-none"
+            className="h-12 flex-1 bg-transparent text-[14px] text-ink placeholder:text-[#818b98] focus:outline-none focus-visible:outline-none"
             role="combobox"
             aria-expanded="true"
             aria-controls="komut-listesi"
@@ -328,7 +315,7 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
                   data-i={i}
                   onMouseMove={() => setSel(i)}
                   onClick={() => go(c)}
-                  className={cn("flex h-9 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[13.5px]", i === active ? "bg-[#f0f2f4] text-ink" : "text-ink-2")}
+                  className={cn("relative flex h-9 w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left text-[14px]", i === active ? "bg-[#818b981f] text-ink" : "text-ink-2")}
                 >
                   <Icon className="size-4 text-ink-3" strokeWidth={1.75} aria-hidden />
                   <span className="flex-1 truncate">{c.label}</span>

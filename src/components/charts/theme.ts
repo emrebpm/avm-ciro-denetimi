@@ -1,9 +1,9 @@
 /**
- * Grafik belirteçleri. Ana seri siyah mürekkep, kıyas serisi çelik gri (bağlam rengi).
- * Ek seriler (kobalt, yeşil-mavi, pas) renk körlüğü doğrulamasından birlikte geçer
+ * Grafik belirteçleri. Ana seri mavi, kıyas serisi gri (bağlam rengi), beklenen değer koyu kesikli.
+ * Renkli seriler (mavi, yeşil-mavi, pas) renk körlüğü doğrulamasından birlikte geçer
  * (dataviz validate_palette, tüm çiftler, açık zemin).
  */
-export const SERIES = ["#16191d", "#9aa5ae", "#2b5fd9", "#0d8f6f", "#c2410c", "#16191d", "#2b5fd9", "#d42215"] as const;
-export const INK = { primary: "#0e1113", secondary: "#656e77", grid: "#edf0f2", axis: "#c9d0d6", surface: "#ffffff" };
-export const BAND = "rgba(43, 95, 217, 0.11)";
-export const STATUS = { good: "#0f6e45", warning: "#d39a05", serious: "#e2611b", critical: "#d42215" };
+export const SERIES = ["#0969da", "#8c959f", "#1f2328", "#0d8f6f", "#c2410c", "#1f2328", "#0969da", "#cf222e"] as const;
+export const INK = { primary: "#1f2328", secondary: "#59636e", grid: "#eaeef2", axis: "#d1d9e0", surface: "#ffffff" };
+export const BAND = "rgba(9, 105, 218, 0.10)";
+export const STATUS = { good: "#1a7f37", warning: "#bf8700", serious: "#bc4c00", critical: "#cf222e" };

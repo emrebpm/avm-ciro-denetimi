@@ -73,7 +73,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Gerekçe" description="Vakayı başlatan bulgular ve risk skoru" />
+            <CardHeader title="Gerekçe" />
             <CardBody className="space-y-3">
               {risk ? (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
@@ -113,7 +113,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           </Card>
 
           <Card>
-            <CardHeader title="Zaman çizelgesi" description="Tüm adımlar denetim izine de yazılır" />
+            <CardHeader title="Zaman çizelgesi" />
             <ol className="relative px-5 py-4">
               {events.map((e, i) => (
                 <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
@@ -187,7 +187,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           {canManage ? (
             <>
               <Card>
-                <CardHeader title="Kiracıdan belge iste" description="Talep kiracı portalına düşer" />
+                <CardHeader title="Kiracıdan belge iste" />
                 <CardBody>
                   <ActionForm action={requestDocuments} submitLabel="Talebi gönder">
                     <input type="hidden" name="caseId" value={c.id} />
@@ -240,7 +240,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                 </CardBody>
               </Card>
               <Card>
-                <CardHeader title="Karar ver ve kapat" description="Doğrulanan fark için ek ciro kirası tahakkuku taslak olarak oluşturulur" />
+                <CardHeader title="Karar ver ve kapat" />
                 <CardBody>
                   <ActionForm action={decideCase} submitLabel="Kararı kaydet">
                     <input type="hidden" name="caseId" value={c.id} />

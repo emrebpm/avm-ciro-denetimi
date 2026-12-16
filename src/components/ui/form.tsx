@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export const controlClass =
-  "h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2.5 text-[13.5px] text-ink shadow-[0_1px_1px_rgba(14,17,19,0.03)] transition-[border-color,box-shadow] placeholder:text-[#8a939b] hover:border-[#b9c1c8] focus:border-ink focus:ring-[3px] focus:ring-ink/[0.07] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
+  "h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[14px] text-ink placeholder:text-[#818b98] focus:border-brand-500 focus:shadow-[inset_0_0_0_1px_var(--color-brand-500)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(controlClass, className)} {...props} />;
@@ -37,7 +37,7 @@ export function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="block text-[12.5px] font-medium text-ink-2">
+      <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink">
         {label}
       </label>
       {children}

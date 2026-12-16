@@ -49,7 +49,6 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
     <>
       <PageHeader
         title="Denetim izi"
-        description="Tüm kritik işlemler (giriş, eşik değişikliği, vaka kararı, tahakkuk onayı, düzeltme, veri alımı) yalnız eklenebilir ve SHA-256 hash zinciriyle bağlı bir kayda yazılır. Kayıtlar değiştirilemez ve silinemez."
         actions={
           <LinkButton href={`/api/denetim-izi${action ? `?islem=${action}` : ""}`} prefetch={false}>
             <Download className="size-4" aria-hidden /> CSV

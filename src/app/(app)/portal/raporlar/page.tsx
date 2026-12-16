@@ -22,7 +22,7 @@ export default async function TenantReports({ searchParams }: { searchParams: Se
   const r = await getPeriodReport(user, user.mallIds, g, param(sp, "p"), "magaza");
   return (
     <>
-      <PageHeader title="Raporlarım" description="Beyanlarınızdan türetilen günlük, haftalık, aylık, çeyreklik ve yıllık ciro; geçen yılın aynı dönemiyle (364 gün hizalı) karşılaştırma." />
+      <PageHeader title="Raporlarım" />
       <FilterBar>
         <Segmented active={g} items={GRANS.map((x) => ({ key: x, label: GRANULARITY_LABELS[x], href: `?g=${x}` }))} />
         <ParamSelect name="p" label="Dönem" value={r.period.key} options={periodOptions(g)} />

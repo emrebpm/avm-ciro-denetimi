@@ -1,7 +1,6 @@
 "use client";
 
-import { useId } from "react";
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCompact, formatTL } from "@/lib/format";
 import { INK, SERIES } from "./theme";
 import { Legend, TooltipBox } from "./chart-tooltip";
@@ -23,7 +22,6 @@ export function TrendChart({
   height?: number;
   valueFormat?: "tl" | "number" | "pct";
 }) {
-  const gid = useId().replace(/:/g, "");
   const fmt = (v: number) => (valueFormat === "tl" ? formatTL(v) : valueFormat === "pct" ? `%${v.toFixed(1).replace(".", ",")}` : formatCompact(v));
   const main = series[0];
   return (
@@ -32,13 +30,7 @@ export function TrendChart({
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <defs>
-              <linearGradient id={`tg${gid}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={SERIES[main.slot]} stopOpacity={0.1} />
-                <stop offset="100%" stopColor={SERIES[main.slot]} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke={INK.grid} vertical={false} strokeDasharray="2 3" />
+            <CartesianGrid stroke={INK.grid} vertical={false} />
             <XAxis dataKey="x" tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} minTickGap={16} dy={4} />
             <YAxis tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} tickFormatter={(v) => (valueFormat === "pct" ? `%${v}` : formatCompact(v))} width={64} />
             <Tooltip
@@ -54,14 +46,13 @@ export function TrendChart({
                 ) : null
               }
             />
-            <Area type="monotone" dataKey={main.key} stroke="none" fill={`url(#tg${gid})`} isAnimationActive={false} activeDot={false} connectNulls={false} tooltipType="none" />
             {series
               .slice()
               .reverse()
               .map((s) => (
                 <Line
                   key={s.key}
-                  type="monotone"
+                  type="linear"
                   dataKey={s.key}
                   stroke={SERIES[s.slot]}
                   strokeWidth={s === main ? 2 : 1.5}

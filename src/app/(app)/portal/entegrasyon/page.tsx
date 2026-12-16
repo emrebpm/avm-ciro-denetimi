@@ -22,7 +22,7 @@ export default async function TenantIntegration() {
   const base = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost:3000"}`;
   return (
     <>
-      <PageHeader title="Entegrasyon (API)" description="ERP, POS yazılımı veya yazarkasa üreticinizin beyan ve belgeleri otomatik göndermesi için API anahtarı oluşturun. Otomatik gönderim elle girişe gerek bırakmaz." />
+      <PageHeader title="Entegrasyon (API)" />
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           <Card>

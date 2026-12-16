@@ -37,7 +37,6 @@ export default async function ExcelPage() {
     <>
       <PageHeader
         title="Excel ile yükleme"
-        description="Birden çok gün veya mağaza için beyanları tek dosyayla gönderin. Dosya önce doğrulanır; onayladığınızda beyan olarak işlenir."
         actions={
           <LinkButton href="/api/portal/sablon" prefetch={false}>
             <Download className="size-4" aria-hidden /> Şablonu indir
@@ -46,7 +45,7 @@ export default async function ExcelPage() {
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_1.3fr]">
         <Card>
-          <CardHeader title="1. Dosyayı yükleyin" description="Şablondaki sütun başlıklarını değiştirmeyin; birim kodları sizin için doldurulmuştur" />
+          <CardHeader title="1. Dosyayı yükleyin" />
           <CardBody>
             <UploadForm action={uploadExcel} accept=".xlsx" label="Beyan dosyasını seçin (.xlsx)" />
           </CardBody>

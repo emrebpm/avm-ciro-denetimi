@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/inter-tight";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "AVM Ciro Denetimi", template: "%s · AVM Ciro Denetimi" },
-  description: "AVM kiracılarının günlük ciro beyanlarını toplayan, belgeler ve istatistiksel tahminle çapraz denetleyen platform.",
+  description: "AVM kiracılarının dönemsel ciro beyanlarını toplayan ve belgelerle çapraz denetleyen platform.",
   robots: { index: false, follow: false },
 };
 

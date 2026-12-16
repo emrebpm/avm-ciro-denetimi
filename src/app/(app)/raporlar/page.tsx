@@ -33,7 +33,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
     <>
       <PageHeader
         title="Dönem raporları"
-        description="Günlük beyanlardan türetilen ciro raporu. Geçen yıl kıyası gün hizalıdır (364 gün önce, aynı haftanın günleri); reel değişim TÜFE ile arındırılır."
         actions={
           <LinkButton href={`/api/rapor${qs({})}`} prefetch={false}>
             <Download className="size-4" aria-hidden /> Excel&apos;e aktar
@@ -57,7 +56,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
       </StatGrid>
 
       <Card className="mt-4">
-        <CardHeader title={`${GRANULARITY_LABELS[g]} net ciro eğilimi`} description="Bu dönem ve geçen yılın gün hizalı aynı dönemi" />
+        <CardHeader title={`${GRANULARITY_LABELS[g]} net ciro eğilimi`} />
         <CardBody>
           <TrendChart
             data={r.trend}
@@ -101,7 +100,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                   <TD numeric className="font-medium">{formatTL(x.net)}</TD>
                   <TD numeric>
                     <div className="flex items-center justify-end gap-2">
-                      <div className="h-1.5 w-14 rounded-full bg-[#eef0f2]" aria-hidden>
+                      <div className="h-1.5 w-14 rounded-full bg-[#eff2f5]" aria-hidden>
                         <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, x.share * 100 * (by === "magaza" ? 4 : 1))}%` }} />
                       </div>
                       {formatPercent(x.share)}

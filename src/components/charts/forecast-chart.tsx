@@ -35,7 +35,7 @@ export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; h
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke={INK.grid} vertical={false} strokeDasharray="2 3" />
+            <CartesianGrid stroke={INK.grid} vertical={false} />
             <XAxis dataKey="x" tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} minTickGap={12} />
             <YAxis tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} width={68} />
             <Tooltip
@@ -57,9 +57,9 @@ export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; h
                 );
               }}
             />
-            <Area type="monotone" dataKey="band" stroke="none" fill={BAND} isAnimationActive={false} activeDot={false} />
-            <Line type="monotone" dataKey="expected" stroke={SERIES[2]} strokeWidth={1.5} strokeDasharray="5 3" dot={false} activeDot={false} isAnimationActive={false} />
-            <Line type="monotone" dataKey="declared" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
+            <Area type="linear" dataKey="band" stroke="none" fill={BAND} isAnimationActive={false} activeDot={false} />
+            <Line type="linear" dataKey="expected" stroke={SERIES[2]} strokeWidth={1.5} strokeDasharray="5 3" dot={false} activeDot={false} isAnimationActive={false} />
+            <Line type="linear" dataKey="declared" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
             {hasZ ? <Scatter dataKey="z" fill={SERIES[3]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
             {hasPos ? <Scatter dataKey="pos" fill={SERIES[4]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
           </ComposedChart>

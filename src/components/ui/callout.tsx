@@ -2,32 +2,28 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const styles = {
-  info: { box: "border-line bg-surface-2 text-ink-2", bar: "bg-ink-3" },
-  good: { box: "border-[#cfe7da] bg-good-bg/60 text-[#0b4a2f]", bar: "bg-good" },
-  warn: { box: "border-[#f1e0ab] bg-warn-bg/60 text-[#5a3e00]", bar: "bg-[#d39a05]" },
-  critical: { box: "border-[#f7cbc6] bg-critical-bg/60 text-[#7a140c]", bar: "bg-alarm" },
+  info: "border-[#54aeff66] bg-[#ddf4ff] text-ink",
+  good: "border-[#4ac26b66] bg-[#dafbe1] text-ink",
+  warn: "border-[#d4a72c66] bg-[#fff8c5] text-ink",
+  critical: "border-[#ff818266] bg-[#ffebe9] text-ink",
 };
 
-/** Bilgi kutusu: solda ince renk şeridi, başlık ve kısa metin. */
+/** Bildirim kutusu: açık renkli zemin ve çerçeve, başlık ve kısa metin. */
 export function Callout({ tone = "info", title, children, className }: { tone?: keyof typeof styles; title?: ReactNode; children?: ReactNode; className?: string }) {
-  const s = styles[tone];
   return (
-    <div role={tone === "critical" ? "alert" : undefined} className={cn("relative overflow-hidden rounded-[8px] border py-2.5 pr-4 pl-4 text-[13px]", s.box, className)}>
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", s.bar)} />
-      <div className="min-w-0 space-y-0.5">
-        {title ? <p className="font-semibold text-ink">{title}</p> : null}
-        {children ? <div className="leading-relaxed">{children}</div> : null}
-      </div>
+    <div role={tone === "critical" ? "alert" : undefined} className={cn("rounded-[6px] border px-4 py-3 text-[13px]", styles[tone], className)}>
+      {title ? <p className="font-semibold">{title}</p> : null}
+      {children ? <div className="text-ink-2">{children}</div> : null}
     </div>
   );
 }
 
 export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      {icon ? <div className="mb-3 flex size-9 items-center justify-center rounded-[8px] border border-line bg-surface-2 text-ink-3 [&_svg]:size-4">{icon}</div> : null}
-      <p className="text-[13.5px] font-semibold text-ink">{title}</p>
-      {children ? <div className="mt-1 max-w-md text-[12.5px] text-ink-3">{children}</div> : null}
+    <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
+      {icon ? <div className="mb-2 text-ink-3 [&_svg]:size-6">{icon}</div> : null}
+      <p className="text-[14px] font-semibold text-ink">{title}</p>
+      {children ? <div className="mt-1 max-w-md text-[13px] text-ink-3">{children}</div> : null}
     </div>
   );
 }

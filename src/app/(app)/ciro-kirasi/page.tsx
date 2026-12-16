@@ -36,7 +36,6 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
     <>
       <PageHeader
         title="Ciro kirası"
-        description="Sözleşmedeki asgari kira ve kademeli ciro kirası oranlarıyla hesaplanan tahakkuklar. Finans onayından sonra ERP aktarım dosyası alınır."
         actions={
           canApprove ? (
             <LinkButton href={`/api/erp?tur=${kind}${month ? `&ay=${month}` : ""}`} prefetch={false}>

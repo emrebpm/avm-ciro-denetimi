@@ -70,7 +70,7 @@ export function TrackingMatrix({ dates, rows }: { dates: string[]; rows: MatrixR
                 Mağaza
               </th>
               {dates.map((d) => (
-                <th key={d} scope="col" className={cn("border-b border-line px-1 py-2 text-center text-[12px] font-semibold text-ink-2", dayOfWeek(d) >= 5 && "bg-[#eceff1]")}>
+                <th key={d} scope="col" className={cn("border-b border-line px-1 py-2 text-center text-[12px] font-semibold text-ink-2", dayOfWeek(d) >= 5 && "bg-[#eff2f5]")}>
                   <span className="block text-[11px] font-medium">{DOW[dayOfWeek(d)]}</span>
                   <span className="num">{d.slice(8, 10)}</span>
                 </th>

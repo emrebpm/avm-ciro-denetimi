@@ -16,7 +16,7 @@ import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button, LinkButton } from "@/components/ui/button";
-import { Callout, EmptyState } from "@/components/ui/callout";
+import { EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { controlClass } from "@/components/ui/form";
 import { RuleCodes } from "@/components/domain/rule-codes";
@@ -50,7 +50,6 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
     <>
       <PageHeader
         title="Denetim masası"
-        description="Mağazalar, bulgu olasılığı × tahmini kira kaybı önceliğine göre sıralanır. Belgeye dayalı kesin bulgular en üstte yer alır."
         actions={<LinkButton href="/vakalar">Vakalar</LinkButton>}
       />
 
@@ -198,10 +197,6 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
           </>
         )}
       </Card>
-      <Callout className="mt-4" title="Skor nasıl okunur?">
-        Olasılık, kuralların ağırlıklı birleşimidir: P = 1 − Π(1 − ağırlık × şiddet). Kesin (belgeye dayalı) bulgu skoru en az 90&apos;a çıkarır. Tahmini fark ve
-        kira kaybı yalnız önceliklendirme içindir; ek kira tahakkuku belge veya yerinde denetimle doğrulanan tutar üzerinden yapılır.
-      </Callout>
     </>
   );
 }

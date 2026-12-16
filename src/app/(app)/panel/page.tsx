@@ -74,7 +74,7 @@ export default async function PanelPage() {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Aylık net ciro" description={`${d.today.slice(0, 4)} ile ${Number(d.today.slice(0, 4)) - 1} karşılaştırması · KDV hariç, nominal`} />
+          <CardHeader title="Aylık net ciro" description={`${d.today.slice(0, 4)} / ${Number(d.today.slice(0, 4)) - 1} · KDV hariç`} />
           <CardBody>
             <TrendChart
               data={d.trend}
@@ -99,7 +99,7 @@ export default async function PanelPage() {
             ].map((k, i) => (
               <div key={k.label} className={i ? "border-l border-line px-4 py-3.5 sm:px-5" : "px-4 py-3.5 sm:px-5"}>
                 <p className="text-[12px] text-ink-3">{k.label}</p>
-                <p className="num mt-1 font-display text-[22px] leading-none font-semibold tracking-[-0.025em] text-ink">{k.value}</p>
+                <p className="num mt-1 text-[22px] leading-none font-semibold text-ink">{k.value}</p>
                 <p className={k.alarm ? "mt-1.5 text-[11.5px] font-medium text-critical" : "mt-1.5 text-[11.5px] text-ink-3"}>{k.sub}</p>
               </div>
             ))}
@@ -114,14 +114,13 @@ export default async function PanelPage() {
                     <span aria-hidden className="size-2 rounded-[2px]" style={{ background: RISK_COLOR[l.key] }} />
                     {l.label}
                   </span>
-                  <div className="h-2 rounded-[2px] bg-[#f0f2f4]">
+                  <div className="h-2 rounded-[2px] bg-[#eff2f5]">
                     <div className="h-full rounded-[2px]" style={{ width: `${totalUnits && n > 0 ? Math.max(1.5, (n / totalUnits) * 100) : 0}%`, background: RISK_COLOR[l.key] }} />
                   </div>
                   <span className="num text-right font-semibold text-ink">{n}</span>
                 </div>
               );
             })}
-            <p className="pt-1.5 text-[11.5px] leading-relaxed text-ink-3">Kesin bulgu skoru 90&apos;ın üstüne taşır. İstatistik yalnız önceliklendirir; ek kira tahakkuku belge veya yerinde denetimle yapılır.</p>
           </CardBody>
         </Card>
       </div>
@@ -131,7 +130,6 @@ export default async function PanelPage() {
           <Card>
             <CardHeader
               title="Öncelikli mağazalar"
-              description="Denetim önceliği = bulgu olasılığı × tahmini kira kaybı"
               actions={canAudit ? <LinkButton href="/denetim" size="sm">Tümü</LinkButton> : null}
             />
             {d.topRisks.length ? (
@@ -209,12 +207,12 @@ export default async function PanelPage() {
 
           {activity ? (
             <Card>
-              <CardHeader title="Son vaka hareketleri" description="Vakalarda atılan son adımlar; tamamı denetim izine yazılır" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
+              <CardHeader title="Son vaka hareketleri" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
               {activity.length ? (
                 <ol className="divide-y divide-line">
                   {activity.map((e) => (
                     <li key={e.id}>
-                      <Link href={`/vakalar/${e.case_id}`} className="flex gap-3 px-4 py-2.5 transition-colors hover:bg-[#f8f9fa] sm:px-5">
+                      <Link href={`/vakalar/${e.case_id}`} className="flex gap-3 px-4 py-2.5 transition-colors hover:bg-[#f6f8fa] sm:px-5">
                         <span aria-hidden className={`mt-[6px] size-2 shrink-0 rounded-full ${EVENT_DOT[e.kind] ?? "bg-ink"}`} />
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
@@ -242,7 +240,7 @@ export default async function PanelPage() {
         </div>
 
         <Card>
-          <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · net ciro / kiralanan net m²`} />
+          <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · TL/m²`} />
           <CardBody>
             <BarList
               dense

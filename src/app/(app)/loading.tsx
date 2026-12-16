@@ -1,6 +1,6 @@
 /** Sayfa verisi gelirken gösterilen iskelet: menü ve üst çubuk yerinde kalır, içerik alanı hemen tepki verir. */
 export default function Loading() {
-  const block = "animate-pulse rounded-[5px] bg-[#eceff1] motion-reduce:animate-none";
+  const block = "animate-pulse rounded-[5px] bg-[#eff2f5] motion-reduce:animate-none";
   return (
     <div role="status" aria-live="polite" aria-label="Sayfa yükleniyor">
       <span className="sr-only">Sayfa yükleniyor…</span>

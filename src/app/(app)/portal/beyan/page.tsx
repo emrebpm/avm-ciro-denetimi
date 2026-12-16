@@ -20,7 +20,7 @@ export default async function DeclarePage() {
   const yesterday = addDays(todayIstanbul(), -1);
   return (
     <>
-      <PageHeader title="Günlük beyan" description="Gün sonu (Z raporu) kapandıktan sonra, iş gününü izleyen gün 12:00'ye kadar girin. Tutarları yazarkasa Z raporunuzla aynı tutun." />
+      <PageHeader title="Günlük beyan" />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <Card>
           <CardHeader title="Yeni beyan" />

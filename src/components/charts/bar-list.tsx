@@ -10,7 +10,7 @@ export function BarList({
   items,
   format,
   reference,
-  color = "#16191d",
+  color = "#0969da",
   dense = false,
   asideLabel,
 }: {
@@ -49,7 +49,7 @@ export function BarList({
             {it.label}
             {it.sub && !dense ? <span className="block truncate text-[11.5px] text-ink-3">{it.sub}</span> : null}
           </div>
-          <div className={cn("relative rounded-[2px] bg-[#f0f2f4]", dense ? "h-2" : "h-2.5")}>
+          <div className={cn("relative rounded-[2px] bg-[#eff2f5]", dense ? "h-2" : "h-2.5")}>
             <div className="h-full rounded-[2px]" style={{ width: `${(it.value / max) * 100}%`, background: it.color ?? color, maxWidth: "100%" }} />
             {reference ? <span aria-hidden className="absolute -top-1 bottom-[-4px] border-l-[1.5px] border-dashed border-ink-3" style={{ left: `${(reference.value / max) * 100}%` }} /> : null}
           </div>

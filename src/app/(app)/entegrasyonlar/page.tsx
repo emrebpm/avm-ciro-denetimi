@@ -32,12 +32,11 @@ export default async function IntegrationsPage() {
     <>
       <PageHeader
         title="Entegrasyonlar"
-        description="ÖKC (yazarkasa POS), banka POS ve kiracı ERP sistemlerinden veri alımı. Gelen her kayıt önce değiştirilemez ham katmana yazılır, sonra doğrulanıp işlenir."
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           <Card>
-            <CardHeader title="API anahtarları" description="Kiracı bazında; yalnız kendi mağazalarına veri gönderebilir" />
+            <CardHeader title="API anahtarları" />
             <TableWrap>
               <Table>
                 <THead>
@@ -83,7 +82,7 @@ export default async function IntegrationsPage() {
             </TableWrap>
           </Card>
           <Card>
-            <CardHeader title="Ham kayıt günlüğü" description="Son 25 alım · payload SHA-256 özeti ile" />
+            <CardHeader title="Ham kayıt günlüğü" description="Son 25 alım" />
             <TableWrap>
               <Table>
                 <THead>
@@ -112,7 +111,7 @@ export default async function IntegrationsPage() {
             </TableWrap>
           </Card>
           <Card>
-            <CardHeader title="API belgeleri" description="Kiracı yazılımları ve ÖKC üreticileri için" />
+            <CardHeader title="API belgeleri" />
             <CardBody>
               <ApiDocs baseUrl={base} />
             </CardBody>
@@ -120,7 +119,7 @@ export default async function IntegrationsPage() {
         </div>
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Cihaz simülatörü" description="Demo: seçilen cihazdan API ile aynı yoldan Z raporu / POS gün sonu gönderir" />
+            <CardHeader title="Cihaz simülatörü" />
             <CardBody>
               <ActionForm action={simulateDevice} submitLabel="Gönder" resetOnSuccess={false}>
                 <Field label="Cihaz" htmlFor="dev">

@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 
 type Mall = { id: number; name: string; city: string | null };
 
-/** Kenar çubuğundaki AVM seçici: portföy ya da tek AVM. Seçim çerez olarak saklanır. */
-export function MallSwitcher({ malls, value }: { malls: Mall[]; value: string }) {
+/** AVM seçici: portföy ya da tek AVM. Seçim çerez olarak saklanır. Üst çubukta koyu, çekmecede açık görünür. */
+export function MallSwitcher({ malls, value, variant = "panel" }: { malls: Mall[]; value: string; variant?: "header" | "panel" }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
@@ -30,10 +30,12 @@ export function MallSwitcher({ malls, value }: { malls: Mall[]; value: string })
   const options = [{ value: "tum", label: "Tüm AVM'ler", sub: `Portföy · ${malls.length} AVM` }, ...malls.map((m) => ({ value: String(m.id), label: m.name, sub: m.city ?? "" }))];
 
   if (malls.length < 2) {
-    return (
-      <div className="rounded-[8px] border border-line-strong/70 bg-surface px-2.5 py-2">
-        <p className="truncate text-[13px] font-medium text-ink">{malls[0]?.name}</p>
-        <p className="truncate text-[11.5px] text-ink-3">{malls[0]?.city}</p>
+    return variant === "header" ? (
+      <span className="truncate text-[14px] font-semibold">{malls[0]?.name}</span>
+    ) : (
+      <div>
+        <p className="truncate text-[14px] font-semibold text-ink">{malls[0]?.name}</p>
+        <p className="truncate text-[12px] text-ink-3">{malls[0]?.city}</p>
       </div>
     );
   }
@@ -46,20 +48,18 @@ export function MallSwitcher({ malls, value }: { malls: Mall[]; value: string })
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         disabled={pending}
-        className="flex w-full items-center gap-2.5 rounded-[8px] border border-line-strong/70 bg-surface px-2.5 py-2 text-left shadow-[0_1px_1px_rgba(14,17,19,0.04)] transition-colors hover:border-line-strong disabled:opacity-60"
+        className={cn(
+          "flex items-center gap-1.5 rounded-[6px] text-left disabled:opacity-60",
+          variant === "header" ? "h-8 px-2 text-[14px] font-semibold text-white hover:bg-white/10" : "h-8 w-full border border-line-strong bg-surface-2 px-2 text-[14px] text-ink hover:bg-[#eff2f5]",
+        )}
       >
-        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-[#eef0f2] font-display text-[11px] font-bold text-ink-2">
-          {current ? current.name.slice(0, 2).toLocaleUpperCase("tr") : malls.length}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium text-ink">{current?.name ?? "Tüm AVM'ler"}</span>
-          <span className="block truncate text-[11.5px] text-ink-3">{current ? current.city : `Portföy · ${malls.length} AVM`}</span>
-        </span>
-        <ChevronsUpDown className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{current?.name ?? "Tüm AVM'ler"}</span>
+        {!current ? <span className={cn("num text-[12px] font-normal", variant === "header" ? "text-nav-ink" : "text-ink-3")}>{malls.length} AVM</span> : null}
+        <ChevronsUpDown className={cn("size-3.5 shrink-0", variant === "header" ? "text-nav-ink" : "text-ink-3")} aria-hidden />
         <span className="sr-only">AVM seçimini değiştir</span>
       </button>
       {open ? (
-        <ul role="listbox" aria-label="AVM seçimi" className="absolute inset-x-0 top-full z-40 mt-1 animate-fade rounded-[8px] bg-surface p-1 shadow-[var(--shadow-pop)]">
+        <ul role="listbox" aria-label="AVM seçimi" className={cn("absolute top-full z-40 mt-1 rounded-[6px] bg-surface p-1 text-ink shadow-[var(--shadow-pop)]", variant === "header" ? "left-0 w-64" : "inset-x-0")}>
           {options.map((o) => (
             <li key={o.value}>
               <button
@@ -70,11 +70,11 @@ export function MallSwitcher({ malls, value }: { malls: Mall[]; value: string })
                   setOpen(false);
                   if (o.value !== value) start(() => setMallFilter(o.value));
                 }}
-                className={cn("flex w-full items-center gap-2 rounded-[5px] px-2 py-1.5 text-left hover:bg-[#f1f3f5]", o.value === value && "bg-[#f1f3f5]")}
+                className={cn("flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left hover:bg-[#818b9814]", o.value === value && "bg-[#818b981f]")}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-ink">{o.label}</span>
-                  <span className="block truncate text-[11.5px] text-ink-3">{o.sub}</span>
+                  <span className="block truncate text-[14px] text-ink">{o.label}</span>
+                  <span className="block truncate text-[12px] text-ink-3">{o.sub}</span>
                 </span>
                 {o.value === value ? <Check className="size-3.5 text-ink" aria-hidden /> : null}
               </button>

@@ -29,7 +29,7 @@ export default async function RequestsPage() {
   const today = todayIstanbul();
   return (
     <>
-      <PageHeader title="Talepler" description="AVM yönetiminin, sözleşmedeki denetim maddesi kapsamında sizden istediği belgeler. Süresinde yanıtlanan talepler genellikle başka işlem gerektirmez." />
+      <PageHeader title="Talepler" />
       {list.length === 0 ? (
         <Card>
           <EmptyState title="Talep yok" icon={<Inbox className="size-6" aria-hidden />}>

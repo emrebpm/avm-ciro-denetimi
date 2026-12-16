@@ -25,7 +25,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
 
   return (
     <>
-      <PageHeader title="Vakalar" description="Denetim vakaları: belge talebi, yerinde denetim ve karar. Her adım değiştirilemez denetim izine yazılır." />
+      <PageHeader title="Vakalar" />
       <StatGrid className="mb-6">
         <Stat label="Açık vaka" value={String(counts.open)} />
         <Stat label="Kapanan vaka" value={String(counts.closed)} />

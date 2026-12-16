@@ -21,7 +21,7 @@ export default async function UsersPage() {
   const mallName = new Map(malls.map((m) => [m.id, m.name]));
   return (
     <>
-      <PageHeader title="Kullanıcılar" description="Rol bazlı yetki: AVM tarafı rolleri ve kiracı rolleri. Kiracı kullanıcıları yalnız kendi mağazalarının verisini görür (veritabanı düzeyinde zorlanır)." />
+      <PageHeader title="Kullanıcılar" />
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <Card>
           <TableWrap>

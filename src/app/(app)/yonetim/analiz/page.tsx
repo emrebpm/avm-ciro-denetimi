@@ -24,7 +24,6 @@ export default async function ModelPage() {
     <>
       <PageHeader
         title="Model doğrulama"
-        description="Tahmini ciro modeli geriye dönük (genişleyen pencere) test edilir: her ay yalnız o aydan önceki veriyle tahmin edilir ve beyanla karşılaştırılır. Bulgu çıkan mağaza-aylar doğrulama dışında tutulur."
         meta={run ? <Badge>{run.modelVersion}</Badge> : null}
       />
       <StatGrid>
@@ -41,13 +40,13 @@ export default async function ModelPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="%90 aralık kapsaması" description="Beyanın tahmin aralığına düşme oranı" />
+          <CardHeader title="%90 aralık kapsaması" />
           <CardBody>
             <TrendChart data={byMonth.map((m) => ({ x: x(m.month), xLabel: formatMonth(m.month), cov: m.coverage * 100 }))} series={[{ key: "cov", label: "Kapsama (%)", slot: 2 }]} valueFormat="pct" height={220} />
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Model ağırlıkları" description="Aylara göre ortalama (ağırlık = 1 / geriye dönük hata)" />
+          <CardHeader title="Model ağırlıkları" />
           <CardBody>
             <TrendChart
               data={byMonth.map((m) => ({ x: x(m.month), xLabel: formatMonth(m.month), peer: m.peer * 100, traffic: m.traffic * 100, regression: m.regression * 100 }))}

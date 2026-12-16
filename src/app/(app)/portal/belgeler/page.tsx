@@ -20,7 +20,6 @@ export default async function EvidencePage() {
     <>
       <PageHeader
         title="Belgeler"
-        description="Z raporu ve banka POS gün sonu, beyanlarınızın doğruluğunu kanıtlar. Yazarkasa veya ERP entegrasyonu kurulduysa belgeler otomatik gelir; değilse buradan girebilirsiniz."
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_1.1fr]">
         <Card>

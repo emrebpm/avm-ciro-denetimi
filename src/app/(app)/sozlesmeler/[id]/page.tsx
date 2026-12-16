@@ -77,7 +77,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
             </div>
           </Card>
           <Card>
-            <CardHeader title="Kira koşulları geçmişi" description="Asgari kira ve ciro kirası kademeleri; eski koşullar silinmez" />
+            <CardHeader title="Kira koşulları geçmişi" />
             <TableWrap>
               <Table>
                 <THead>
@@ -113,7 +113,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
             </TableWrap>
           </Card>
           <Card>
-            <CardHeader title="Kayıtlı cihazlar" description="ÖKC (yazarkasa) ve banka POS terminalleri; belge eşleştirmesinde kullanılır" />
+            <CardHeader title="Kayıtlı cihazlar" />
             <TableWrap>
               <Table>
                 <THead>
@@ -141,7 +141,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
         <div className="space-y-4">
           {current ? (
             <Card>
-              <CardHeader title="Kira hesaplayıcı" description="Güncel koşullarla" />
+              <CardHeader title="Kira hesaplayıcı" />
               <CardBody>
                 <RentCalculator minRent={current.min_rent_monthly} tiers={current.tiers} initial={avgMonthly} />
               </CardBody>
@@ -149,7 +149,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
           ) : null}
           {canEdit ? (
             <Card>
-              <CardHeader title="Yeni kira koşulu" description="Ör. yıllık TÜFE artışı veya ek protokol" />
+              <CardHeader title="Yeni kira koşulu" />
               <CardBody>
                 <ActionForm action={addLeaseTerm} submitLabel="Koşulu kaydet">
                   <input type="hidden" name="leaseId" value={l.id} />

@@ -43,7 +43,6 @@ export default async function ExternalPage({ searchParams }: { searchParams: Sea
     <>
       <PageHeader
         title="Dış veri kaynakları"
-        description="Tahmini ciro ve kurallarda kullanılan dış veriler. Sayaç arızası gibi bilinen sorunlu günler modelden otomatik çıkarılır; veri sorunu mağazaya alarm olarak yansımaz."
       />
       <LinkTabs active={tab} items={TABS.map((t) => ({ ...t, href: `?sekme=${t.key}` }))} />
       {tab === "ziyaretci" ? <Footfall user={user} ids={ids} malls={malls} /> : null}
@@ -88,14 +87,14 @@ async function Footfall({ user, ids, malls }: { user: U; ids: number[]; malls: {
         <Stat label="Otopark / ziyaretçi" value={formatPercent(tot ? park / tot : null)} hint="Araçla gelen ziyaretçi göstergesi" />
       </StatGrid>
       <Card>
-        <CardHeader title="Günlük ziyaretçi" description={`${formatDate(f.from)} – ${formatDate(f.to)} · sayaç arızalı günler boş bırakılır`} />
+        <CardHeader title="Günlük ziyaretçi" description={`${formatDate(f.from)} – ${formatDate(f.to)}`} />
         <CardBody>
           <TrendChart data={rowsFoot} series={series} valueFormat="number" height={240} />
         </CardBody>
       </Card>
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Saatlik yoğunluk" description="Son 8 hafta, saat başı ortalama giriş (koyu = yoğun)" />
+          <CardHeader title="Saatlik yoğunluk" description="Son 8 hafta" />
           <CardBody className="overflow-x-auto">
             <table className="text-[11px]">
               <thead>
@@ -139,7 +138,7 @@ async function Footfall({ user, ids, malls }: { user: U; ids: number[]; malls: {
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title="Sayaç veri kalitesi" description="Sıfır veya donmuş okumalar otomatik işaretlenir, tahminde yerine emsal günlerden değer atanır" />
+        <CardHeader title="Sayaç veri kalitesi" />
         {f.anomalies.length ? (
           <TableWrap>
             <Table>
@@ -222,7 +221,7 @@ async function Indices({ user, canEdit }: { user: U; canEdit: boolean }) {
       <div className="space-y-4">
         {canEdit ? (
           <Card>
-            <CardHeader title="Endeks değeri gir" description="AYD değerleri yalnız grafik olarak yayımlandığı için elle girilir" />
+            <CardHeader title="Endeks değeri gir" />
             <CardBody>
               <ActionForm action={upsertSeries} submitLabel="Kaydet">
                 <Field label="Seri" htmlFor="code">
@@ -261,7 +260,7 @@ async function Weather({ user, ids }: { user: U; ids: number[] }) {
   const w = await getWeather(user, ids);
   return (
     <Card>
-      <CardHeader title="Günlük hava durumu" description="Son 3 hafta · yağış ve kar, regresyon modelinde ziyaretçi ve ciro etkisi olarak kullanılır" />
+      <CardHeader title="Günlük hava durumu" description="Son 3 hafta" />
       <TableWrap>
         <Table>
           <THead>
@@ -307,7 +306,7 @@ async function CalendarTab({ user, ids, malls, canEdit }: { user: U; ids: number
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
       <Card>
-        <CardHeader title="Takvim olayları" description="Bayram, arefe, okul tatili, kampanya ve AVM etkinlikleri; modelde özellik olarak kullanılır (maaş günleri gizli)" />
+        <CardHeader title="Takvim olayları" />
         <TableWrap>
           <Table>
             <THead>

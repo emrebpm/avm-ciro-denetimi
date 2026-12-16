@@ -135,18 +135,17 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           <Card>
             <CardHeader
               title={view === "gunluk" ? `${formatMonth(d.month)} günlük beyan ve tahmin` : "Aylık beyan, beklenen ciro ve belgeler"}
-              description="Beyan, tahmin aralığının altında kalırsa ya da Z raporu / banka POS beyanın üstüne çıkarsa bulgu oluşur."
             />
             <CardBody>
               <ForecastChart data={view === "gunluk" ? dailyPoints : monthlyPoints} height={360} />
             </CardBody>
           </Card>
           <Card className="xl:hidden">
-            <CardHeader title={formatMonth(d.month)} description="Beyan, beklenen ciro ve belge kapsamı" />
+            <CardHeader title={formatMonth(d.month)} />
             <CardBody className="space-y-3 text-[13px]">
               <div>
                 <p className="text-[12px] text-ink-3">Beyan (net, KDV hariç)</p>
-                <p className="num mt-0.5 font-display text-[24px] leading-none font-semibold tracking-[-0.02em] text-ink">{formatTL(cur?.declared)}</p>
+                <p className="num mt-0.5 text-[24px] leading-none font-semibold text-ink">{formatTL(cur?.declared)}</p>
                 {cur?.lower != null && cur.upper != null && cur.expected != null ? (
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
@@ -182,7 +181,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           <Card>
             <CardHeader
               title="Bulgular"
-              description={`${formatMonth(d.month)} ve önceki 5 ay · aynı kural tek satırda, aylarıyla`}
+              description={`${formatMonth(d.month)} ve önceki 5 ay`}
               actions={findingGroups.length ? <span className="text-[12px] text-ink-3">{findingGroups.length} kural · {d.findings.length} bulgu</span> : null}
             />
             {findingGroups.length === 0 ? (
@@ -229,7 +228,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             )}
           </Card>
           <Card>
-            <CardHeader title="Aylık özet" description="Beyan ile belgeler: Z raporu net toplamı ve banka POS kart tahsilatının KDV hariç karşılığı" />
+            <CardHeader title="Aylık özet" />
             <TableWrap>
               <Table className="[&_td]:px-3 [&_th]:px-3">
                 <THead>
@@ -276,11 +275,11 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
 
         <div className="space-y-4">
           <Card className="hidden xl:block">
-            <CardHeader title={formatMonth(d.month)} description="Beyan, beklenen ciro ve belge kapsamı" />
+            <CardHeader title={formatMonth(d.month)} />
             <CardBody className="space-y-3 text-[13px]">
               <div>
                 <p className="text-[12px] text-ink-3">Beyan (net, KDV hariç)</p>
-                <p className="num mt-0.5 font-display text-[24px] leading-none font-semibold tracking-[-0.02em] text-ink">{formatTL(cur?.declared)}</p>
+                <p className="num mt-0.5 text-[24px] leading-none font-semibold text-ink">{formatTL(cur?.declared)}</p>
                 {cur?.lower != null && cur.upper != null && cur.expected != null ? (
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
@@ -315,7 +314,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           </Card>
           {cur?.weights ? (
             <Card>
-              <CardHeader title="Tahmin bileşenleri" description={cur.cold_start ? "Soğuk başlangıç: 90 günden kısa geçmiş" : "Ağırlıklar geriye dönük hata (MAE) ile belirlenir"} />
+              <CardHeader title="Tahmin bileşenleri" description={cur.cold_start ? "90 günden kısa geçmiş" : undefined} />
               <CardBody className="space-y-2.5 text-[13px]">
                 <Component label="Emsal m² modeli" value={cur.peer} weight={cur.weights.peer} />
                 <Component label="Ziyaretçi zinciri" hint="trafik × dönüşüm × sepet" value={cur.traffic} weight={cur.weights.traffic} />
@@ -406,7 +405,7 @@ function Component({ label, hint, value, weight }: { label: string; hint?: strin
         <span className="num font-medium">{value != null ? formatTL(value) : "—"}</span>
       </div>
       <div className="mt-1 flex items-center gap-2">
-        <div className="h-1.5 flex-1 rounded-full bg-[#eef0f2]">
+        <div className="h-1.5 flex-1 rounded-full bg-[#eff2f5]">
           <div className="h-full rounded-full bg-ink" style={{ width: `${Math.round(weight * 100)}%` }} />
         </div>
         <span className="num w-10 text-right text-[12px] text-ink-3">{formatPercent(weight, 0)}</span>

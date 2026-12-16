@@ -797,6 +797,7 @@ export const rentPayments = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+<<<<<<< HEAD
 /* İstatistiksel testler, saha testleri ve belge mutabakatı            */
 /* Bu tablolar yalnız AVM tarafına açıktır (RLS: app.tenant_ids = '*'). */
 /* ------------------------------------------------------------------ */
@@ -944,4 +945,36 @@ export const bankLines = pgTable(
     description: text("description").notNull().default(""),
   },
   (t) => [index("bank_lines_unit_date_idx").on(t.unitId, t.txnDate)],
+=======
+/* Omnikanal satış                                                     */
+/* ------------------------------------------------------------------ */
+
+export const omniChannelEnum = pgEnum("omni_kanal", ["tikla_al", "magazadan_gonderim", "magazada_siparis", "qr_siparis", "paket_servis", "online_iade_magazada", "online_genel"]);
+
+/**
+ * Kanal bazında aylık satış dökümü (e-ticaret altyapısı, platform raporu ya da kiracı dökümü).
+ * `inDeclaration`: tutar kiracının aylık beyanına dahil mi (iade kanalında: beyandan düşülmüş mü).
+ */
+export const channelSales = pgTable(
+  "channel_sales",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    month: day("month").notNull(),
+    channel: omniChannelEnum("channel").notNull(),
+    orderCount: integer("order_count").notNull().default(0),
+    gross: money("gross").notNull().default(0),
+    refunds: money("refunds").notNull().default(0),
+    net: money("net").notNull(),
+    inDeclaration: boolean("in_declaration").notNull(),
+    source: text("source").notNull(), // eticaret_api | platform_raporu | kiraci_dokumu | denetci
+    note: text("note"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("channel_sales_uq").on(t.unitId, t.month, t.channel, t.source), index("channel_sales_mall_month_idx").on(t.mallId, t.month)],
+>>>>>>> origin/main
 );

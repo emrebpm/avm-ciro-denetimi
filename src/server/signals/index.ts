@@ -3,6 +3,7 @@ import type { Tx } from "@/db/scoped";
 import type { ControlSignal } from "@/domain/signals/types";
 import { findingsProvider } from "./findings";
 import { fieldProvider, statTestsProvider } from "./audit";
+import { omnichannelProvider } from "./omnichannel";
 
 export type SignalQuery = { orgId: number; mallIds: number[]; from: string; to: string };
 
@@ -17,6 +18,7 @@ export const SIGNAL_PROVIDERS: { key: string; provider: SignalProvider }[] = [
   { key: "kural", provider: findingsProvider },
   { key: "istatistik", provider: statTestsProvider },
   { key: "saha", provider: fieldProvider },
+  { key: "omnikanal", provider: omnichannelProvider },
 ];
 
 /**

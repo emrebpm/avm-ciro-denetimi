@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Dices, FileCheck2, FolderOpen, Info } from "lucide-react";
 import { getCurrentUser, requirePermission } from "@/lib/auth/session";
@@ -21,6 +22,8 @@ import { Callout, EmptyState } from "@/components/ui/callout";
 import { ForecastChart, type ForecastPoint } from "@/components/charts/forecast-chart";
 import { BAND } from "@/components/charts/theme";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
+import { HowCalc } from "@/components/ui/how-calc";
+import { tx } from "@/components/ui/tx-node";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -72,6 +75,41 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
         b.items.length - a.items.length,
     );
   const deviation = cur?.expected && cur.declared != null ? cur.declared / cur.expected - 1 : null;
+  // "Nasıl hesaplandı?" açıklamaları: bu ayın gerçek rakamlarıyla.
+  const fmtOrDash = (v: number | null | undefined) => (v != null ? formatTL(v) : "—");
+  const explainExpected = cur?.weights ? (
+    <HowCalc
+      topic="tahmini_ciro"
+      rows={[
+        { label: "Emsal m² modeli", value: `${fmtOrDash(cur.peer)} × ${formatPercent(cur.weights.peer, 0)}` },
+        { label: "Ziyaretçi zinciri", value: `${fmtOrDash(cur.traffic)} × ${formatPercent(cur.weights.traffic, 0)}` },
+        { label: "Mevsimsel model", value: `${fmtOrDash(cur.regression)} × ${formatPercent(cur.weights.regression, 0)}` },
+        { label: "Beklenen ciro", value: fmtOrDash(cur.expected), strong: true },
+        ...(cur.lower != null && cur.upper != null ? [{ label: "%90 tahmin aralığı", value: `${formatTLCompact(cur.lower)} – ${formatTLCompact(cur.upper)}` }] : []),
+      ]}
+    />
+  ) : null;
+  const explainDeviation =
+    deviation != null ? (
+      <HowCalc
+        topic="sapma"
+        rows={[
+          { label: "Beyan (net)", value: fmtOrDash(cur?.declared) },
+          { label: "Beklenen ciro", value: fmtOrDash(cur?.expected) },
+          { label: "Sapma", value: formatPercent(deviation, 1, true), strong: true },
+        ]}
+      />
+    ) : null;
+  const explainLoss = d.risk ? (
+    <HowCalc
+      topic="kira_kaybi"
+      rows={[
+        { label: "Beyan (net)", value: fmtOrDash(cur?.declared) },
+        { label: "Tahmini ciro farkı", value: formatTL(d.risk.est_turnover_gap) },
+        { label: "Tahmini kira kaybı", value: formatTL(d.risk.est_rent_loss), strong: true },
+      ]}
+    />
+  ) : null;
   const declStatus = !cur || cur.declared == null ? "Verilmedi" : `${cur.late ? "Geç" : "Zamanında"}${cur.submitted_at ? ` · ${formatDateTime(cur.submitted_at)}` : ""}${cur.version && cur.version > 1 ? ` · v${cur.version}` : ""}`;
   const canCase = can(user.role, "vaka.yonet");
   const openForMonth = d.cases.find((c) => c.month <= d.month && c.month_to >= d.month);
@@ -133,8 +171,8 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
               </div>
-              <Row label="Beklenen ciro" value={formatTL(cur?.expected)} />
-              <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} />
+              <Row label="Beklenen ciro" value={formatTL(cur?.expected)} explain={explainExpected} />
+              <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} explain={explainDeviation} />
               <Row label="Aylık beyan" value={declStatus} />
               <p className="pt-1 text-[12px] text-ink-3">Belge kapsamı (gün)</p>
               <div className="-mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
@@ -156,7 +194,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                     <RiskMeter value={d.risk.probability} />
                   </div>
                   <Row label="Tahmini ciro farkı" value={formatTL(d.risk.est_turnover_gap)} />
-                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong />
+                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong explain={explainLoss} />
                 </div>
               ) : null}
             </CardBody>
@@ -322,8 +360,8 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                   <RangeStrip lower={cur.lower} upper={cur.upper} expected={cur.expected} declared={cur.declared} />
                 ) : null}
               </div>
-              <Row label="Beklenen ciro" value={formatTL(cur?.expected)} />
-              <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} />
+              <Row label="Beklenen ciro" value={formatTL(cur?.expected)} explain={explainExpected} />
+              <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} explain={explainDeviation} />
               <Row label="Aylık beyan" value={declStatus} />
               <p className="pt-1 text-[12px] text-ink-3">Belge kapsamı (gün)</p>
               <div className="-mt-2 grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-line bg-line text-center">
@@ -345,7 +383,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                     <RiskMeter value={d.risk.probability} />
                   </div>
                   <Row label="Tahmini ciro farkı" value={formatTL(d.risk.est_turnover_gap)} />
-                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong />
+                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong explain={explainLoss} />
                 </div>
               ) : null}
             </CardBody>
@@ -378,7 +416,22 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                     ))}
                   </ul>
                 </div>
-                {term ? <Row label="Ciro kirası eşiği" value={formatTL(breakpoint(term.min_rent_monthly, term.tiers))} /> : null}
+                {term ? (
+                  <Row
+                    label="Ciro kirası eşiği"
+                    value={formatTL(breakpoint(term.min_rent_monthly, term.tiers))}
+                    explain={
+                      <HowCalc
+                        topic="esik_ciro"
+                        rows={[
+                          { label: "Asgari kira (aylık)", value: formatTL(term.min_rent_monthly) },
+                          ...term.tiers.map((tier) => ({ label: `≥ ${formatTL(tier.from)}`, value: formatPercent(tier.rate, 1) })),
+                          { label: "Eşik ciro", value: formatTL(breakpoint(term.min_rent_monthly, term.tiers)), strong: true },
+                        ]}
+                      />
+                    }
+                  />
+                ) : null}
                 <Row label="Belge protokolü (Z/POS)" value={h.document_protocol ? "Var" : "Yok"} />
                 <Row label="Aylık beyan süresi" value={`İzleyen ayın ${h.declaration_due_day ?? 10}. günü`} />
                 <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
@@ -423,10 +476,13 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   );
 }
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Row({ label, value, strong, explain }: { label: string; value: string; strong?: boolean; explain?: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="text-ink-3">{label}</span>
+      <span className="flex items-center gap-1 text-ink-3">
+        {tx(label)}
+        {explain}
+      </span>
       <span className={`num text-right ${strong ? "font-semibold text-ink" : "text-ink-2"}`}>{value}</span>
     </div>
   );

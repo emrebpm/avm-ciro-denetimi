@@ -7,8 +7,9 @@ import { GRADE_LABEL, GRADE_TONE, type Grade, type Scorecard, type Tone } from "
  * Karne işaretleri. Durum her zaman üç yolla verilir: renk, şekil ve yazı.
  * İyi ●, izlenmeli ▲, ciddi ◆, kritik ■, nötr ○ (renk körlüğünde de ayırt edilir).
  */
-export const TONE_COLOR: Record<Tone, string> = { good: "#1a7f37", neutral: "#8c959f", warn: "#9a6700", serious: "#bc4c00", critical: "#cf222e" };
-const TONE_BG: Record<Tone, string> = { good: "#dafbe1", neutral: "#f6f8fa", warn: "#fff8c5", serious: "#fff1e5", critical: "#ffebe9" };
+// Tema değişkenleri: koyu temada da okunur kalır (globals.css).
+export const TONE_COLOR: Record<Tone, string> = { good: "var(--color-good)", neutral: "var(--color-ink-3)", warn: "var(--color-warn)", serious: "var(--color-serious)", critical: "var(--color-critical)" };
+const TONE_BG: Record<Tone, string> = { good: "var(--color-good-bg)", neutral: "var(--color-hover-soft)", warn: "var(--color-warn-bg)", serious: "var(--color-serious-bg)", critical: "var(--color-critical-bg)" };
 const TONE_SHAPE: Record<Tone, string> = { good: "●", neutral: "○", warn: "▲", serious: "◆", critical: "■" };
 export const TONE_LABEL: Record<Tone, string> = { good: "Olağan", neutral: "Bilgi", warn: "İzlenmeli", serious: "Ciddi", critical: "Kritik" };
 
@@ -66,7 +67,7 @@ export function ScoreBar({ score, tone, wide = false }: { score: number; tone: T
 /** Açık zeminli durum etiketi (uyarı listeleri için). */
 export function TonePill({ tone, children, href }: { tone: Tone; children: ReactNode; href?: string }) {
   const body = (
-    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 text-[12px] leading-[20px]" style={{ borderColor: `${TONE_COLOR[tone]}55`, background: TONE_BG[tone] }}>
+    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 text-[12px] leading-[20px]" style={{ borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 35%, transparent)`, background: TONE_BG[tone] }}>
       <span aria-hidden style={{ color: TONE_COLOR[tone] }}>
         {TONE_SHAPE[tone]}
       </span>

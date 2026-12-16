@@ -20,6 +20,8 @@ import { EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { controlClass } from "@/components/ui/form";
 import { RuleCodes } from "@/components/domain/rule-codes";
+import { HowCalc } from "@/components/ui/how-calc";
+import { Tx } from "@/components/ui/tx";
 
 export const metadata = { title: "Denetim masası" };
 
@@ -55,7 +57,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
 
       <StatGrid>
         <Stat label="İncelenmesi önerilen" value={String(summary.kritik + summary.yuksek + summary.orta)} hint={`${summary.kritik} kritik · ${summary.yuksek} yüksek · ${summary.orta} orta`} />
-        <Stat label="Tahmini kira etkisi" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, risk puanı ≥ 30`} />
+        <Stat label="Tahmini kira etkisi" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, risk puanı ≥ 30`} explain={<HowCalc topic="denetim_onceligi" />} />
         <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" />
         <Stat label="Vakası açılmış" value={`${summary.with_case} / ${summary.total}`} hint="Bu ay için" />
       </StatGrid>
@@ -132,10 +134,18 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                 <THead>
                   <tr>
                     <TH>Mağaza</TH>
-                    <TH>Risk</TH>
+                    <TH>
+                      <span className="inline-flex items-center gap-1">
+                        <Tx>Risk</Tx> <HowCalc topic="risk_olasiligi" />
+                      </span>
+                    </TH>
                     <TH>Bulgular</TH>
                     <TH numeric>Beyan</TH>
-                    <TH numeric>Kira etkisi</TH>
+                    <TH numeric>
+                      <span className="inline-flex items-center gap-1">
+                        <Tx>Kira etkisi</Tx> <HowCalc topic="kira_kaybi" />
+                      </span>
+                    </TH>
                     <TH className="text-right">Vaka</TH>
                   </tr>
                 </THead>

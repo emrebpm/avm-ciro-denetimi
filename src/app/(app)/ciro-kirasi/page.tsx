@@ -18,6 +18,7 @@ import { LinkButton } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { ActionForm } from "@/components/forms/action-form";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
+import { HowCalc } from "@/components/ui/how-calc";
 
 export const metadata = { title: "Ciro kirası" };
 
@@ -66,7 +67,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
         </FilterBar>
       ) : null}
       <StatGrid className="mb-4">
-        <Stat label="Toplam ödenecek kira" value={formatTLCompact(totals.payable)} hint={`${list.length} sözleşme${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
+        <Stat label="Toplam ödenecek kira" explain={<HowCalc topic="ciro_kirasi" />} value={formatTLCompact(totals.payable)} hint={`${list.length} sözleşme${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
         <Stat label="Asgari kiranın üstündeki ciro kirası" value={formatTLCompact(totals.extra)} hint={`${overMin} sözleşmede eşik aşıldı`} />
         <Stat label="Onay bekleyen" value={String(totals.draft)} hint={totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar"} />
         <Stat label="Onaylı, aktarılmamış · ERP'ye aktarılan" value={`${totals.approved} · ${totals.exported}`} hint={kind === "denetim_farki" ? "Tahsilat bilgisi ERP'den gelmez" : undefined} />

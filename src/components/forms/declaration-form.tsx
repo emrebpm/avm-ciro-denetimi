@@ -10,6 +10,7 @@ import { AMOUNT_HINT, parseAmount } from "@/lib/number";
 import { PERIOD_LABELS, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
 import type { PortalState } from "@/server/actions/portal";
 import { CorrectionDialog, type CorrectionTarget } from "./correction-dialog";
+import { DeclarationCheck } from "./declaration-check";
 
 /** Seçilebilir dönemler: bitmiş son 24 ay, son 8 çeyrek, son 3 yıl (yeniden eskiye). */
 function periodOptions(type: PeriodType, today: string): string[] {
@@ -276,6 +277,7 @@ export function DeclarationForm({
               {calc.payOk ? "" : ` · fark ${formatTL(calc.paid - calc.gross, 2)}; tahsilat net + KDV'ye eşit olmalı (en çok %1 sapma)`}
             </p>
           </fieldset>
+          <DeclarationCheck type={type} start={start} net={calc.net} receipts={calc.n.fisAdedi} history={declared.filter((d) => d.code === unit)} />
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <button disabled={pending || calc.blocking} className={buttonClass("primary", "md")}>
               {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}

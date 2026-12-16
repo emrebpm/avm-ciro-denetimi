@@ -5,37 +5,45 @@ const tl2 = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY",
 const num0 = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
 const num1 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const num2 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const numUpTo2 = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
+
+/** Tek eksi işareti (−, U+2212) ve "eksi sıfır" yok: −0,0 yerine 0,0. */
+function signed(text: string): string {
+  const t = text.replace(/^-/, "−");
+  return /^−[^1-9]*$/.test(t) ? t.slice(1) : t;
+}
 
 export const formatTL = (v: number | null | undefined, digits: 0 | 2 = 0) =>
-  v == null || Number.isNaN(v) ? "—" : (digits === 2 ? tl2 : tl0).format(v);
+  v == null || Number.isNaN(v) ? "—" : signed((digits === 2 ? tl2 : tl0).format(v));
 
 export const formatNumber = (v: number | null | undefined, digits: 0 | 1 | 2 = 0) =>
-  v == null || Number.isNaN(v) ? "—" : (digits === 0 ? num0 : digits === 1 ? num1 : num2).format(v);
+  v == null || Number.isNaN(v) ? "—" : signed((digits === 0 ? num0 : digits === 1 ? num1 : num2).format(v));
 
 /** Kısa biçim: 12,4 mn ₺ / 845 bin ₺ */
 export function formatTLCompact(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
   const abs = Math.abs(v);
-  if (abs >= 1e9) return `${num1.format(v / 1e9)} mr ₺`;
-  if (abs >= 1e6) return `${num1.format(v / 1e6)} mn ₺`;
-  if (abs >= 1e3) return `${num0.format(v / 1e3)} bin ₺`;
-  return `${num0.format(v)} ₺`;
+  if (abs >= 1e9) return `${signed(numUpTo2.format(v / 1e9))} mr ₺`;
+  if (abs >= 1e6) return `${signed(num1.format(v / 1e6))} mn ₺`;
+  if (abs >= 1e3) return `${signed(num0.format(v / 1e3))} bin ₺`;
+  return `${signed(num0.format(v))} ₺`;
 }
 
 export function formatCompact(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
   const abs = Math.abs(v);
   const trim = (x: string) => x.replace(/,0$/, "");
-  if (abs >= 1e9) return `${trim(num1.format(v / 1e9))} mr`;
-  if (abs >= 1e6) return `${trim(num1.format(v / 1e6))} mn`;
-  if (abs >= 1e3) return `${num0.format(v / 1e3)} bin`;
-  return num0.format(v);
+  if (abs >= 1e9) return `${signed(numUpTo2.format(v / 1e9))} mr`;
+  if (abs >= 1e6) return `${signed(trim(num1.format(v / 1e6)))} mn`;
+  if (abs >= 1e3) return `${signed(num0.format(v / 1e3))} bin`;
+  return signed(num0.format(v));
 }
 
 export function formatPercent(v: number | null | undefined, digits: 0 | 1 = 1, signed = false): string {
   if (v == null || Number.isNaN(v) || !Number.isFinite(v)) return "—";
   const s = (digits === 0 ? num0 : num1).format(Math.abs(v) * 100);
-  const sign = v < 0 ? "−" : signed && v > 0 ? "+" : "";
+  const zero = !/[1-9]/.test(s);
+  const sign = zero ? "" : v < 0 ? "−" : signed && v > 0 ? "+" : "";
   return `${sign}%${s}`;
 }
 

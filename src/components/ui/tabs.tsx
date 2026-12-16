@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /** Bağlantı tabanlı sekmeler (durum URL'de tutulur, paylaşılabilir). */
 export function LinkTabs({ items, active }: { items: { key: string; label: string; href: string; count?: number }[]; active: string }) {
   return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {items.map((t) => (
         <Link
           key={t.key}

@@ -13,14 +13,21 @@ export type ReportRow = {
   label: string;
   sub?: string;
   unitId?: number;
-  net: number;
-  netLy: number;
+  /** Dönemde hiç beyan yoksa null ("Beyan yok"); geçerli sıfır beyan 0'dır. */
+  net: number | null;
+  netLy: number | null;
   m2: number;
   receipts: number;
   change: number | null;
   realChange: number | null;
   perM2: number | null;
-  share: number;
+  share: number | null;
+  /** Dönemde verilen ve beklenen aylık beyan sayısı (sözleşme ayları). */
+  declared: number;
+  expected: number;
+  status: "tam" | "eksik" | "beyan_yok";
+  /** Kapanmış vakalarda doğrulanan ek ciro (dönemle kesişen vakalar). */
+  verified: number;
 };
 
 /** Rapor dönemleri aylık beyandan türetildiği için yalnız ay, çeyrek ve yıl. */
@@ -49,8 +56,9 @@ function cpiAvg(series: Map<string, number>, months: string[]): number | null {
 
 /**
  * Dönem raporu: aylık beyanlardan türetilir (çeyrek ve yıl, ayların toplamıdır). Geçen yıl kıyası
- * takvim ayıyla yapılır; reel değişim kategori TÜFE'si ile hesaplanır. Devam eden dönem son beyan
- * edilen ayda kesilir.
+ * takvim ayıyla ve yalnız iki dönemin tüm aylarını beyan etmiş mağazalarla yapılır; reel değişim satırda
+ * ve toplamda kategori TÜFE'si ile hesaplanır. Beyanı olmayan sözleşme "Beyan yok" satırı olarak listelenir.
+ * Devam eden dönem son beyan edilen ayda kesilir.
  */
 export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam: Granularity, keyParam: string | undefined, by: Breakdown) {
   const g: Granularity = REPORT_GRANULARITIES.includes(gParam) ? gParam : "ay";
@@ -74,24 +82,54 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
     const labelExpr =
       by === "magaza" ? sql`min(b.name)` : by === "kategori" ? sql`min(c.name)` : by === "avm" ? sql`min(m.name)` : sql`min(m.name) || ' · ' || case when min(u.floor) = 0 then 'Zemin kat' when min(u.floor) < 0 then (-min(u.floor))::text || '. bodrum' else min(u.floor)::text || '. kat' end`;
     const subExpr = by === "magaza" ? sql`min(m.name) || ' · ' || min(u.code) || ' · ' || min(c.name)` : sql`null`;
-    const data = await rows<{ key: string; label: string; sub: string | null; unit_id: number | null; cpi: string; net: number; net_ly: number; receipts: number; m2: number }>(
+    const M = eachMonth(from, to).length;
+    const data = await rows<{
+      key: string; label: string; sub: string | null; unit_id: number | null; cpi: string;
+      net: number | null; net_ly: number | null; receipts: number; m2: number; declared: number; expected: number;
+      lfl_net: number; lfl_ly: number; lfl_units: number; verified: number;
+    }>(
       tx,
-      sql`with s as (
+      sql`with mo as (select generate_series(${from}::date, ${to}::date, interval '1 month')::date as m),
+          ex as (
+            select l.unit_id, l.id as lease_id, count(*)::int as expected
+            from leases l join mo on mo.m between date_trunc('month', l.start_date)::date and l.end_date
+            where ${mallIn("l.mall_id", mallIds)} group by 1, 2
+          ),
+          s as (
             select d.unit_id, d.lease_id,
                    sum(d.net) filter (where d.period_start between ${from} and ${to}) as net,
                    sum(d.net) filter (where d.period_start between ${ly.from} and ${ly.to}) as net_ly,
-                   sum(d.receipt_count) filter (where d.period_start between ${from} and ${to}) as receipts
+                   sum(d.receipt_count) filter (where d.period_start between ${from} and ${to}) as receipts,
+                   count(*) filter (where d.period_start between ${from} and ${to})::int as n_cur,
+                   count(*) filter (where d.period_start between ${ly.from} and ${ly.to})::int as n_ly
             from declarations d
             where d.is_current and d.period_type = 'aylik' and (d.period_start between ${from} and ${to} or d.period_start between ${ly.from} and ${ly.to}) and ${mallIn("d.mall_id", mallIds)}
             group by d.unit_id, d.lease_id
+          ),
+          v as (
+            select unit_id, sum(additional_turnover)::float8 as verified from cases
+            where status = 'kapandi' and decision in ('dogrulandi', 'kismen_dogrulandi') and month <= ${to} and coalesce(month_to, month) >= ${from} and ${mallIn("mall_id", mallIds)}
+            group by unit_id
+          ),
+          base as (
+            select coalesce(s.unit_id, ex.unit_id) as unit_id, coalesce(s.lease_id, ex.lease_id) as lease_id, s.net, s.net_ly, s.receipts,
+                   coalesce(s.n_cur, 0) as n_cur, coalesce(s.n_ly, 0) as n_ly, coalesce(ex.expected, 0) as expected
+            from s full join ex on ex.unit_id = s.unit_id and ex.lease_id = s.lease_id
+            where coalesce(s.n_cur, 0) > 0 or coalesce(ex.expected, 0) > 0
           )
           select ${groupExpr} as key, ${labelExpr} as label, ${subExpr} as sub, ${by === "magaza" ? sql`min(u.id)` : sql`null`} as unit_id,
                  ${by === "kategori" || by === "magaza" ? sql`min(coalesce(c.cpi_code,'tufe_genel'))` : sql`'tufe_genel'`} as cpi,
-                 coalesce(sum(s.net),0)::float8 as net, coalesce(sum(s.net_ly),0)::float8 as net_ly, coalesce(sum(s.receipts),0)::float8 as receipts,
-                 coalesce(sum(u.net_m2) filter (where s.net is not null),0)::float8 as m2
-          from s join units u on u.id = s.unit_id join malls m on m.id = u.mall_id
-          join leases l on l.id = s.lease_id join brands b on b.id = l.brand_id join categories c on c.id = b.category_id
-          group by 1 order by net desc`,
+                 sum(base.net)::float8 as net, sum(base.net_ly)::float8 as net_ly, coalesce(sum(base.receipts),0)::float8 as receipts,
+                 coalesce(sum(u.net_m2) filter (where base.n_cur > 0),0)::float8 as m2,
+                 sum(base.n_cur)::int as declared, sum(base.expected)::int as expected,
+                 coalesce(sum(base.net) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_net,
+                 coalesce(sum(base.net_ly) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_ly,
+                 count(*) filter (where base.n_cur = ${M} and base.n_ly = ${M})::int as lfl_units,
+                 coalesce(sum(v.verified),0)::float8 as verified
+          from base join units u on u.id = base.unit_id join malls m on m.id = u.mall_id
+          join leases l on l.id = base.lease_id join brands b on b.id = l.brand_id join categories c on c.id = b.category_id
+          left join v on v.unit_id = base.unit_id
+          group by 1 order by sum(base.net) desc nulls last`,
     );
 
     const cpiRows = await rows<{ code: string; period: string; value: number }>(tx, sql`select code, period::text, value from external_series where code like 'tufe_%'`);
@@ -112,31 +150,52 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
     // m² verimliliği aylık karşılığa çevrilir (dönemdeki ay sayısı)
     const months = Math.max(1, monthsCur.length);
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
-    const total = data.reduce((s, r) => s + r.net, 0);
+    const total = data.reduce((s, r) => s + (r.net ?? 0), 0);
+    // Değişim yalnız iki dönemin tüm aylarını beyan etmiş mağazalarla (karşılaştırılabilir kapsam) hesaplanır.
+    // Reel değişim satırda ve toplamda aynı yöntemle: her satır kendi kategori TÜFE'siyle arındırılır.
+    let lflNet = 0, lflLy = 0, lflReal = 0, lflUnits = 0;
     const list: ReportRow[] = data.map((r) => {
-      const change = r.net_ly > 0 ? r.net / r.net_ly - 1 : null;
+      const change = r.lfl_ly > 0 ? r.lfl_net / r.lfl_ly - 1 : null;
       const def = deflator(r.cpi);
+      if (r.lfl_ly > 0 && def) {
+        lflNet += r.lfl_net;
+        lflLy += r.lfl_ly;
+        lflReal += r.lfl_net / def;
+        lflUnits += r.lfl_units;
+      }
+      const status: ReportRow["status"] = r.declared === 0 ? "beyan_yok" : r.declared < r.expected ? "eksik" : "tam";
       return {
         key: r.key,
         label: r.label,
         sub: r.sub ?? undefined,
         unitId: r.unit_id ?? undefined,
-        net: r.net,
+        net: r.declared > 0 ? (r.net ?? 0) : null,
         netLy: r.net_ly,
         m2: r.m2,
         receipts: r.receipts,
         change,
         realChange: change != null && def ? (1 + change) / def - 1 : null,
-        perM2: r.m2 > 0 ? r.net / r.m2 / months : null,
-        share: total > 0 ? r.net / total : 0,
+        perM2: r.declared > 0 && r.m2 > 0 ? (r.net ?? 0) / r.m2 / months : null,
+        share: r.declared > 0 && total > 0 ? (r.net ?? 0) / total : null,
+        declared: r.declared,
+        expected: r.expected,
+        status,
+        verified: r.verified,
       };
     });
     const totNet = total;
-    const totLy = data.reduce((s, r) => s + r.net_ly, 0);
+    const totLy = data.reduce((s, r) => s + (r.net_ly ?? 0), 0);
     const totM2 = data.reduce((s, r) => s + r.m2, 0);
     const totReceipts = data.reduce((s, r) => s + r.receipts, 0);
     const totDef = deflator("tufe_genel");
-    const totalsChange = totLy > 0 ? totNet / totLy - 1 : null;
+    const totalsChange = lflLy > 0 ? lflNet / lflLy - 1 : null;
+    const coverage = {
+      declared: data.reduce((s, r) => s + r.declared, 0),
+      expected: data.reduce((s, r) => s + r.expected, 0),
+      missingRows: list.filter((r) => r.status !== "tam").length,
+      lflUnits,
+      verified: data.reduce((s, r) => s + r.verified, 0),
+    };
 
     // Eğilim: son N dönem (bu yıl / geçen yıl)
     const n = g === "ay" ? 12 : g === "ceyrek" ? 8 : 3;
@@ -173,13 +232,14 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
         net: totNet,
         netLy: totLy,
         change: totalsChange,
-        realChange: totalsChange != null && totDef ? (1 + totalsChange) / totDef - 1 : null,
+        realChange: lflLy > 0 ? lflReal / lflLy - 1 : null,
         perM2: totM2 > 0 ? totNet / totM2 / months : null,
         receipts: totReceipts,
         basket: totReceipts > 0 ? totNet / totReceipts : null,
         cpiChange: totDef ? totDef - 1 : null,
       },
       trend,
+      coverage,
     };
   });
 }

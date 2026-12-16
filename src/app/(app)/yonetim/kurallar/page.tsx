@@ -42,7 +42,7 @@ export default async function RulesPage() {
                     <span className="font-mono text-[13px] font-semibold text-ink-2">{r.code}</span>
                     <span className="text-[15px] font-semibold">{r.name}</span>
                     <CertaintyBadge certainty={r.certainty} />
-                    {r.phase !== "MVP" ? <Badge>{r.phase}</Badge> : null}
+                    {r.phase !== "MVP" ? <Badge>Planlanan</Badge> : null}
                     {!r.enabled ? <Badge tone="warn">Kapalı</Badge> : null}
                   </div>
                   <p className="mt-1.5 text-[13px] text-ink-2">{r.description}</p>
@@ -76,7 +76,7 @@ export default async function RulesPage() {
                         <input type="checkbox" name="enabled" defaultChecked={r.enabled} className="size-4 accent-ink" /> Etkin
                       </label>
                     </div>
-                    <Input name="reason" placeholder="Değişiklik gerekçesi (denetim izine yazılır)" className="h-8 text-[13px]" />
+                    <Input name="reason" required minLength={5} placeholder="Değişiklik gerekçesi (zorunlu, denetim izine yazılır)" className="h-8 text-[13px]" aria-label="Değişiklik gerekçesi" />
                   </ActionForm>
                 ) : (
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-1 self-start rounded-[var(--radius-control)] bg-surface-2 p-3 text-[12.5px]">

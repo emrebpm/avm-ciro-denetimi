@@ -14,6 +14,40 @@ import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 
 export const metadata = { title: "Denetim izi" };
 
+const ACTION_LABELS: Record<string, string> = {
+  "analiz.calistir": "Analiz çalıştırıldı",
+  "api_anahtari.iptal": "API anahtarı iptal",
+  "api_anahtari.olustur": "API anahtarı oluşturuldu",
+  "belge.pos_gun_sonu": "POS gün sonu girildi",
+  "belge.z_raporu": "Z raporu girildi",
+  "beyan.gonder": "Beyan gönderildi",
+  "denetim_izi.disa_aktar": "Denetim izi dışa aktarıldı",
+  "dis_veri.endeks": "Endeks verisi güncellendi",
+  "dis_veri.takvim": "Takvim güncellendi",
+  "duzeltme.onayla": "Düzeltme onaylandı",
+  "duzeltme.reddet": "Düzeltme reddedildi",
+  "duzeltme.talep": "Düzeltme talebi",
+  "entegrasyon.simulasyon": "Entegrasyon denemesi",
+  "excel.onayla": "Excel onaylandı",
+  "excel.reddet": "Excel iptal edildi",
+  "excel.yukle": "Excel yüklendi",
+  "kullanici.olustur": "Kullanıcı oluşturuldu",
+  "kural.guncelle": "Kural güncellendi",
+  "sozlesme.kosul_ekle": "Sözleşme koşulu eklendi",
+  "tahakkuk.erp_aktar": "ERP'ye aktarıldı",
+  "tahakkuk.onayla": "Tahakkuk onaylandı",
+  "talep.yanitla": "Belge talebi yanıtlandı",
+  "vaka.ac": "Vaka açıldı",
+  "vaka.belge_iste": "Belge istendi",
+  "vaka.karar": "Vaka kararı",
+  "vaka.yerinde_denetim": "Yerinde denetim",
+  "oturum.giris": "Oturum açıldı",
+  "oturum.ac": "Oturum açıldı",
+  "oturum.kapat": "Oturum kapandı",
+  "oturum.cikis": "Oturum kapandı",
+  "oturum.basarisiz": "Başarısız giriş",
+};
+
 const PREFIX_LABELS: Record<string, string> = {
   oturum: "Oturum",
   vaka: "Vaka",
@@ -99,7 +133,9 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
                     </p>
                   </TD>
                   <TD>
-                    <Badge tone={a.action.includes("basarisiz") ? "critical" : "neutral"}>{a.action}</Badge>
+                    <span title={a.action}>
+                      <Badge tone={a.action.includes("basarisiz") ? "critical" : "neutral"}>{ACTION_LABELS[a.action] ?? a.action}</Badge>
+                    </span>
                   </TD>
                   <TD className="text-[12.5px] text-ink-2">
                     {a.entity}

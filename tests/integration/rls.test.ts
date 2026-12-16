@@ -54,6 +54,21 @@ run("RLS ile kiracı ve AVM yalıtımı", () => {
     expect(seen.map((r) => r.tenant_id)).toEqual([a.tenant_id]);
   });
 
+  it("yüklenen belge yalnız kendi kiracısına görünür ve uygulama rolüyle değiştirilemez", async () => {
+    const scopeA = { org: a.org_id, malls: String(a.mall_id), tenants: String(a.tenant_id), units: "*" };
+    const [f] = await scoped(scopeA, (tx) =>
+      tx<{ id: number }[]>`insert into stored_files (mall_id, tenant_id, unit_id, sha256, file_name, mime, size_bytes, content)
+        values (${a.mall_id}, ${a.tenant_id}, ${a.unit_id}, 'test', 'test.pdf', 'application/pdf', 4, ${Buffer.from("test")}) returning id`,
+    );
+    const [other] = await scoped({ org: a.org_id, malls: `${a.mall_id},${b.mall_id}`, tenants: String(b.tenant_id), units: "*" }, (tx) =>
+      tx`select count(*)::int as n from stored_files where id = ${f.id}`,
+    );
+    expect(other.n).toBe(0);
+    await expect(scoped(scopeA, (tx) => tx`update stored_files set file_name = 'x.pdf' where id = ${f.id}`)).rejects.toThrow();
+    await expect(scoped(scopeA, (tx) => tx`delete from stored_files where id = ${f.id}`)).rejects.toThrow();
+    await owner`delete from stored_files where id = ${f.id}`;
+  });
+
   it("kiracı başka kiracının birimini sorgulasa da boş sonuç alır", async () => {
     const [r] = await scoped({ org: a.org_id, malls: `${a.mall_id},${b.mall_id}`, tenants: String(a.tenant_id), units: "*" }, (tx) =>
       tx`select count(*)::int as n from declarations where unit_id = ${b.unit_id}`,

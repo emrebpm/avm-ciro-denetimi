@@ -13,7 +13,8 @@ import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 
 export const metadata = { title: "Raporlarım" };
 
-const GRANS: Granularity[] = ["gun", "hafta", "ay", "ceyrek", "yil"];
+// Beyan aylık olduğu için günlük ve haftalık kırılım yok (aynı aylık rakamı gösteriyordu).
+const GRANS: Granularity[] = ["ay", "ceyrek", "yil"];
 
 export default async function TenantReports({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("portal.gor");
@@ -33,7 +34,7 @@ export default async function TenantReports({ searchParams }: { searchParams: Se
       </p>
       <StatGrid cols={3}>
         <Stat label="Net ciro" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel="geçen yıla göre" />
-        <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`TÜFE ${formatPercent(r.totals.cpiChange, 1, true)}`} />
+        <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint="Kategori TÜFE'siyle arındırılmış" />
         <Stat label="Ortalama sepet" value={formatTL(r.totals.basket)} hint={`${formatNumber(r.totals.receipts)} fiş`} />
       </StatGrid>
       <Card className="mt-4">
@@ -61,7 +62,7 @@ export default async function TenantReports({ searchParams }: { searchParams: Se
                     <span className="font-medium">{x.label}</span>
                     <p className="text-[12px] text-ink-3">{x.sub}</p>
                   </TD>
-                  <TD numeric className="font-medium">{formatTL(x.net)}</TD>
+                  <TD numeric className="font-medium">{x.net == null ? <span className="text-critical">Beyan yok</span> : formatTL(x.net)}</TD>
                   <TD numeric>{formatTL(x.netLy)}</TD>
                   <TD numeric>{formatPercent(x.change, 1, true)}</TD>
                   <TD numeric>{formatTL(x.perM2)}</TD>

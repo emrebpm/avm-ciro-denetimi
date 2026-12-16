@@ -84,7 +84,7 @@ export function EvidenceForm({ action, devices, defaultDate }: { action: (s: Por
       <label className="block text-[13px]">
         <span className="mb-1.5 block font-medium text-ink-2">Taranmış rapor (isteğe bağlı)</span>
         <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" className="text-[12.5px]" />
-        <span className="mt-1 block text-[12px] text-ink-3">MVP&apos;de dosya adı kaydedilir; OCR ile otomatik okuma Faz 2&apos;de.</span>
+        <span className="mt-1 block text-[12px] text-ink-3">PDF, JPG veya PNG, en çok 5 MB. Dosya değiştirilemez biçimde saklanır; değerleri yukarıya rapordan aktarın.</span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <button disabled={pending} className={buttonClass("primary", "md")}>

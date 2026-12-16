@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { getDashboard } from "@/server/queries/dashboard";
-import { formatDate, formatDateTime, formatMonth, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -23,9 +23,9 @@ export const metadata = { title: "Genel bakış" };
 
 const LEVELS = [
   { key: "kritik", label: "Kritik", hint: "Kesin bulgu (belgeye dayalı)" },
-  { key: "yuksek", label: "Yüksek", hint: "Olasılık 60-89" },
-  { key: "orta", label: "Orta", hint: "Olasılık 30-59" },
-  { key: "dusuk", label: "Düşük", hint: "Olasılık < 30" },
+  { key: "yuksek", label: "Yüksek", hint: "Risk puanı 60-89" },
+  { key: "orta", label: "Orta", hint: "Risk puanı 30-59" },
+  { key: "dusuk", label: "Düşük", hint: "Risk puanı 30'un altında" },
 ] as const;
 
 const EVENT_DOT: Record<string, string> = { karar: "bg-good", kiraci_yaniti: "bg-[#2b5fd9]", belge_talebi: "bg-ink-3", olusturuldu: "bg-ink" };
@@ -39,6 +39,18 @@ export default async function PanelPage() {
   const scopeLabel = ids.length === malls.length && malls.length > 1 ? "Portföy (tüm AVM'ler)" : malls.filter((m) => ids.includes(m.id)).map((m) => m.name).join(", ");
   const totalUnits = d.distribution.reduce((s, x) => s + x.n, 0);
   const aydPerM2 = d.ayd?.value;
+  const canRent = can(user.role, "kira.gor");
+  const missingDecl = d.kpi.expected - d.kpi.declared;
+  const queueLoss = d.certainQueue.reduce((s, q) => s + q.rent_loss, 0);
+  const todo = [
+    canAudit && d.certainQueue.length
+      ? { key: "kesin", label: "Vakası açılmamış kesin bulgu", n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
+      : null,
+    missingDecl > 0 ? { key: "eksik", label: `${formatMonth(d.month)} beyanı gelmeyen mağaza`, n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
+    d.pending && d.pending.corrections > 0 ? { key: "duzeltme", label: "Onay bekleyen düzeltme talebi", n: d.pending.corrections, amount: null, amountLabel: "", href: "/beyanlar?sekme=duzeltme", cta: "İncele", alarm: false } : null,
+    canRent && d.pending && d.pending.drafts > 0 ? { key: "tahakkuk", label: "Onay bekleyen tahakkuk", n: d.pending.drafts, amount: null, amountLabel: "", href: "/ciro-kirasi", cta: "Ciro kirası", alarm: false } : null,
+    canAudit && d.kpi.openCases > 0 ? { key: "vaka", label: "Açık vaka", n: d.kpi.openCases, amount: null, amountLabel: "", href: "/vakalar", cta: "Vakalar", alarm: false } : null,
+  ].filter((x): x is NonNullable<typeof x> => x !== null);
 
   return (
     <>
@@ -49,7 +61,7 @@ export default async function PanelPage() {
           d.run ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
               <span aria-hidden className="size-1.5 rounded-full bg-good" />
-              Son analiz {formatDateTime(d.run.finishedAt)} · model {d.run.modelVersion}
+              Son analiz {formatDateTime(d.run.finishedAt)} · model {d.run.modelVersion.replace(/^mvp-/, "")}
             </span>
           ) : null
         }
@@ -72,9 +84,32 @@ export default async function PanelPage() {
           value={`${d.kpi.declared} / ${d.kpi.expected}`}
           hint={`${d.kpi.expected - d.kpi.declared} eksik · ${d.kpi.late} geç · son gün ${formatDate(d.kpi.dueDate)}`}
         />
-        <Stat label="Belgeyle eşleşen ciro payı" value={formatPercent(d.kpi.evidenceShare)} hint="Z raporu veya banka POS olan mağazalar" />
-        <Stat label="Zamanında beyan oranı" value={formatPercent(d.kpi.onTimeShare)} hint="Hedef %95 · izleyen ayın 10'u" />
+        <Stat label="Belgesi olan ciro payı" value={formatPercent(d.kpi.evidenceShare)} hint="Z raporu veya banka POS kaydı olan mağazaların cirosu; mutabakat sonucu değildir" />
+        <Stat
+          label="Zamanında beyan oranı"
+          value={formatPercent(d.kpi.onTimeShare)}
+          tone={d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? "alarm" : undefined}
+          hint={`${d.kpi.onTime} / ${d.kpi.expected} yükümlü mağaza · hedef %95${d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? " (altında)" : ""}`}
+        />
       </StatGrid>
+
+      {todo.length ? (
+        <Card className="mt-4">
+          <CardHeader title="Yapılacaklar" description="Bekleyen işler, en acil olan üstte" />
+          <ul className="divide-y divide-line">
+            {todo.map((t) => (
+              <li key={t.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 sm:px-5">
+                <span className={`num w-10 text-[18px] font-semibold ${t.alarm ? "text-critical" : "text-ink"}`}>{t.n}</span>
+                <span className="min-w-0 flex-1 text-[13.5px] text-ink">
+                  {t.label}
+                  {t.amount ? <span className="ml-2 text-[12.5px] text-ink-3">{formatTL(t.amount)} {t.amountLabel}</span> : null}
+                </span>
+                <LinkButton href={t.href} size="sm">{t.cta}</LinkButton>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <Card>
@@ -97,8 +132,8 @@ export default async function PanelPage() {
           />
           <div className="grid grid-cols-3 border-b border-line">
             {[
-              { label: "İncelenecek", value: String(d.kpi.flagged), sub: `${d.kpi.certain} kesin bulgu`, alarm: d.kpi.certain > 0 },
-              { label: "Tahmini kira kaybı", value: formatTLCompact(d.kpi.estRentLoss), sub: "aylık, risk ağırlıklı" },
+              { label: "İncelenecek (puan ≥ 30)", value: String(d.kpi.flagged), sub: `bu ay ${d.kpi.certain} kesin bulgu`, alarm: d.kpi.certain > 0 },
+              { label: "Tahmini kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `incelenecek ${d.kpi.flagged} mağaza · tümü ${formatTLCompact(d.kpi.estRentLoss)}` },
               { label: "Açık vaka", value: String(d.kpi.openCases), sub: "talep, denetim, karar" },
             ].map((k, i) => (
               <div key={k.label} className={i ? "border-l border-line px-4 py-3.5 sm:px-5" : "px-4 py-3.5 sm:px-5"}>
@@ -131,6 +166,27 @@ export default async function PanelPage() {
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          {canAudit && d.certainQueue.length ? (
+            <Card>
+              <div id="kesin-bulgular" className="scroll-mt-16" />
+              <CardHeader title="Vakası açılmamış kesin bulgular" description="Tüm aylar · son analiz" />
+              <ul className="divide-y divide-line">
+                {d.certainQueue.map((q) => (
+                  <li key={`${q.unit_id}-${q.month}-${q.rule_code}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
+                    <span className="code mt-0.5 rounded-[4px] border border-critical px-1 text-[11.5px] text-critical">{q.rule_code}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="text-[13px] font-medium text-ink">
+                        {q.brand} <span className="code text-[11.5px] text-ink-3">{q.unit_code}</span> · {formatMonth(q.month)}
+                      </span>
+                      <span className="block text-[12.5px] text-ink-3">{q.message}</span>
+                    </span>
+                    <span className="num text-[12.5px] text-ink-2">{formatTL(q.rent_loss)}</span>
+                    <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">Vaka aç</LinkButton>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
           <Card>
             <CardHeader
               title="Öncelikli mağazalar"
@@ -158,7 +214,7 @@ export default async function PanelPage() {
                       <div className="mt-2 flex items-center justify-between gap-3">
                         <RuleCodes codes={splitCodes(r.rules)} />
                         <span className="num shrink-0 text-[12.5px] text-ink-3">
-                          Kira kaybı <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                          Kira etkisi <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
                         </span>
                       </div>
                     </li>
@@ -171,7 +227,7 @@ export default async function PanelPage() {
                         <TH>Mağaza</TH>
                         <TH>Risk</TH>
                         <TH>Kurallar</TH>
-                        <TH numeric>Kira kaybı</TH>
+                        <TH numeric>Kira etkisi</TH>
                       </tr>
                     </THead>
                     <tbody>
@@ -248,22 +304,23 @@ export default async function PanelPage() {
           <CardBody>
             <BarList
               dense
-              asideLabel="Yıllık"
+              asideLabel="m² başına yıllık"
               items={d.categories
                 .filter((c) => c.m2 > 0)
                 .map((c) => {
-                  const yoy = c.net_ly ? c.net / c.net_ly - 1 : null;
+                  const yoy = c.m2_ly && c.net_ly ? c.net / c.m2 / (c.net_ly / c.m2_ly) - 1 : null;
                   return {
                     label: c.category,
-                    title: `${c.category} · geçen yıla göre ${formatPercent(yoy, 1, true)}`,
+                    title: `${c.category} · beyan veren ${c.units} mağaza, ${formatNumber(c.m2)} m² · m² başına geçen yıla göre ${formatPercent(yoy, 1, true)}`,
                     value: c.net / c.m2,
                     aside: <span className={yoy != null && yoy < 0 ? "text-critical" : "text-ink-3"}>{formatPercent(yoy, 0, true)}</span>,
                   };
                 })
                 .sort((a, b) => b.value - a.value)}
               format={(v) => formatTL(v)}
-              reference={aydPerM2 ? { value: aydPerM2, label: `AYD Türkiye ortalaması (${formatMonth(d.ayd!.period)})` } : undefined}
+              reference={aydPerM2 ? { value: aydPerM2, label: `AYD ${d.ayd!.region} (${formatMonth(d.ayd!.period)}, farklı ay)` } : undefined}
             />
+            <p className="mt-3 text-[11.5px] text-ink-3">Yalnız beyan veren mağazaların cirosu ve alanı. Değişim m² başınadır; yeni açılan mağaza büyümeyi şişirmez.</p>
           </CardBody>
         </Card>
       </div>

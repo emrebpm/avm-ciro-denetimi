@@ -54,7 +54,9 @@ export function scoreUnitMonth(args: {
   // Kesin bulguların farkı belgeye dayanır; istatistiksel farklar arasından en büyüğü alınır, toplanmaz.
   const gaps = active.map((f) => f.gapAmount ?? 0).filter((g) => g > 0);
   const gap = gaps.length ? Math.max(...gaps) : 0;
-  const loss = rentLoss(args.declaredTurnover, gap, args.minRent, args.tiers);
+  // Dönem farkı gibi birden çok aya yayılan bulguda kira etkisi ay ay hesaplanmıştır (kademe her ayın kendi beyanına göre).
+  const top = active.find((f) => (f.gapAmount ?? 0) === gap && f.rentImpact != null);
+  const loss = top ? top.rentImpact! : rentLoss(args.declaredTurnover, gap, args.minRent, args.tiers);
 
   explanation.sort((a, b) => b.contribution - a.contribution);
   return {

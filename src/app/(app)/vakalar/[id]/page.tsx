@@ -17,7 +17,9 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 
-export const metadata = { title: "Vaka" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  return { title: `Vaka #${toId((await params).id) ?? ""}` };
+}
 
 const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
 const EVENT_LABELS = CASE_EVENT_LABELS;
@@ -49,8 +51,8 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             #{c.id} · {c.brand} <CaseStatusBadge status={c.status} />
           </span>
         }
-        description={`${c.mall} · ${c.unit_code} · ${c.category} · ${formatMonth(c.month)} · Kaynak: ${CASE_ORIGIN_LABELS[c.origin as keyof typeof CASE_ORIGIN_LABELS]}`}
-        meta={<CaseStepper status={c.status} />}
+        description={`${c.mall} · ${c.unit_code} · ${c.category} · ${c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} · Kaynak: ${CASE_ORIGIN_LABELS[c.origin as keyof typeof CASE_ORIGIN_LABELS]}`}
+        meta={<CaseStepper status={c.status} eventKinds={events.map((e) => e.kind)} />}
         actions={
           <Link href={`/magazalar/${c.unit_id}?ay=${c.month}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
             Mağaza analizini aç
@@ -78,7 +80,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               {risk ? (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
                   <span className="flex items-center gap-2">
-                    Olasılık <strong className="num">{Math.round(risk.probability)}</strong> <RiskBadge probability={risk.probability} />
+                    Risk puanı <strong className="num">{Math.round(risk.probability)}</strong> <RiskBadge probability={risk.probability} />
                   </span>
                   <span>
                     Beyan <strong className="num">{formatTL(risk.declared)}</strong>
@@ -87,7 +89,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     Tahmini fark <strong className="num">{formatTL(risk.est_turnover_gap)}</strong>
                   </span>
                   <span>
-                    Tahmini kira kaybı <strong className="num">{formatTL(risk.est_rent_loss)}</strong>
+                    Tahmini kira etkisi <strong className="num">{formatTL(risk.est_rent_loss)}</strong>
                   </span>
                 </div>
               ) : null}
@@ -129,6 +131,17 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       </span>
                     </p>
                     <p className="mt-0.5 text-[13px] whitespace-pre-line text-ink-2">{e.body}</p>
+                    {Array.isArray(e.data?.files) && e.data.files.some((f: unknown) => typeof f === "object") ? (
+                      <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
+                        {(e.data.files as { id: number; name: string }[]).map((f) => (
+                          <li key={f.id}>
+                            <a href={`/api/dosya/${f.id}`} className="underline underline-offset-2 hover:text-ink">
+                              {f.name}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     {Array.isArray(e.data?.items) ? (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {(e.data.items as string[]).map((it) => (
@@ -215,7 +228,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     <input type="hidden" name="caseId" value={c.id} />
                     <div className="grid grid-cols-2 gap-3">
                       <Field label="Ziyaret tarihi" htmlFor="vd">
-                        <Input id="vd" name="visitDate" type="date" defaultValue={addDays(todayIstanbul(), -1)} required />
+                        <Input id="vd" name="visitDate" type="date" defaultValue={todayIstanbul()} max={todayIstanbul()} min={addDays(todayIstanbul(), -60)} required />
                       </Field>
                       <Field label="Yöntem" htmlFor="mt">
                         <Select id="mt" name="method" defaultValue="test_alisveris">
@@ -245,14 +258,25 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                   <ActionForm action={decideCase} submitLabel="Kararı kaydet">
                     <input type="hidden" name="caseId" value={c.id} />
                     <Field label="Karar" htmlFor="dc">
-                      <Select id="dc" name="decision" defaultValue="dogrulandi">
+                      <Select id="dc" name="decision" defaultValue="" required>
+                        <option value="" disabled>
+                          Seçin
+                        </option>
                         <option value="dogrulandi">Fark doğrulandı</option>
                         <option value="kismen_dogrulandi">Kısmen doğrulandı</option>
                         <option value="dogrulanmadi">Fark doğrulanmadı</option>
                       </Select>
                     </Field>
-                    <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint={risk ? `Model tahmini fark: ${formatTL(risk.est_turnover_gap)}` : undefined}>
-                      <Input id="at" name="additionalTurnover" type="number" min={0} step="0.01" defaultValue={risk ? Math.round(risk.est_turnover_gap) : 0} />
+                    {risk ? (
+                      <p className="text-[12.5px] text-ink-3">
+                        Model tahmini fark (yalnız bilgi): <span className="num text-ink-2">{formatTL(risk.est_turnover_gap)}</span>. Doğrulanan tutar belgeden girilir.
+                      </p>
+                    ) : null}
+                    <Field label="Doğrulanan ek ciro (TL, KDV hariç)" htmlFor="at" hint="Fark doğrulandıysa zorunlu. Örnek: 1.250.000,50">
+                      <Input id="at" name="additionalTurnover" inputMode="decimal" autoComplete="off" placeholder="0,00" />
+                    </Field>
+                    <Field label="Dayanak belge" htmlFor="bs" hint="Fark doğrulandıysa zorunlu: belge türü, tarih veya numara">
+                      <Input id="bs" name="basis" placeholder="Ör. ÖKC mali hafıza raporu, 12.12.2026" />
                     </Field>
                     <Field label="Gerekçe" htmlFor="nt">
                       <Textarea id="nt" name="note" required placeholder="Hangi belgeyle doğrulandı, kiracı ne yanıt verdi…" />

@@ -5,7 +5,7 @@ import type { AuthUser } from "@/lib/auth/session";
 import type { RentTier, RiskExplanation, TurnoverDefinition } from "@/db/schema";
 import { addMonths, daysInMonth, eachDay, monthEnd, todayIstanbul } from "@/lib/dates";
 import type { PeriodType } from "@/domain/periods";
-import { latestRun, mallIn, one, rows } from "./common";
+import { latestRun, mallIn, one, rows, searchAny } from "./common";
 
 export type UnitListRow = {
   unit_id: number;
@@ -18,8 +18,9 @@ export type UnitListRow = {
   net_m2: number;
   location_type: string;
   lease_end: string | null;
-  net: number;
-  net_ly: number;
+  /** null: o ay beyan yok (0 TL beyandan farklı). */
+  net: number | null;
+  net_ly: number | null;
   per_m2: number | null;
   probability: number | null;
   evidence_share: number | null;
@@ -31,12 +32,12 @@ export async function getUnitList(user: AuthUser, mallIds: number[], q?: string)
     const run = await latestRun(tx, user.orgId);
     const month = run?.toMonth ?? addMonths(todayIstanbul(), -1).slice(0, 8) + "01";
     const mEnd = monthEnd(month);
-    const search = q?.trim() ? sql`(b.name ilike ${"%" + q.trim() + "%"} or u.code ilike ${"%" + q.trim() + "%"} or t.legal_name ilike ${"%" + q.trim() + "%"})` : sql`true`;
+    const search = q?.trim() ? searchAny(["b.name", "u.code", "t.legal_name", "t.tax_no"], q) : sql`true`;
     const list = await rows<UnitListRow>(
       tx,
       sql`select u.id as unit_id, b.name as brand, t.legal_name as tenant, u.code as unit_code, m.name as mall, c.name as category,
                  u.floor, u.net_m2, u.location_type, l.end_date::text as lease_end,
-                 coalesce(s.net,0)::float8 as net, coalesce(sly.net,0)::float8 as net_ly,
+                 s.net::float8 as net, sly.net::float8 as net_ly,
                  case when u.net_m2 > 0 and s.net is not null then (s.net / u.net_m2)::float8 end as per_m2,
                  r.probability, ev.share as evidence_share
           from units u
@@ -99,7 +100,14 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
     if (!header) return null;
 
     const months = run
-      ? (await rows<{ month: string }>(tx, sql`select month::text from forecasts_monthly where run_id = ${run.id} and unit_id = ${unitId} order by month`)).map((r) => r.month)
+      ? (
+          await rows<{ month: string }>(
+            tx,
+            sql`select month::text from forecasts_monthly where run_id = ${run.id} and unit_id = ${unitId}
+                union select period_start::text from declarations where unit_id = ${unitId} and is_current and period_type = 'aylik' and period_start <= ${run.toMonth}
+                order by 1`,
+          )
+        ).map((r) => r.month)
       : [];
     const month = monthParam && months.includes(monthParam) ? monthParam : (months.at(-1) ?? run?.toMonth ?? `${todayIstanbul().slice(0, 7)}-01`);
     const mEnd = monthEnd(month);
@@ -166,9 +174,9 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
         )
       : [];
 
-    const casesList = await rows<{ id: number; title: string; status: string; month: string; decision: string | null; additional_rent: number | null; opened_at: Date }>(
+    const casesList = await rows<{ id: number; title: string; status: string; month: string; month_to: string; decision: string | null; additional_rent: number | null; opened_at: Date }>(
       tx,
-      sql`select id, title, status::text, month::text, decision::text, additional_rent::float8, opened_at from cases where unit_id = ${unitId} order by opened_at desc`,
+      sql`select id, title, status::text, month::text, coalesce(month_to, month)::text as month_to, decision::text, additional_rent::float8, opened_at from cases where unit_id = ${unitId} order by opened_at desc`,
     );
 
     const closures = await rows<{ reason: string; start_date: string; end_date: string; note: string | null }>(
@@ -177,5 +185,16 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
     );
 
     return { run, header, month, months, monthly, periods, findings: findingsList, risk, riskHistory, terms, cases: casesList, closures, days: eachDay(month, mEnd).length };
+  });
+}
+
+/** Sekme başlığı için mağaza adı (marka · birim kodu). RLS kapsamı dışında kalan birimde null. */
+export async function getUnitTitle(user: AuthUser, unitId: number) {
+  return withScope(user.scope, async (tx) => {
+    const r = await one<{ code: string; brand: string | null }>(
+      tx,
+      sql`select u.code, (select b.name from leases l join brands b on b.id = l.brand_id where l.unit_id = u.id order by l.start_date desc limit 1) as brand from units u where u.id = ${unitId}`,
+    );
+    return r ? `${r.brand ? `${r.brand} · ` : ""}${r.code}` : null;
   });
 }

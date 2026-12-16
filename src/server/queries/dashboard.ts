@@ -26,7 +26,7 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
       sql`select
             coalesce(sum(d.net) filter (where exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind in ('z_raporu', 'pos_gun_sonu'))),0)::float8 as matched,
             coalesce(sum(d.net),0)::float8 as total,
-            count(*) filter (where not d.is_late)::int as ontime,
+            count(*) filter (where not d.is_late and d.submitted_at <= (${periodDueDate("aylik", month)}::date + 1)::timestamptz)::int as ontime,
             count(*)::int as cnt,
             (select count(*)::int from leases l where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}) as expected
           from declarations d
@@ -36,12 +36,26 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
     const casesOpen = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status <> 'kapandi' and ${mallIn("mall_id", mallIds)}`);
 
     const riskAgg = run
-      ? await one<{ loss: number; flagged: number; certain: number }>(
+      ? await one<{ loss: number; flaggedLoss: number; flagged: number; certain: number; units: number }>(
           tx,
-          sql`select coalesce(sum(est_rent_loss),0)::float8 as loss, count(*) filter (where probability >= 30)::int as flagged, count(*) filter (where has_certain)::int as certain
+          sql`select coalesce(sum(est_rent_loss),0)::float8 as loss, coalesce(sum(est_rent_loss) filter (where probability >= 30),0)::float8 as "flaggedLoss",
+                     count(*) filter (where probability >= 30)::int as flagged, count(*) filter (where has_certain)::int as certain, count(*)::int as units
               from risk_scores where run_id = ${run.id} and month = ${month} and ${mallIn("mall_id", mallIds)}`,
         )
       : null;
+
+    // Vakası açılmamış kesin bulgular: aydan bağımsız iş kuyruğu (son analiz, bastırılmamış).
+    const certainQueue = run
+      ? await rows<{ unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_code: string; message: string; rent_loss: number }>(
+          tx,
+          sql`select f.unit_id, b.name as brand, u.code as unit_code, m.name as mall, f.month::text, f.rule_code, f.message,
+                     coalesce((select r.est_rent_loss from risk_scores r where r.run_id = f.run_id and r.unit_id = f.unit_id and r.month = f.month), 0)::float8 as rent_loss
+              from findings f join leases l on l.id = f.lease_id join brands b on b.id = l.brand_id join units u on u.id = f.unit_id join malls m on m.id = f.mall_id
+              where f.run_id = ${run.id} and f.certainty = 'kesin' and not f.suppressed and ${mallIn("f.mall_id", mallIds)}
+                and not exists (select 1 from cases c where c.unit_id = f.unit_id and f.month between c.month and coalesce(c.month_to, c.month))
+              order by rent_loss desc, f.month desc limit 20`,
+        )
+      : [];
 
     const distribution = run
       ? await rows<{ level: string; n: number }>(
@@ -83,26 +97,39 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
       };
     });
 
-    const categories = await rows<{ category: string; net: number; m2: number; net_ly: number }>(
+    // m² verimi: yalnız beyan veren mağazaların cirosu ve alanı (Dönem raporlarıyla aynı yöntem). Yıllık değişim m² başınadır:
+    // geçen yılın verimi o ay beyan veren mağazaların o günkü alanıyla hesaplanır, yeni açılan mağaza büyümeyi şişirmez.
+    const categories = await rows<{ category: string; net: number; m2: number; units: number; net_ly: number; m2_ly: number }>(
       tx,
-      sql`with cur as (
-            select b.category_id, sum(d.net) as net from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-            where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)} group by 1
-          ), prev as (
-            select b.category_id, sum(d.net) as net from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-            where d.is_current and d.period_type = 'aylik' and d.period_start = ${lyMonth} and ${mallIn("d.mall_id", mallIds)} group by 1
-          ), area as (
-            select b.category_id, sum(u.net_m2) as m2 from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id
-            where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)} group by 1
+      sql`with d as (
+            select b.category_id, d.period_start, d.net, u.net_m2 from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id join units u on u.id = d.unit_id
+            where d.is_current and d.period_type = 'aylik' and d.period_start in (${month}, ${lyMonth}) and ${mallIn("d.mall_id", mallIds)}
           )
-          select c.name as category, coalesce(cur.net,0)::float8 as net, coalesce(area.m2,0)::float8 as m2, coalesce(prev.net,0)::float8 as net_ly
-          from categories c join cur on cur.category_id = c.id left join prev on prev.category_id = c.id left join area on area.category_id = c.id
+          select c.name as category,
+                 coalesce(sum(d.net) filter (where d.period_start = ${month}),0)::float8 as net,
+                 coalesce(sum(d.net_m2) filter (where d.period_start = ${month}),0)::float8 as m2,
+                 count(*) filter (where d.period_start = ${month})::int as units,
+                 coalesce(sum(d.net) filter (where d.period_start = ${lyMonth}),0)::float8 as net_ly,
+                 coalesce(sum(d.net_m2) filter (where d.period_start = ${lyMonth}),0)::float8 as m2_ly
+          from categories c join d on d.category_id = c.id
+          group by c.name having count(*) filter (where d.period_start = ${month}) > 0
           order by net desc`,
     );
 
-    const ayd = await one<{ value: number; period: string; source: string }>(
+    // AYD kıyası bölgeye göre: seçili AVM'lerin hepsi İstanbul'daysa İstanbul, hiçbiri değilse Anadolu, karışıksa Türkiye.
+    const cities = await rows<{ city: string }>(tx, sql`select distinct city from malls where ${mallIn("id", mallIds)}`);
+    const region = cities.length && cities.every((c) => c.city === "İstanbul") ? "istanbul" : cities.length && cities.every((c) => c.city !== "İstanbul") ? "anadolu" : "genel";
+    const aydRow = await one<{ value: number; period: string; source: string }>(
       tx,
-      sql`select value, period::text, source from external_series where code = 'ayd_m2_ciro_genel' order by period desc limit 1`,
+      sql`select value, period::text, source from external_series where code = ${`ayd_m2_ciro_${region}`} order by period desc limit 1`,
+    );
+    const ayd = aydRow ? { ...aydRow, region: region === "istanbul" ? "İstanbul" : region === "anadolu" ? "Anadolu" : "Türkiye" } : null;
+
+    const pending = await one<{ corrections: number; drafts: number; missingAccruals: number }>(
+      tx,
+      sql`select (select count(*)::int from correction_requests where status = 'beklemede' and ${mallIn("mall_id", mallIds)}) as corrections,
+                 (select count(*)::int from accruals where status = 'taslak' and not declaration_missing and ${mallIn("mall_id", mallIds)}) as drafts,
+                 (select count(*)::int from accruals where status = 'taslak' and declaration_missing and ${mallIn("mall_id", mallIds)}) as "missingAccruals"`,
     );
 
     return {
@@ -118,13 +145,19 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
         late: evidence ? evidence.cnt - evidence.ontime : 0,
         dueDate: periodDueDate("aylik", month),
         evidenceShare: evidence?.total ? evidence.matched / evidence.total : null,
-        onTimeShare: evidence?.cnt ? evidence.ontime / evidence.cnt : null,
+        // Zamanında beyan oranı: payda süresi dolmuş tüm yükümlülükler (beyan vermeyen de dahil).
+        onTime: evidence?.ontime ?? 0,
+        onTimeShare: evidence?.expected ? evidence.ontime / evidence.expected : null,
         openCases: casesOpen?.n ?? 0,
         estRentLoss: riskAgg?.loss ?? 0,
+        flaggedRentLoss: riskAgg?.flaggedLoss ?? 0,
+        scoredUnits: riskAgg?.units ?? 0,
         flagged: riskAgg?.flagged ?? 0,
         certain: riskAgg?.certain ?? 0,
       },
       distribution,
+      certainQueue,
+      pending,
       topRisks,
       trend,
       categories,

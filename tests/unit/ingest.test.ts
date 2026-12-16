@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { declarationSchema, EXCEL_COLUMNS, parsePeriodStart, parsePeriodType, validateRows, zReportSchema } from "@/domain/ingest/schemas";
 import { isLateSubmission } from "@/server/services/ingest";
+import { parseAmount } from "@/lib/number";
 
 const ok = {
   birimKodu: "Z-014",
@@ -118,5 +119,34 @@ describe("geç beyan", () => {
     expect(isLateSubmission("uc_aylik", "2026-07-01", 10, new Date("2026-11-01T12:00:00Z"))).toBe(true);
     expect(isLateSubmission("yillik", "2025-01-01", 10, new Date("2026-04-30T12:00:00Z"))).toBe(false);
     expect(isLateSubmission("yillik", "2025-01-01", 10, new Date("2026-05-01T12:00:00Z"))).toBe(true);
+  });
+});
+
+describe("tutar okuma ve boş alanlar", () => {
+  it("Türkçe ve düz yazımı okur, belirsiz yazımı reddeder", () => {
+    expect(parseAmount("1.250.000,50")).toBe(1250000.5);
+    expect(parseAmount("12.500")).toBe(12500);
+    expect(parseAmount("14841794.5")).toBe(14841794.5);
+    expect(parseAmount("₺ 1.200")).toBe(1200);
+    expect(parseAmount("12,500.50")).toBeNull();
+    expect(parseAmount("abc")).toBeNull();
+    expect(parseAmount("")).toBeNull();
+  });
+
+  it("boş isteğe bağlı alan 0, boş zorunlu alan 'gerekli' hatası olur", () => {
+    const p = declarationSchema.parse({ ...ok, iade: "", indirim: "", nakit: "", diger: "", brut: "3.300.000", kart: "3.960.000" });
+    expect(p.iade).toBe(0);
+    expect(p.nakit).toBe(0);
+    const bad = declarationSchema.safeParse({ birimKodu: "Z-014", donem: "2026-11", brut: "", net: "", kdv: "", fisAdedi: "" });
+    expect(bad.success).toBe(false);
+    const msgs = bad.success ? [] : bad.error.issues.map((i) => i.message);
+    expect(msgs).toContain("Brüt satış gerekli");
+    expect(msgs).toContain("Fiş adedi gerekli");
+  });
+
+  it("negatif ve kesirli fiş adedini reddeder", () => {
+    expect(declarationSchema.safeParse({ ...ok, fisAdedi: "-5" }).success).toBe(false);
+    expect(declarationSchema.safeParse({ ...ok, fisAdedi: "10,5" }).success).toBe(false);
+    expect(declarationSchema.safeParse({ ...ok, nakit: "-1" }).success).toBe(false);
   });
 });

@@ -3,7 +3,8 @@ import { AlertTriangle, CheckCircle2, Clock3, FileUp, Inbox, PenLine, Upload } f
 import { requirePermission } from "@/lib/auth/session";
 import { getPortalSummary } from "@/server/queries/portal";
 import { formatDate, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
-import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
+import { PERIOD_LABELS, periodEnd, periodLabel } from "@/domain/periods";
+import { addDays } from "@/lib/dates";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -67,7 +68,11 @@ export default async function PortalHome() {
         <Stat
           label="Sıradaki son gün"
           value={next ? formatDate(next.due) : "—"}
-          hint={next ? `${label(next)} beyanı` : "Açık mağaza yok"}
+          hint={
+            next
+              ? `${label(next)} beyanı · ${s.upcoming[0] ? "verilebilir" : `${formatDate(addDays(periodEnd(next.type, next.start), 1))} tarihinde açılır`}`
+              : "Açık mağaza yok"
+          }
           icon={s.overdue.length ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />}
         />
         <Stat label="Belgeler (30 gün)" value={`${formatNumber(s.evidence30?.z)} Z · ${formatNumber(s.evidence30?.pos)} POS`} hint="Otomatik veya elle iletilen" icon={<FileUp className="size-4" aria-hidden />} />

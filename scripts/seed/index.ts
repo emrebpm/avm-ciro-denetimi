@@ -21,6 +21,7 @@ import { seededRandom } from "../../src/domain/risk";
 import { runAndStoreAnalysis, type AnyDb } from "../../src/server/services/analysis";
 import { CATEGORIES, DEMO_PASSWORD, MALLS, TENANTS, type CategorySpec, type Scenario } from "./catalog";
 import { buildCalendar, type CalendarEvent } from "./calendar";
+import { DEMO_DATA_VERSION } from "./version";
 
 const TODAY = process.env.DEMO_TODAY ?? "2026-12-16";
 const START = "2025-01-01";
@@ -46,10 +47,19 @@ type Row = Record<string, unknown>;
 const J = (x: unknown) => JSON.stringify(x);
 
 async function bulk(sqlc: postgres.Sql, table: string, rows: Row[], chunk = 2000) {
-  for (let i = 0; i < rows.length; i += chunk) {
-    const part = rows.slice(i, i + chunk);
-    await sqlc`insert into ${sqlc(table)} ${sqlc(part as never)}`;
+  // postgres.js sütunları ilk satırdan alır: farklı sütunlu satırlar ayrı gruplarda yazılır (aksi hâlde alan düşer).
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = Object.keys(r).sort().join(",");
+    const g = groups.get(k);
+    if (g) g.push(r);
+    else groups.set(k, [r]);
   }
+  for (const g of groups.values())
+    for (let i = 0; i < g.length; i += chunk) {
+      const part = g.slice(i, i + chunk);
+      await sqlc`insert into ${sqlc(table)} ${sqlc(part as never)}`;
+    }
 }
 
 async function main() {
@@ -66,6 +76,8 @@ async function main() {
   console.log("• Şema sıfırlanıyor ve göçler uygulanıyor…");
   await sqlc.unsafe(`DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA IF EXISTS app CASCADE; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;`);
   await migrate(drizzle(sqlc), { migrationsFolder: "./drizzle" });
+  // Demo sürüm kaydı (yalnız demo veritabanında; scripts/hazirla.ts okur).
+  await sqlc`create table demo_meta (version text not null, seeded_at timestamptz not null default now())`;
 
   /* ---------------- Organizasyon, AVM, kategori ---------------- */
   const [org] = await sqlc`insert into organizations (name, slug) values ('Demo Gayrimenkul Yönetim A.Ş.', 'demo') returning id`;
@@ -195,8 +207,9 @@ async function main() {
         code: `ayd_m2_ciro_${key}`,
         name: `AYD m² başına aylık ciro (${key === "genel" ? "Türkiye" : key === "istanbul" ? "İstanbul" : "Anadolu"})`,
         period: m,
-        value: Math.round(v),
-        source: m === "2026-10-01" ? "AYD-Akademetre (Ekim 2026, basında yayımlanan değer)" : "Demo verisi (Ekim 2026 değerinden geriye ölçeklendi)",
+        // Ekim 2026: AYD'nin yayımladığı değer (endeks24.com, AYD AVM Endeksi Ekim 2026). Önceki aylar demo verisidir.
+        value: m === "2026-10-01" ? anchor : Math.round(v),
+        source: m === "2026-10-01" ? "AYD AVM Endeksi, Ekim 2026 (yayımlanan değer)" : "Demo verisi (Ekim 2026 değerinden geriye ölçeklendi)",
         published_at: addDays(addMonths(m, 1), 27),
       });
     });
@@ -585,10 +598,10 @@ async function main() {
       phase: r.phase,
       enabled: r.phase === "MVP",
       weight: r.weight,
-      // Pilot kalibrasyonu: R08 ima edilen açık eşiği %5 → %10 (doğal nakit payı farkları yanlış alarm üretiyordu)
-      params: J(r.code === "R08" ? { ...r.params, imaEdilenAcik: 0.1 } : r.params),
+      // Pilot kalibrasyonu: R25 ima edilen açık eşiği %5 → %10 (doğal nakit payı farkları yanlış alarm üretiyordu)
+      params: J(r.params),
       param_labels: J(r.paramLabels),
-      version: r.code === "R09" || r.code === "R08" ? 2 : 1,
+      version: r.code === "R09" || r.code === "R25" ? 2 : 1,
     })),
   );
 
@@ -666,8 +679,17 @@ async function main() {
     const annual = new Map<string, { turnover: number; minRent: number; invoiced: number }>();
     for (const m of eachMonth(START, lastClosed)) {
       const a = aggMap.get(`${s.leaseId}|${m}`);
-      if (!a) continue;
       const minRent = m >= "2026-01-01" ? Math.round(s.minRent2025 * 1.3 / 100) * 100 : s.minRent2025;
+      if (!a) {
+        // Beyan gelmedi: sözleşme yürürlükteyse asgari kira yine tahakkuk eder; ciro kirası beyanı bekler.
+        if (monthEnd(m) < s.opened) continue;
+        accrualRows.push({
+          mall_id: s.mallId, tenant_id: s.tenantId, lease_id: s.leaseId, unit_id: s.unitId, kind: "aylik",
+          period_start: m, period_end: monthEnd(m), turnover: 0, min_rent: minRent, turnover_rent: 0, payable_rent: minRent,
+          additional_rent: 0, declaration_missing: true, status: "taslak",
+        });
+        continue;
+      }
       const tiers = m >= "2026-01-01" ? s.tiers.map((x) => ({ ...x, from: Math.round(x.from * 1.3) })) : s.tiers;
       const turnover = contractTurnover({ net: a.net, refunds: a.refunds, discounts: a.discounts }, s.definition);
       const calc = calculateRent(turnover, minRent, tiers);
@@ -688,7 +710,7 @@ async function main() {
         payable_rent: payable,
         additional_rent: yearly ? 0 : calc.additionalRent,
         status,
-        erp_ref: status === "aktarildi" ? `ERP-${m.slice(0, 7).replace("-", "")}-${s.leaseId}` : null,
+        erp_ref: status === "aktarildi" ? `ERP-${m.slice(0, 7).replace("-", "")}-${s.mallCode}` : null,
         approved_by: status === "aktarildi" ? uid("finans@avm.example.com") : null,
         approved_at: status === "aktarildi" ? `${addDays(monthEnd(m), 5)}T10:00:00+03:00` : null,
         exported_at: status === "aktarildi" ? `${addDays(monthEnd(m), 6)}T09:00:00+03:00` : null,
@@ -721,7 +743,7 @@ async function main() {
         additional_rent: r2(Math.max(0, calc.payableRent - y2025.invoiced)),
         already_invoiced: r2(y2025.invoiced),
         status: "aktarildi",
-        erp_ref: `ERP-2025-YS-${s.leaseId}`,
+        erp_ref: `ERP-2025-YS-${s.mallCode}`,
         approved_by: uid("finans@avm.example.com"),
         approved_at: "2026-01-20T10:00:00+03:00",
         exported_at: "2026-01-21T09:00:00+03:00",
@@ -741,6 +763,7 @@ async function main() {
   const createCase = async (args: {
     store: StoreCtx;
     month: string;
+    monthTo?: string;
     title: string;
     status: string;
     origin: string;
@@ -759,6 +782,7 @@ async function main() {
       unit_id: args.store.unitId,
       lease_id: args.store.leaseId,
       month: args.month,
+      month_to: args.monthTo ?? null,
       title: args.title,
       status: args.status,
       origin: args.origin,
@@ -777,27 +801,44 @@ async function main() {
     return c.id as number;
   };
 
+  // TeknoNokta: doğrulanan ek ciro modelden değil belgeden gelir. Banka POS gün sonu kart tahsilatının beyandaki
+  // kart tahsilatını aştığı kısım (KDV hariç) ay ay hesaplanır; ek kira her ayın kademeli oranıyla bulunur.
   const tekno = by("teknonokta");
-  const teknoGap = await sqlc`select coalesce(sum(est_turnover_gap),0)::float8 as gap from risk_scores where run_id = ${result.runId} and unit_id = ${tekno.unitId} and month between '2026-07-01' and '2026-09-01'`;
-  const teknoAddTurnover = r2(teknoGap[0].gap);
-  const teknoAddRent = r2(teknoAddTurnover * s0Rate(tekno));
+  const teknoPos = await sqlc`select to_char(business_date, 'YYYY-MM-01') as m, sum(card_total)::float8 as pos from evidence
+    where unit_id = ${tekno.unitId} and kind = 'pos_gun_sonu' and business_date between '2026-07-01' and '2026-09-30' group by 1`;
+  const teknoDecl = await sqlc`select period_start::text as m, net::float8 as net, vat::float8 as vat, card::float8 as card from declarations
+    where unit_id = ${tekno.unitId} and period_type = 'aylik' and is_current and period_start between '2026-07-01' and '2026-09-01'`;
+  let teknoAddTurnover = 0;
+  let teknoAddRent = 0;
+  for (const d of teknoDecl) {
+    const pos = Number(teknoPos.find((p) => p.m === d.m)?.pos ?? 0);
+    const excess = Math.max(0, pos - d.card) / (1 + (d.net > 0 ? d.vat / d.net : 0.2));
+    const tiers = tekno.tiers.map((x) => ({ ...x, from: Math.round(x.from * 1.3) }));
+    const minRent = Math.round(tekno.minRent2025 * 1.3 / 100) * 100;
+    teknoAddTurnover += excess;
+    teknoAddRent += calculateRent(d.net + excess, minRent, tiers).payableRent - calculateRent(d.net, minRent, tiers).payableRent;
+  }
+  teknoAddTurnover = r2(teknoAddTurnover);
+  teknoAddRent = r2(teknoAddRent);
+  const teknoBasis = "Banka POS gün sonu raporları (Temmuz–Eylül 2026) ve kiracının ikinci kasa satış dökümü";
   const c1 = await createCase({
     store: tekno,
-    month: "2026-08-01",
+    month: "2026-07-01",
+    monthTo: "2026-09-01",
     title: "Banka POS kart tahsilatı beyanı aşıyor (Temmuz–Eylül 2026)",
     status: "kapandi",
     origin: "risk_skoru",
     openedAt: "2026-10-03T09:20:00+03:00",
     closedAt: "2026-11-18T16:45:00+03:00",
     decision: "dogrulandi",
-    decisionNote: "Kiracı, kampanya döneminde ikinci kasadaki satışların beyana eklenmediğini kabul etti. Fark, sözleşmenin ciro tanımına göre tahakkuk edildi.",
+    decisionNote: `Kiracı, kampanya döneminde ikinci kasadaki satışların beyana eklenmediğini kabul etti. Doğrulanan tutar, banka POS kart tahsilatının beyandaki kart tahsilatını aşan kısmıdır (KDV hariç). Dayanak: ${teknoBasis}.`,
     additionalTurnover: teknoAddTurnover,
     additionalRent: teknoAddRent,
     events: [
-      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R01, kesin bulgu).", at: "2026-10-03T09:20:00+03:00" },
-      { kind: "belge_talebi", body: "Temmuz–Eylül 2026 banka POS gün sonu raporları ve aynı döneme ait Z raporları istendi.", at: "2026-10-03T09:35:00+03:00" },
-      { kind: "kiraci_yaniti", body: "Kiracı Z raporlarını ve ikinci kasaya ait satış dökümünü yükledi.", at: "2026-10-14T15:10:00+03:00", by: null },
-      { kind: "karar", body: `Bulgu doğrulandı. Ek ciro ${teknoAddTurnover.toLocaleString("tr-TR")} TL, ek ciro kirası ${teknoAddRent.toLocaleString("tr-TR")} TL.`, at: "2026-11-18T16:45:00+03:00" },
+      { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R01, kesin bulgu; Temmuz, Ağustos ve Eylül 2026).", at: "2026-10-03T09:20:00+03:00" },
+      { kind: "belge_talebi", body: "Temmuz–Eylül 2026 banka POS gün sonu raporları ve aynı döneme ait satış dökümü istendi.", at: "2026-10-03T09:35:00+03:00", data: { items: ["pos_ekstresi", "z_raporlari"], dueDate: "2026-10-17" } },
+      { kind: "kiraci_yaniti", body: "Kiracı banka POS ekstrelerini ve ikinci kasaya ait satış dökümünü yükledi.", at: "2026-10-14T15:10:00+03:00", by: null },
+      { kind: "karar", body: `Bulgu doğrulandı. Ek ciro ${teknoAddTurnover.toLocaleString("tr-TR")} TL (KDV hariç), ek ciro kirası ${teknoAddRent.toLocaleString("tr-TR")} TL.\nDayanak: ${teknoBasis}`, at: "2026-11-18T16:45:00+03:00", data: { decision: "dogrulandi", additionalTurnover: teknoAddTurnover, additionalRent: teknoAddRent, basis: teknoBasis } },
     ],
   });
   await bulk(sqlc, "accruals", [
@@ -813,7 +854,7 @@ async function main() {
     origin: "risk_skoru",
     openedAt: "2026-11-06T10:05:00+03:00",
     events: [
-      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R04 ve R02, kesin bulgu).", at: "2026-11-06T10:05:00+03:00" },
+      { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R04 ve R02, kesin bulgu).", at: "2026-11-06T10:05:00+03:00" },
       { kind: "belge_talebi", body: "Eksik günlerin Z raporları ve 01.10.2026–31.10.2026 mali hafıza raporu istendi.", at: "2026-11-06T10:20:00+03:00" },
     ],
   });
@@ -830,7 +871,7 @@ async function main() {
     origin: "risk_skoru",
     openedAt: "2026-12-02T09:00:00+03:00",
     events: [
-      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R08, 9 ay üst üste).", at: "2026-12-02T09:00:00+03:00" },
+      { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R08, 9 ay üst üste).", at: "2026-12-02T09:00:00+03:00" },
       { kind: "not", body: "Mart 2026'dan beri nakit payı %14'ten %7'ye düşmüş; kart tahsilatı banka POS ile uyumlu. Yerinde denetim planlandı.", at: "2026-12-02T09:30:00+03:00" },
       { kind: "yerinde_denetim", body: "Test alışverişi: 10.12.2026 14:32, 1.850,00 TL, nakit ödeme. Fiş kesilmedi.", at: "2026-12-10T15:05:00+03:00", data: { tur: "test_alisverisi", tarihSaat: "2026-12-10T14:32", tutar: 1850, odeme: "nakit", fisNo: null, fisKesildi: false } },
       { kind: "yerinde_denetim", body: "X raporu alındı: 10.12.2026 15:00 itibarıyla 58.420,00 TL; mağazanın son 3 aylık beyan ortalamasına göre aynı saatte beklenen kasa ~71.000 TL.", at: "2026-12-10T15:20:00+03:00", data: { tur: "x_raporu", tutar: 58420 } },
@@ -849,7 +890,7 @@ async function main() {
     decision: "dogrulanmadi",
     decisionNote: "Z raporları, banka POS ve mağaza trafiği beyanla uyumlu. Mağaza düşük verimli; kiralama ekibine konsept değişikliği önerisi iletildi.",
     events: [
-      { kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R17, zayıf işaret, 3 ay üst üste).", at: "2026-10-08T11:00:00+03:00" },
+      { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R17, zayıf işaret, 3 ay üst üste).", at: "2026-10-08T11:00:00+03:00" },
       { kind: "not", body: "Belgeler (Z, POS) beyanla birebir eşleşiyor.", at: "2026-10-15T10:00:00+03:00" },
       { kind: "karar", body: "Bulgu doğrulanmadı; kural isabet istatistiğine yanlış alarm olarak işlendi.", at: "2026-10-29T17:20:00+03:00" },
     ],
@@ -863,7 +904,7 @@ async function main() {
     status: "acik",
     origin: "risk_skoru",
     openedAt: "2026-12-08T14:10:00+03:00",
-    events: [{ kind: "olusturuldu", body: "Vaka risk skorundan açıldı (R03). ÖKC dışı POS kullanımı şüphesi.", at: "2026-12-08T14:10:00+03:00" }],
+    events: [{ kind: "olusturuldu", body: "Vaka risk puanından açıldı (R03). ÖKC dışı POS kullanımı şüphesi.", at: "2026-12-08T14:10:00+03:00" }],
   });
 
   const [sampled] = await sqlc`select unit_id from risk_scores where run_id = ${result.runId} and month = '2026-11-01' and in_random_sample order by unit_id limit 1`;
@@ -886,28 +927,64 @@ async function main() {
     { org_id: org.id, mall_id: mallIds.LAL, tenant_id: tenantIds.bereket, name: "Bereket Market ERP entegrasyonu", key_prefix: apiKey.slice(0, 13), key_hash: createHash("sha256").update(apiKey).digest("hex"), scopes: ["okc:z_raporu", "pos:gun_sonu", "beyan:donem"], created_by: uid("merkez@bereket.example.com"), created_at: "2025-06-20T10:00:00+03:00", last_used_at: `${END}T23:58:00+03:00` },
   ]);
   const batches = [
-    { mall_id: mallIds.LAL, tenant_id: tenantIds.modakuzey, source: "excel", file_name: "modakuzey_kasim_2026.xlsx", status: "onaylandi", row_count: 2, valid_count: 2, error_count: 0, errors: J([]), created_by: uid("merkez@modakuzey.example.com"), created_at: "2026-12-01T10:15:00+03:00", decided_at: "2026-12-01T10:17:00+03:00" },
+    { mall_id: mallIds.LAL, tenant_id: tenantIds.modakuzey, source: "excel", file_name: "modakuzey_kasim_2026.xlsx", status: "islendi", row_count: 2, valid_count: 2, error_count: 0, errors: J([]), created_by: uid("merkez@modakuzey.example.com"), created_at: "2026-12-01T10:15:00+03:00", decided_at: "2026-12-01T10:17:00+03:00" },
     { mall_id: mallIds.DEF, tenant_id: tenantIds.vadi, source: "excel", file_name: "vadi_ekim_2026.xlsx", status: "reddedildi", row_count: 3, valid_count: 1, error_count: 2, errors: J([{ row: 2, field: "Net Satış", message: "Brüt − iade − indirim net satışa eşit değil" }, { row: 3, field: "Mağaza Kodu", message: "Bu mağaza kodu kiracıya ait değil" }]), created_by: null, created_at: "2026-11-05T09:40:00+03:00", decided_at: "2026-11-05T09:41:00+03:00" },
   ];
-  await bulk(sqlc, "ingest_batches", batches);
+  const insertedBatches = await sqlc`insert into ingest_batches ${sqlc(batches as never)} returning id, file_name`;
+  const modaBatch = insertedBatches.find((b) => b.file_name === "modakuzey_kasim_2026.xlsx")!.id as number;
+
+  // Alım günlüğü beyanla tutarlı: Moda Kuzey'in Kasım 2026 beyanları onaylanan Excel'den gelir, ham satırlar saklanır.
+  const modaNov = await sqlc`select d.id, d.mall_id, d.tenant_id, u.code, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8, d.cash::float8, d.card::float8, d.other::float8, d.receipt_count
+    from declarations d join units u on u.id = d.unit_id where d.tenant_id = ${tenantIds.modakuzey} and d.mall_id = ${mallIds.LAL} and d.period_type = 'aylik' and d.period_start = '2026-11-01' and d.is_current order by u.code`;
+  for (const [i, d] of modaNov.entries()) {
+    const payload = { row: i + 2, birimKodu: d.code, donemTuru: "aylik", donem: "2026-11-01", brut: d.gross, iade: d.refunds, indirim: d.discounts, net: d.net, kdv: d.vat, nakit: d.cash, kart: d.card, diger: d.other, fisAdedi: d.receipt_count };
+    await sqlc`insert into raw_records ${sqlc({ batch_id: modaBatch, mall_id: d.mall_id, tenant_id: d.tenant_id, source: "excel", payload: J(payload), payload_hash: createHash("sha256").update(JSON.stringify(payload)).digest("hex"), received_at: "2026-12-01T10:15:00+03:00" } as never)}`;
+    await sqlc`update declarations set source = 'excel', batch_id = ${modaBatch}, submitted_at = '2026-12-01T10:17:00+03:00', submitted_by = ${uid("merkez@modakuzey.example.com")} where id = ${d.id}`;
+  }
+  // API ile gelen son belgelerin ham kaydı (Bereket Market ERP entegrasyonu)
+  const apiEvidence = await sqlc`select e.id, e.mall_id, e.tenant_id, e.kind::text, e.business_date::text as day, e.z_no, e.net_total::float8, e.card_total::float8, u.code
+    from evidence e join units u on u.id = e.unit_id where e.tenant_id = ${tenantIds.bereket} and e.source = 'api' and e.business_date >= ${addDays(TODAY, -3)} order by e.id`;
+  for (const e of apiEvidence) {
+    const payload = e.kind === "z_raporu" ? { birimKodu: e.code, isGunu: e.day, zNo: e.z_no, kdvHaricToplam: e.net_total } : { birimKodu: e.code, isGunu: e.day, kartToplam: e.card_total };
+    const [raw] = await sqlc`insert into raw_records ${sqlc({ batch_id: null, mall_id: e.mall_id, tenant_id: e.tenant_id, source: e.kind === "z_raporu" ? "api_okc" : "api_pos", payload: J(payload), payload_hash: createHash("sha256").update(JSON.stringify(payload)).digest("hex"), received_at: `${addDays(e.day, 1)}T00:05:00+03:00` } as never)} returning id`;
+    await sqlc`update evidence set raw_record_id = ${raw.id} where id = ${e.id}`;
+  }
 
   /* ---------------- Denetim izi ---------------- */
+  // Analiz çalıştırması tek kaynaktan: gece işi (sistem), bugün 06:00.
+  await sqlc`update analysis_runs set triggered_by = null, started_at = ${`${TODAY}T06:00:00+03:00`}, finished_at = ${`${TODAY}T06:00:42+03:00`} where id = ${result.runId}`;
   const audit = (a: Row) => sqlc`insert into audit_log ${sqlc({ org_id: org.id, ip: "10.20.1.15", before: null, after: null, reason: null, entity_id: null, mall_id: null, ...a } as never)}`;
+  const finans = { user_id: uid("finans@avm.example.com"), user_email: "finans@avm.example.com", role: "finans" };
+  const denetciA = { user_id: denetci, user_email: "denetci@avm.example.com", role: "denetci" };
   await audit({ at: "2026-09-02T10:00:00+03:00", user_id: uid("analist@avm.example.com"), user_email: "analist@avm.example.com", role: "analist", action: "kural.guncelle", entity: "rules", entity_id: "R09", before: J({ params: { kapaliGunBastirma: 3 }, version: 1 }), after: J({ params: { kapaliGunBastirma: 5 }, version: 2 }), reason: "Tadilat dönemlerinde yanlış alarm oranı yüksekti (pilot kalibrasyonu)." });
-  await audit({ at: "2026-09-02T10:05:00+03:00", user_id: uid("analist@avm.example.com"), user_email: "analist@avm.example.com", role: "analist", action: "kural.guncelle", entity: "rules", entity_id: "R08", before: J({ params: { mEsigi: -3.5, imaEdilenAcik: 0.05 }, version: 1 }), after: J({ params: { mEsigi: -3.5, imaEdilenAcik: 0.1 }, version: 2 }), reason: "Kategori içi doğal nakit payı farkları %5 eşiğinde yanlış alarm üretiyordu; M eşiği korunarak açık eşiği %10'a çekildi." });
-  await audit({ at: "2026-10-03T09:20:00+03:00", user_id: denetci, user_email: "denetci@avm.example.com", role: "denetci", action: "vaka.ac", entity: "cases", entity_id: String(c1), mall_id: tekno.mallId });
-  await audit({ at: "2026-11-20T11:00:00+03:00", user_id: uid("finans@avm.example.com"), user_email: "finans@avm.example.com", role: "finans", action: "tahakkuk.onayla", entity: "accruals", entity_id: `vaka-${c1}`, mall_id: tekno.mallId, after: J({ ekCiroKirasi: teknoAddRent }) });
-  await audit({ at: "2026-12-01T10:17:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.onayla", entity: "ingest_batches", entity_id: "1", mall_id: mallIds.LAL });
-  await audit({ at: `${TODAY}T06:00:00+03:00`, user_id: null, user_email: "sistem", role: "sistem", action: "analiz.calistir", entity: "analysis_runs", entity_id: String(result.runId), after: J(result.stats) });
+  await audit({ at: "2026-09-02T10:05:00+03:00", user_id: uid("analist@avm.example.com"), user_email: "analist@avm.example.com", role: "analist", action: "kural.guncelle", entity: "rules", entity_id: "R25", before: J({ params: { imaEdilenAcik: 0.05 }, version: 1 }), after: J({ params: { imaEdilenAcik: 0.1 }, version: 2 }), reason: "Kategori içi doğal nakit payı farkları %5 eşiğinde yanlış alarm üretiyordu; açık eşiği %10'a çekildi." });
+  // Vakalar: her açılış, kapanış kararı ve vaka tahakkuku onayı
+  const caseRows = await sqlc`select id, mall_id, unit_id, month::text, month_to::text, origin::text, status::text, decision::text, additional_turnover::float8, additional_rent::float8, opened_at, closed_at, decision_note from cases order by id`;
+  for (const c of caseRows) {
+    await audit({ at: c.opened_at, ...denetciA, action: "vaka.ac", entity: "cases", entity_id: String(c.id), mall_id: c.mall_id, after: J({ unitId: c.unit_id, month: c.month, monthTo: c.month_to, origin: c.origin }) });
+    if (c.status === "kapandi")
+      await audit({ at: c.closed_at, ...denetciA, action: "vaka.karar", entity: "cases", entity_id: String(c.id), mall_id: c.mall_id, before: J({ status: "karar" }), after: J({ decision: c.decision, additionalTurnover: c.additional_turnover, additionalRent: c.additional_rent }), reason: c.decision_note });
+  }
+  await audit({ at: "2026-11-20T11:00:00+03:00", ...finans, action: "tahakkuk.onayla", entity: "accruals", entity_id: `vaka-${c1}`, mall_id: tekno.mallId, after: J({ tur: "denetim_farki", ekCiroKirasi: teknoAddRent }), reason: "Vaka kararı ve dayanak belgeler kontrol edildi." });
+  // Onaylanmış düzeltme talebi
+  const [vadiCr] = await sqlc`select id, mall_id, requested from correction_requests where status = 'onaylandi' order by id limit 1`;
+  if (vadiCr) await audit({ at: "2026-10-16T11:05:00+03:00", ...finans, action: "duzeltme.onayla", entity: "correction_requests", entity_id: String(vadiCr.id), mall_id: vadiCr.mall_id, after: J({ requested: vadiCr.requested }), reason: "Z raporları ve sipariş dökümüyle teyit edildi." });
+  // Aylık ve yıl sonu tahakkuk onayları ile ERP aktarımları (parti başına)
+  const exportsList = await sqlc`select erp_ref, kind::text, mall_id, min(period_start)::text as period, count(*)::int as n, sum(payable_rent)::float8 as total, min(approved_at) as approved_at, min(exported_at) as exported_at
+    from accruals where erp_ref is not null group by erp_ref, kind, mall_id order by min(exported_at)`;
+  for (const e of exportsList) {
+    await audit({ at: e.approved_at, ...finans, action: "tahakkuk.onayla", entity: "accruals", entity_id: e.erp_ref, mall_id: e.mall_id, after: J({ tur: e.kind, donem: e.period, satir: e.n, toplam: r2(e.total) }), reason: "Toplu onay: kapsam ve tutarlar kontrol edildi." });
+    await audit({ at: e.exported_at, ...finans, action: "tahakkuk.erp_aktar", entity: "accruals", entity_id: e.erp_ref, mall_id: e.mall_id, after: J({ aktarimNo: e.erp_ref, satir: e.n, toplam: r2(e.total) }), reason: "Dosya ERP'ye yüklendi ve kabul edildi." });
+  }
+  await audit({ at: "2026-12-01T10:15:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.yukle", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ dosya: "modakuzey_kasim_2026.xlsx", gecerli: 2, hata: 0 }) });
+  await audit({ at: "2026-12-01T10:17:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.onayla", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ islenen: modaNov.length, reddedilen: 0 }) });
+  await audit({ at: `${TODAY}T06:00:42+03:00`, user_id: null, user_email: "sistem", role: "sistem", action: "analiz.calistir", entity: "analysis_runs", entity_id: String(result.runId), after: J(result.stats) });
+  await sqlc`insert into demo_meta ${sqlc({ version: DEMO_DATA_VERSION } as never)}`;
 
   await sqlc.end();
   console.log(`\n✓ Demo verisi hazır (${((Date.now() - t0) / 1000).toFixed(1)} sn).`);
   console.log(`  Demo şifresi (tüm hesaplar): ${DEMO_PASSWORD}`);
   console.log(`  Bereket Market API anahtarı (yalnız bir kez gösterilir): ${apiKey}`);
-}
-
-function s0Rate(s: { tiers: { rate: number }[] }) {
-  return s.tiers[0].rate;
 }
 
 main().catch((err) => {

@@ -31,14 +31,14 @@ export default async function LeasesPage() {
                 <TH numeric>Asgari kira</TH>
                 <TH>Ciro kirası</TH>
                 <TH numeric>Eşik ciro</TH>
-                <TH numeric>Son 12 ay ortalama</TH>
+                <TH numeric>Aylık ortalama (son 12 ay)</TH>
                 <TH>Koşullar</TH>
               </tr>
             </THead>
             <tbody>
               {list.map((l) => {
                 const bp = l.min_rent != null && l.tiers ? breakpoint(l.min_rent, l.tiers) : null;
-                const avg = l.last12 / 12;
+                const avg = l.months12 ? l.last12 / l.months12 : null;
                 return (
                   <TR key={l.id}>
                     <TD className="min-w-[180px]">
@@ -56,7 +56,10 @@ export default async function LeasesPage() {
                     <TD numeric>{formatTL(l.min_rent)}</TD>
                     <TD className="whitespace-nowrap">{l.tiers?.map((t) => formatPercent(t.rate)).join(" → ")}</TD>
                     <TD numeric>{bp != null ? formatTL(bp) : "—"}</TD>
-                    <TD numeric className={bp != null && avg >= bp ? "font-medium text-ink" : "text-ink-3"}>{formatTL(avg)}</TD>
+                    <TD numeric className={bp != null && avg != null && avg >= bp ? "font-medium text-ink" : "text-ink-3"}>
+                      {formatTL(avg)}
+                      {l.months12 && l.months12 < 12 ? <span className="block text-[11.5px] text-ink-3">{l.months12} ay beyan</span> : null}
+                    </TD>
                     <TD>
                       <div className="flex flex-wrap gap-1">
                         <Badge>{l.reconciliation === "yillik" ? "Yıllık mutabakat" : "Aylık"}</Badge>
@@ -70,7 +73,7 @@ export default async function LeasesPage() {
           </Table>
         </TableWrap>
       </Card>
-      <p className="mt-3 text-[12px] text-ink-3">Ortalaması eşiğin üzerindeki sözleşmelerde eksik beyan doğrudan kira kaybına dönüşür; denetim önceliği bu yüzden kira kaybıyla ağırlıklandırılır.</p>
+      <p className="mt-3 text-[12px] text-ink-3">Ortalama, beyan verilen aylara bölünür. Ortalaması eşiğin üzerindeki sözleşmelerde eksik beyan doğrudan kira etkisine dönüşür; denetim önceliği bu yüzden kira etkisiyle ağırlıklandırılır.</p>
     </>
   );
 }

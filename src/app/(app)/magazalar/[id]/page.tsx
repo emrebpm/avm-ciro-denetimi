@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Dices, FileCheck2, FolderOpen, Info } from "lucide-react";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
-import { getUnitDetail } from "@/server/queries/units";
+import { getUnitDetail, getUnitTitle } from "@/server/queries/units";
 import { openCase } from "@/server/actions/cases";
 import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
@@ -22,7 +22,12 @@ import { ForecastChart, type ForecastPoint } from "@/components/charts/forecast-
 import { BAND } from "@/components/charts/theme";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 
-export const metadata = { title: "Mağaza" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const title = user && id ? await getUnitTitle(user, id) : null;
+  return { title: title ?? "Mağaza" };
+}
 
 const RULES = new Map(RULE_CATALOG.map((r) => [r.code, r]));
 const MS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
@@ -69,7 +74,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
   const deviation = cur?.expected && cur.declared != null ? cur.declared / cur.expected - 1 : null;
   const declStatus = !cur || cur.declared == null ? "Verilmedi" : `${cur.late ? "Geç" : "Zamanında"}${cur.submitted_at ? ` · ${formatDateTime(cur.submitted_at)}` : ""}${cur.version && cur.version > 1 ? ` · v${cur.version}` : ""}`;
   const canCase = can(user.role, "vaka.yonet");
-  const openForMonth = d.cases.find((c) => c.month === d.month);
+  const openForMonth = d.cases.find((c) => c.month <= d.month && c.month_to >= d.month);
 
   return (
     <>
@@ -92,7 +97,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           canCase && d.risk ? (
             openForMonth ? (
               <Link href={`/vakalar/${openForMonth.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
-                <FolderOpen className="size-4" aria-hidden /> {formatMonth(d.month)} vakası
+                <FolderOpen className="size-4" aria-hidden /> Vaka #{openForMonth.id} ({openForMonth.month === openForMonth.month_to ? formatMonth(openForMonth.month) : `${formatMonth(openForMonth.month)}–${formatMonth(openForMonth.month_to)}`})
               </Link>
             ) : (
               <form action={openCase}>
@@ -147,11 +152,11 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               {d.risk ? (
                 <div className="space-y-2 border-t border-line pt-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-ink-3">Bulgu olasılığı</span>
+                    <span className="text-ink-3">Risk puanı</span>
                     <RiskMeter value={d.risk.probability} />
                   </div>
                   <Row label="Tahmini ciro farkı" value={formatTL(d.risk.est_turnover_gap)} />
-                  <Row label="Tahmini kira kaybı" value={formatTL(d.risk.est_rent_loss)} strong />
+                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong />
                 </div>
               ) : null}
             </CardBody>
@@ -336,11 +341,11 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               {d.risk ? (
                 <div className="space-y-2 border-t border-line pt-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-ink-3">Bulgu olasılığı</span>
+                    <span className="text-ink-3">Risk puanı</span>
                     <RiskMeter value={d.risk.probability} />
                   </div>
                   <Row label="Tahmini ciro farkı" value={formatTL(d.risk.est_turnover_gap)} />
-                  <Row label="Tahmini kira kaybı" value={formatTL(d.risk.est_rent_loss)} strong />
+                  <Row label="Tahmini kira etkisi" value={formatTL(d.risk.est_rent_loss)} strong />
                 </div>
               ) : null}
             </CardBody>

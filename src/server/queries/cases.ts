@@ -30,7 +30,7 @@ export async function getCases(user: AuthUser, mallIds: number[], status?: strin
     const cond = status === "acik" ? sql`c.status <> 'kapandi'` : status === "kapandi" ? sql`c.status = 'kapandi'` : sql`true`;
     const list = await rows<CaseRow>(
       tx,
-      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, b.name as brand, u.code as unit_code, u.id as unit_id, m.name as mall,
+      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, coalesce(c.month_to, c.month)::text as month_to, b.name as brand, u.code as unit_code, u.id as unit_id, m.name as mall,
                  c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.additional_rent::float8, c.opened_at, c.closed_at, us.name as assignee,
                  (select count(*) from document_requests d where d.case_id = c.id and d.status = 'beklemede')::int as pending_docs
           from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join units u on u.id = c.unit_id join malls m on m.id = c.mall_id
@@ -52,9 +52,9 @@ export async function getCases(user: AuthUser, mallIds: number[], status?: strin
 
 export async function getCase(user: AuthUser, id: number) {
   return withScope(user.scope, async (tx) => {
-    const c = await one<CaseRow & { lease_id: number; tenant: string; decision_note: string | null; additional_turnover: number | null; category: string; net_m2: number }>(
+    const c = await one<CaseRow & { month_to: string; lease_id: number; tenant: string; decision_note: string | null; additional_turnover: number | null; category: string; net_m2: number }>(
       tx,
-      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, b.name as brand, u.code as unit_code, u.id as unit_id, u.net_m2, m.name as mall, cat.name as category,
+      sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, coalesce(c.month_to, c.month)::text as month_to, b.name as brand, u.code as unit_code, u.id as unit_id, u.net_m2, m.name as mall, cat.name as category,
                  c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.decision_note, c.additional_turnover::float8, c.additional_rent::float8, c.opened_at, c.closed_at,
                  us.name as assignee, c.lease_id, t.legal_name as tenant, 0 as pending_docs
           from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join categories cat on cat.id = b.category_id
@@ -75,13 +75,16 @@ export async function getCase(user: AuthUser, id: number) {
     const risk = run
       ? await one<{ probability: number; declared: number; est_turnover_gap: number; est_rent_loss: number; explanation: RiskExplanation }>(
           tx,
-          sql`select probability, declared::float8, est_turnover_gap::float8, est_rent_loss::float8, explanation from risk_scores where run_id = ${run.id} and unit_id = ${c.unit_id} and month = ${c.month}`,
+          // Çok aylı vakada kapsanan ayların toplamı; açıklama vakanın ilk ayından.
+          sql`select max(probability)::float8 as probability, sum(declared)::float8 as declared, sum(est_turnover_gap)::float8 as est_turnover_gap, sum(est_rent_loss)::float8 as est_rent_loss,
+                     (array_agg(explanation order by month))[1] as explanation
+              from risk_scores where run_id = ${run.id} and unit_id = ${c.unit_id} and month between ${c.month} and ${c.month_to} having count(*) > 0`,
         )
       : null;
     const evidenceRows = await rows<{ kind: string; n: number; net: number | null; card: number | null }>(
       tx,
       sql`select kind::text, count(*)::int as n, sum(net_total)::float8 as net, sum(card_total)::float8 as card from evidence
-          where unit_id = ${c.unit_id} and business_date between ${c.month} and (${c.month}::date + interval '1 month - 1 day') group by kind`,
+          where unit_id = ${c.unit_id} and business_date between ${c.month} and (${c.month_to}::date + interval '1 month - 1 day') group by kind`,
     );
     const accrual = await one<{ id: number; status: string; additional_rent: number; turnover: number }>(
       tx,

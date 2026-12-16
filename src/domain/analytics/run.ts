@@ -229,6 +229,10 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
           monthlySum: declared.reduce((sum, m) => sum + own!.get(m)!.net, 0),
           monthsDeclared: declared.length,
           monthsTotal: ms.length,
+          months: declared.map((m) => {
+            const t = u.termsFor(m);
+            return { month: m, declared: own!.get(m)!.net, minRent: t.minRent, tiers: t.tiers };
+          }),
         });
       }
 
@@ -286,9 +290,11 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
 
     residualPool.push(...pendingResiduals);
 
+    // Kesin bulgusu olan mağaza (bu ay ya da önceki aylarda) rastgele örnekleme alınmaz: zaten incelenmesi gerekir.
+    const certainUnits = new Set([...risks, ...monthRisks].filter((r) => r.hasCertain).map((r) => r.unitId));
     const sample = pickRandomSample(
       month,
-      monthRisks.map((r) => ({ unitId: r.unitId, categoryCode: unitsById.get(r.unitId)!.categoryCode, priority: r.priority })),
+      monthRisks.filter((r) => !certainUnits.has(r.unitId)).map((r) => ({ unitId: r.unitId, categoryCode: unitsById.get(r.unitId)!.categoryCode, priority: r.priority })),
       input.auditCapacity,
       input.randomShare,
     );

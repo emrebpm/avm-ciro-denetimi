@@ -40,7 +40,7 @@ export function CellIcons() {
 }
 
 export function Cell({ status, net, version }: { status: CellStatus; net?: number | null; version?: number | null }) {
-  if (status === "yok") return <span className={cn(BASE, "text-line-strong")} aria-label="Sözleşme dışı">·</span>;
+  if (status === "yok") return <span className={cn(BASE, "text-[11px] text-line-strong")} aria-label="Sözleşme dışı" title="Sözleşme dışı">–</span>;
   const def = CELL[status];
   const title = (status === "zamaninda" || status === "gec") && net != null ? `${def.label} · ${formatTL(net)}${version && version > 1 ? " · düzeltilmiş" : ""}` : def.label;
   return (
@@ -65,6 +65,9 @@ export function TrackingMatrix({ columns, groups, rows }: { columns: MatrixColum
             <Cell status={s} /> {s === "eksik" ? "Eksik" : s === "gec" ? "Geç" : CELL[s].label}
           </span>
         ))}
+        <span className="flex items-center gap-1.5">
+          <Cell status="yok" /> Sözleşme dışı
+        </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">

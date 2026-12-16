@@ -5,14 +5,22 @@
  */
 import { z } from "zod";
 import { alignPeriodStart, PERIOD_LABELS, type PeriodType } from "@/domain/periods";
+import { formatTL } from "@/lib/format";
+import { parseAmount } from "@/lib/number";
 
-const money = (label: string) =>
-  z.preprocess(
-    (v) => (typeof v === "string" ? Number(v.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")) : v),
-    z.number({ error: `${label} sayı olmalı` }).min(0, `${label} negatif olamaz`).max(1e9, `${label} çok büyük`),
+/** Tutar alanı: Türkçe yazım okunur; boş alan zorunluysa "gerekli", isteğe bağlıysa 0 sayılır. */
+const amount = (label: string, emptyAs: 0 | undefined, int = false) => {
+  let n = z.number({ error: (iss) => (iss.input === undefined ? `${label} gerekli` : `${label} sayı olmalı`) });
+  if (int) n = n.int(`${label} tam sayı olmalı`);
+  return z.preprocess(
+    (v) => (v == null || (typeof v === "string" && v.trim() === "") ? emptyAs : typeof v === "string" ? (parseAmount(v) ?? Number.NaN) : v),
+    n.min(0, `${label} negatif olamaz`).max(int ? 1e6 : 1e9, `${label} çok büyük`),
   );
-const count = (label: string) =>
-  z.preprocess((v) => (typeof v === "string" ? Number(v) : v), z.number({ error: `${label} sayı olmalı` }).int(`${label} tam sayı olmalı`).min(0).max(1e6));
+};
+const money = (label: string) => amount(label, undefined);
+const moneyOr0 = (label: string) => amount(label, 0);
+const count = (label: string) => amount(label, undefined, true);
+const countOr0 = (label: string) => amount(label, 0, true);
 export const isoDate = z
   .string({ error: "İş günü gerekli" })
   .regex(/^\d{4}-\d{2}-\d{2}$/, "İş günü YYYY-AA-GG biçiminde olmalı")
@@ -57,13 +65,13 @@ export const declarationSchema = z
     donemTuru: z.preprocess((v) => (v === undefined ? "aylik" : (parsePeriodType(v) ?? v)), z.enum(["aylik", "uc_aylik", "yillik"], { error: "Dönem türü Aylık, 3 aylık ya da Yıllık olmalı" })),
     donem: z.preprocess((v) => parsePeriodStart(v) ?? v, z.string({ error: "Dönem gerekli" }).regex(/^\d{4}-\d{2}-01$/, "Dönem YYYY-AA biçiminde olmalı (ör. 2026-11)")),
     brut: money("Brüt satış"),
-    iade: money("İade").default(0),
-    indirim: money("İndirim").default(0),
+    iade: moneyOr0("İade"),
+    indirim: moneyOr0("İndirim"),
     net: money("Net ciro"),
     kdv: money("KDV"),
-    nakit: money("Nakit").default(0),
-    kart: money("Kart").default(0),
-    diger: money("Diğer tahsilat").default(0),
+    nakit: moneyOr0("Nakit"),
+    kart: moneyOr0("Kart"),
+    diger: moneyOr0("Diğer tahsilat"),
     fisAdedi: count("Fiş adedi"),
     not: z.string().max(500).optional(),
   })
@@ -73,15 +81,39 @@ export const declarationSchema = z
       ctx.addIssue({ code: "custom", path: ["donem"], message: `${PERIOD_LABELS[v.donemTuru]} beyanda dönem başlangıcı ${hint}` });
     }
     const diff = Math.abs(v.brut - v.iade - v.indirim - v.net);
-    if (diff > TOLERANCE_TL) ctx.addIssue({ code: "custom", path: ["net"], message: `Brüt − iade − indirim (${(v.brut - v.iade - v.indirim).toFixed(2)}) net ciroya eşit olmalı` });
+    if (diff > TOLERANCE_TL) ctx.addIssue({ code: "custom", path: ["net"], message: `Brüt − iade − indirim (${formatTL(v.brut - v.iade - v.indirim, 2)}) net ciroya eşit olmalı` });
     const paid = v.nakit + v.kart + v.diger;
     const gross = v.net + v.kdv;
     if (paid > 0 && Math.abs(paid - gross) > Math.max(5, gross * 0.01))
-      ctx.addIssue({ code: "custom", path: ["kart"], message: `Tahsilat toplamı (${paid.toFixed(2)}) net + KDV (${gross.toFixed(2)}) ile uyuşmuyor` });
+      ctx.addIssue({ code: "custom", path: ["kart"], message: `Tahsilat toplamı (${formatTL(paid, 2)}) net + KDV (${formatTL(gross, 2)}) ile uyuşmuyor` });
     if (v.net > 0 && v.kdv / v.net > 0.21) ctx.addIssue({ code: "custom", path: ["kdv"], message: "KDV, net cironun %20'sinden fazla olamaz" });
     if (v.net > 0 && v.fisAdedi === 0) ctx.addIssue({ code: "custom", path: ["fisAdedi"], message: "Satış varken fiş adedi sıfır olamaz" });
   });
 export type DeclarationInput = z.infer<typeof declarationSchema>;
+
+/** Kiracının düzeltme talebi: beyanın tüm alanları (boş alan 0 sayılmaz, mevcut değer korunur). */
+export const correctionSchema = z
+  .object({
+    declarationId: z.coerce.number().int().positive(),
+    brut: money("Brüt satış"),
+    iade: moneyOr0("İade"),
+    indirim: moneyOr0("İndirim"),
+    kdv: money("KDV"),
+    nakit: moneyOr0("Nakit"),
+    kart: moneyOr0("Kart"),
+    diger: moneyOr0("Diğer tahsilat"),
+    fisAdedi: count("Fiş adedi"),
+    reason: z.string({ error: "Gerekçe gerekli" }).trim().min(10, "Gerekçe en az 10 karakter olmalı").max(1000),
+  })
+  .superRefine((v, ctx) => {
+    const net = v.brut - v.iade - v.indirim;
+    if (net < 0) ctx.addIssue({ code: "custom", path: ["indirim"], message: "İade ve indirim brüt satışı aşamaz" });
+    if (net > 0 && v.kdv / net > 0.21) ctx.addIssue({ code: "custom", path: ["kdv"], message: "KDV, net cironun %20'sinden fazla olamaz" });
+    const paid = v.nakit + v.kart + v.diger;
+    const gross = net + v.kdv;
+    if (paid > 0 && Math.abs(paid - gross) > Math.max(5, gross * 0.01))
+      ctx.addIssue({ code: "custom", path: ["kart"], message: `Tahsilat toplamı (${formatTL(paid, 2)}) net + KDV (${formatTL(gross, 2)}) ile uyuşmuyor` });
+  });
 
 export const zReportSchema = z.object({
   cihazSeriNo: z.string().trim().min(4, "ÖKC seri numarası gerekli").max(40),
@@ -90,12 +122,12 @@ export const zReportSchema = z.object({
   kumulatifToplam: money("Kümülatif toplam"),
   kdvHaricToplam: money("KDV hariç toplam"),
   kdvToplam: money("KDV toplam"),
-  kartToplam: money("Kart toplam").default(0),
-  nakitToplam: money("Nakit toplam").default(0),
-  digerToplam: money("Diğer toplam").default(0),
+  kartToplam: moneyOr0("Kart toplam"),
+  nakitToplam: moneyOr0("Nakit toplam"),
+  digerToplam: moneyOr0("Diğer toplam"),
   fisAdedi: count("Fiş adedi"),
-  iptalAdedi: count("İptal adedi").default(0),
-  iadeToplam: money("İade toplam").default(0),
+  iptalAdedi: countOr0("İptal adedi"),
+  iadeToplam: moneyOr0("İade toplam"),
   formatSurumu: z.string().max(20).optional(),
 });
 export type ZReportInput = z.infer<typeof zReportSchema>;
@@ -105,7 +137,7 @@ export const posEodSchema = z.object({
   isGunu: isoDate,
   kartToplam: money("Kart toplam"),
   islemAdedi: count("İşlem adedi"),
-  iadeToplam: money("İade toplam").default(0),
+  iadeToplam: moneyOr0("İade toplam"),
 });
 export type PosEodInput = z.infer<typeof posEodSchema>;
 

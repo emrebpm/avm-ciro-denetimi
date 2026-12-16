@@ -35,6 +35,9 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
       const [old] = await tx.select().from(declarations).where(and(eq(declarations.id, cr.declarationId), eq(declarations.isCurrent, true))).limit(1);
       if (!old) return { error: "Beyanın güncel sürümü bulunamadı" };
       const r = cr.requested;
+      // Eski biçim talepler yalnız net ve fiş içerir: brüt ve nakit farkla, KDV oranla güncellenir.
+      // Yeni talepler değişen her alanı ayrı taşır; değişmeyen alan eski değerinde kalır.
+      const legacy = r.net != null && r.gross == null && r.refunds == null && r.discounts == null;
       const net = r.net ?? old.net;
       const delta = net - old.net;
       const vatRatio = old.net > 0 ? old.vat / old.net : 0;
@@ -44,12 +47,13 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
       await tx.insert(declarations).values({
         ...rest,
         net: round2(net),
-        gross: round2(r.gross ?? old.gross + delta),
+        gross: round2(r.gross ?? (legacy ? old.gross + delta : old.gross)),
         refunds: r.refunds ?? old.refunds,
         discounts: r.discounts ?? old.discounts,
-        vat: round2(net * vatRatio),
+        vat: round2(r.vat ?? (legacy ? net * vatRatio : old.vat)),
         card: r.card ?? old.card,
-        cash: r.cash ?? round2(old.cash + delta * (1 + vatRatio)),
+        cash: r.cash ?? (legacy ? round2(old.cash + delta * (1 + vatRatio)) : old.cash),
+        other: r.other ?? old.other,
         receiptCount: r.receiptCount ?? old.receiptCount,
         version: old.version + 1,
         isCurrent: true,

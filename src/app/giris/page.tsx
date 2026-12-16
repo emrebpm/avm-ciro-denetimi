@@ -13,7 +13,6 @@ const DEMO = [
   { email: "denetci@avm.example.com", label: "Denetçi", role: "Ciro kontrol uzmanı" },
   { email: "finans@avm.example.com", label: "Finans / kiralama", role: "Tahakkuk ve sözleşmeler" },
   { email: "analist@avm.example.com", label: "Analist", role: "Kural ve model ayarları" },
-  { email: "admin@avm.example.com", label: "Sistem yöneticisi", role: "Kullanıcı, entegrasyon" },
   { email: "magaza@modakuzey.example.com", label: "Kiracı mağaza", role: "Moda Kuzey, Lalezar" },
   { email: "merkez@modakuzey.example.com", label: "Kiracı merkez", role: "Moda Kuzey, tüm mağazalar" },
 ];
@@ -83,7 +82,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           <a href={`mailto:${BPM.support}`} className="hover:text-white">
             {BPM.support}
           </a>
-          <span>Türkçe</span>
+          <a href="/aydinlatma" className="hover:text-white">
+            KVKK Aydınlatma Metni
+          </a>
         </span>
       </footer>
     </div>

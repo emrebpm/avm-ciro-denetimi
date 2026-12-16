@@ -22,7 +22,7 @@ export async function buildWorkbook(sheets: { name: string; title?: string; colu
       const cell = ws.getCell(start, i + 1);
       cell.value = c.header;
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1B64BE" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF24292F" } };
       cell.alignment = { vertical: "middle" };
       ws.getColumn(i + 1).width = c.width ?? 16;
       if (c.format) ws.getColumn(i + 1).numFmt = FORMATS[c.format];

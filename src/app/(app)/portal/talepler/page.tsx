@@ -65,7 +65,10 @@ export default async function RequestsPage() {
                     <ActionForm action={respondToRequest} submitLabel="Yanıtı gönder">
                       <input type="hidden" name="requestId" value={r.id} />
                       <Textarea name="response" required minLength={10} aria-label="Yanıt" placeholder="Açıklamanız ve eklediğiniz belgeler" />
-                      <input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx,.zip" className="text-[12.5px]" aria-label="Ekler" />
+                      <label className="block text-[12px] text-ink-3">
+                        <input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png" className="block text-[12.5px]" aria-label="Ekler" />
+                        PDF, JPG veya PNG; dosya başına en çok 5 MB, en çok 10 dosya
+                      </label>
                     </ActionForm>
                   ) : r.response_text ? (
                     <div className="rounded-[var(--radius-control)] bg-surface-2 p-3 text-[13px]">

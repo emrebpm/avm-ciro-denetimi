@@ -23,7 +23,7 @@ const STATUS: Record<string, { label: string; tone: "warn" | "good" | "neutral" 
   onaylandi: { label: "Onaylandı", tone: "good" },
   islendi: { label: "İşlendi", tone: "good" },
   reddedildi: { label: "İptal edildi", tone: "neutral" },
-  hatali: { label: "Hatalı", tone: "critical" },
+  hatali: { label: "Beyan kaydedilmedi", tone: "critical" },
 };
 
 export default async function ExcelPage() {
@@ -48,7 +48,7 @@ export default async function ExcelPage() {
         <Card>
           <CardHeader title="1. Dosyayı yükleyin" />
           <CardBody>
-            <UploadForm action={uploadExcel} accept=".xlsx" label="Beyan dosyasını seçin (.xlsx)" />
+            <UploadForm action={uploadExcel} accept=".xlsx" label="Beyan dosyasını seçin (.xlsx)" limit="En fazla 5 MB · 500 satır" pendingBatchId={pending?.id ?? null} />
           </CardBody>
         </Card>
         <Card>
@@ -99,6 +99,7 @@ export default async function ExcelPage() {
                   </tbody>
                 </Table>
               </TableWrap>
+              <p className="text-[12.5px] text-ink-3">Önizlemede birim, sözleşme kapsamı, dönemin açık olması ve dönemin daha önce beyan edilmemiş olması denetlendi. Onayda aynı kurallar yeniden uygulanır.</p>
               <DecisionForm action={confirmBatch} hidden={{ batchId: pending.id }} approveLabel={`${pending.valid_count} beyanı gönder`} rejectLabel="İptal et" notePlaceholder="Not (isteğe bağlı)" />
             </CardBody>
           ) : (
@@ -115,8 +116,8 @@ export default async function ExcelPage() {
                 <TH>Zaman</TH>
                 <TH>Dosya</TH>
                 <TH>Durum</TH>
-                <TH numeric>Geçerli / işlenen</TH>
-                <TH numeric>Hata</TH>
+                <TH numeric>Geçerli / kaydedilen</TH>
+                <TH numeric>Reddedilen</TH>
                 <TH>Not</TH>
               </tr>
             </THead>

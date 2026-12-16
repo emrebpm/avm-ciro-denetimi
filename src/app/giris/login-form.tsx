@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Mail, MonitorPlay } from "lucide-react";
 import { login, type LoginState } from "./actions";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,11 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
   const emailRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
   const current = step;
+  const [showPass, setShowPass] = useState(false);
+  // E-posta adımı açılınca imleç e-posta alanına gelir.
+  useEffect(() => {
+    if (step === "eposta") emailRef.current?.focus();
+  }, [step]);
 
   const loginAs = (email: string) => {
     setOrigin("demo");
@@ -72,7 +77,17 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
               Şifremi unuttum
             </a>
           </div>
-          <input ref={passRef} id="password" name="password" type="password" autoComplete="current-password" placeholder="Şifreniz" required className={field} />
+          <div className="relative">
+            <input ref={passRef} id="password" name="password" type={showPass ? "text" : "password"} autoComplete="current-password" placeholder="Şifreniz" required className={cn(field, "pr-20")} />
+            <button
+              type="button"
+              onClick={() => setShowPass((v) => !v)}
+              aria-pressed={showPass}
+              className="absolute inset-y-0 right-2 my-auto h-7 rounded-[6px] px-2 text-[12px] font-medium text-white/60 hover:bg-white/10 hover:text-white"
+            >
+              {showPass ? "Gizle" : "Göster"}
+            </button>
+          </div>
         </div>
         {state.error && origin === "eposta" ? (
           <p role="alert" className="rounded-[10px] border border-[#ff6b5e]/35 bg-[#ff6b5e]/10 px-3.5 py-2.5 text-[13px] text-[#ffb4ac]">
@@ -114,7 +129,7 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
         </p>
       ) : null}
       {current === "demo" ? (
-        <div className="mt-6 max-h-[340px] divide-y divide-white/[0.08] overflow-y-auto rounded-[12px] border border-white/12">
+        <div className="mt-6 max-h-[340px] divide-y divide-white/[0.08] overflow-y-auto rounded-[12px] [color-scheme:dark] [scrollbar-width:thin] border border-white/12">
           {demoAccounts.map((a) => (
             <button
               key={a.email}
@@ -134,8 +149,11 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
       ) : null}
 
       <p className="mt-7 border-t border-white/[0.08] pt-4 text-[11.5px] leading-relaxed text-white/45">
-        Giriş yaparak kişisel verilerinizin 6698 sayılı KVKK kapsamında, kira sözleşmesinin ifası amacıyla işlendiğini belirten aydınlatma metnini okuduğunuzu
-        kabul edersiniz.
+        Kişisel verileriniz 6698 sayılı KVKK kapsamında kira sözleşmesinin ifası amacıyla işlenir. Ayrıntılar:{" "}
+        <a href="/aydinlatma" className="text-white/70 underline underline-offset-2 hover:text-white">
+          KVKK Aydınlatma Metni
+        </a>
+        .
       </p>
     </div>
   );

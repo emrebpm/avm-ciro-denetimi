@@ -18,7 +18,7 @@ import { TrackingMatrix, type CompactCell } from "@/components/domain/tracking-m
 
 export const metadata = { title: "Beyan takibi" };
 
-const FIELD_LABELS: Record<string, string> = { net: "Net ciro", gross: "Brüt satış", refunds: "İade", discounts: "İndirim", receiptCount: "Fiş sayısı", card: "Kart", cash: "Nakit" };
+const FIELD_LABELS: Record<string, string> = { gross: "Brüt satış", refunds: "İade", discounts: "İndirim", net: "Net ciro", vat: "KDV", cash: "Nakit", card: "Kart", other: "Diğer tahsilat", receiptCount: "Fiş sayısı" };
 
 export default async function DeclarationsPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("beyan.takip");
@@ -88,7 +88,18 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
                     <p className="mt-1 text-[13px] text-ink-2">“{c.reason}”</p>
                     <p className="mt-1 text-[12px] text-ink-3">
                       {c.requested_by ?? "Kiracı"} · {formatDateTime(c.requested_at)}
-                      {c.attachment_name ? ` · Ek: ${c.attachment_name}` : ""}
+                      {c.attachment_name ? (
+                        <>
+                          {" · Ek: "}
+                          {c.attachment_file_id ? (
+                            <a href={`/api/dosya/${c.attachment_file_id}`} className="underline underline-offset-2 hover:text-ink">
+                              {c.attachment_name}
+                            </a>
+                          ) : (
+                            c.attachment_name
+                          )}
+                        </>
+                      ) : null}
                     </p>
                     {c.decision_note ? <p className="mt-1 text-[12px] text-ink-3">Karar notu: {c.decision_note}</p> : null}
                   </div>

@@ -1,6 +1,6 @@
 import { requirePermission } from "@/lib/auth/session";
 import { getModelValidation } from "@/server/queries/admin";
-import { formatDateTime, formatMonth, formatPercent } from "@/lib/format";
+import { formatDateTime, formatMonth, formatNumber, formatPercent } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -24,11 +24,20 @@ export default async function ModelPage() {
     <>
       <PageHeader
         title="Model doğrulama"
-        meta={run ? <Badge>{run.modelVersion}</Badge> : null}
+        meta={run ? <Badge>Model {run.modelVersion.replace(/^mvp-/, "")}</Badge> : null}
       />
       <StatGrid>
-        <Stat label="Aylık ortalama mutlak hata (MAPE)" value={formatPercent(s.aylikMAPE)} hint={`Medyan ${formatPercent(s.aylikMedyanAPE)} · hedef < %10`} />
-        <Stat label="%90 aralık kapsaması" value={formatPercent(s.aralikKapsamasi)} hint="Hedef %88–92 (kalibrasyon)" />
+        <Stat label="Aylık ortalama mutlak hata (MAPE)" value={formatPercent(s.aylikMAPE)} hint={`Bulgusuz tüm mağaza-aylar, eşit ağırlık · medyan ${formatPercent(s.aylikMedyanAPE)} · hedef < %10`} />
+        <Stat
+          label="%90 aralık kapsaması"
+          value={formatPercent(s.aralikKapsamasi)}
+          hint={
+            s.aralikKapsamasi != null && (s.aralikKapsamasi < 0.88 || s.aralikKapsamasi > 0.92)
+              ? `Hedef %88–92 dışında: aralık ${s.aralikKapsamasi > 0.92 ? "gereğinden geniş" : "dar"}, kalibrasyon gerekli`
+              : "Hedef %88–92 (kalibrasyon)"
+          }
+          tone={s.aralikKapsamasi != null && (s.aralikKapsamasi < 0.88 || s.aralikKapsamasi > 0.92) ? "alarm" : undefined}
+        />
         <Stat label="Artık dağılımı (q05 / q95)" value={`${formatPercent(s.artikQ05, 1, true)} / ${formatPercent(s.artikQ95, 1, true)}`} hint="log(beyan / tahmin)" />
         <Stat label="Vaka isabeti" value={formatPercent(caseHit?.decided ? caseHit.verified / caseHit.decided : null, 0)} hint={`${caseHit?.verified ?? 0} / ${caseHit?.decided ?? 0} kararda fark doğrulandı`} />
       </StatGrid>
@@ -53,7 +62,7 @@ export default async function ModelPage() {
               series={[
                 { key: "peer", label: "Emsal m²", slot: 0 },
                 { key: "traffic", label: "Ziyaretçi zinciri", slot: 1 },
-                { key: "regression", label: "Regresyon", slot: 2 },
+                { key: "regression", label: "Mevsimsel model", slot: 2 },
               ]}
               valueFormat="pct"
               height={220}
@@ -61,7 +70,7 @@ export default async function ModelPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Kategoriye göre hata" description="MAPE, tüm aylar" />
+          <CardHeader title="Kategoriye göre hata" description="MAPE, tüm aylar; kategori içi ortalama (mağaza-ay başına eşit ağırlık)" />
           <CardBody>
             <BarList items={byCategory.map((c) => ({ label: c.category, sub: `${c.n} mağaza-ay`, value: c.mape * 100 }))} format={(v) => `%${v.toFixed(1).replace(".", ",")}`} reference={{ value: 10, label: "Hedef üst sınır" }} />
           </CardBody>
@@ -93,12 +102,12 @@ export default async function ModelPage() {
                   <TD className="whitespace-nowrap">
                     {formatMonth(r.from_month, true)} – {formatMonth(r.to_month, true)}
                   </TD>
-                  <TD className="text-[12.5px] text-ink-2">{r.model_version}</TD>
+                  <TD className="text-[12.5px] text-ink-2">{r.model_version.replace(/^mvp-/, "")}</TD>
                   <TD numeric>{r.stats.magaza ?? "—"}</TD>
                   <TD numeric>{r.stats.bulgu ?? "—"}</TD>
                   <TD numeric>{formatPercent(r.stats.aylikMAPE)}</TD>
                   <TD numeric>{formatPercent(r.stats.aralikKapsamasi)}</TD>
-                  <TD numeric>{r.stats.sureMs ? `${(r.stats.sureMs / 1000).toFixed(1)} sn` : "—"}</TD>
+                  <TD numeric>{r.stats.sureMs ? `${formatNumber(r.stats.sureMs / 1000, 1)} sn` : "—"}</TD>
                   <TD className="text-ink-2">{r.by ?? "Zamanlanmış görev"}</TD>
                 </TR>
               ))}
@@ -107,8 +116,9 @@ export default async function ModelPage() {
         </TableWrap>
       </Card>
       <Callout className="mt-4" title="Yöntem">
-        Üç model birleştirilir: (1) aynı kategorideki emsal mağazaların m² verimi × AVM etkisi, (2) ziyaretçi × dönüşüm × sepet zinciri (TÜFE ile fiyat düzeltmeli), (3) gün, bayram, arefe,
-        okul tatili, kampanya, maaş günü, yağış ve eğilim değişkenli log-log regresyon. Ağırlıklar geriye dönük hatayla ters orantılıdır; tahmin aralığı ampirik artık dağılımından gelir.
+        Üç model birleştirilir: (1) aynı kategorideki emsal mağazaların m² verimi × AVM etkisi, (2) ziyaretçi × dönüşüm × sepet zinciri (dönüşüm oranı geçen yılın aynı ayından),
+        (3) mevsimsel model: mağazanın geçen yılın aynı ayı × son 3 ayın yıllık değişimi × açık gün oranı düzeltmesi (15 ay geçmiş ister). Ağırlıklar geriye dönük hatayla ters
+        orantılıdır; tahmin aralığı ampirik artık dağılımından gelir.
         90 günden kısa geçmişi olan mağazalarda yalnız belgeye dayalı (kesin) kurallar alarm üretir.
       </Callout>
     </>

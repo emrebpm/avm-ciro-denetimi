@@ -285,7 +285,7 @@ async function Weather({ user, ids }: { user: U; ids: number[] }) {
                 <TD>
                   {r.snow ? (
                     <Badge tone="brand" icon={<Snowflake className="size-3.5" aria-hidden />}>Kar</Badge>
-                  ) : r.precipitation_mm >= 5 ? (
+                  ) : r.precipitation_mm >= 1 ? (
                     <Badge tone="brand" icon={<CloudRain className="size-3.5" aria-hidden />}>Yağışlı</Badge>
                   ) : (
                     <span className="text-ink-3">—</span>

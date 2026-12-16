@@ -42,7 +42,7 @@ export function buildCalendar(mallIds: Record<string, number>): CalendarEvent[] 
   ev.push(n("okul_tatili", "Yarıyıl tatili", "2026-01-19", "2026-01-30"));
   ev.push(n("okul_tatili", "Ara tatil", "2026-03-16", "2026-03-20"));
   ev.push(n("okul_tatili", "Yaz tatili", "2026-06-27", "2026-09-13"));
-  ev.push(n("okul_tatili", "Ara tatil", "2026-11-09", "2026-11-13"));
+  ev.push(n("okul_tatili", "Ara tatil", "2026-11-16", "2026-11-20")); // MEB 2026-2027 takvimi
 
   for (const y of [2025, 2026]) {
     ev.push(n("kampanya", "Sevgililer Günü", `${y}-02-10`, `${y}-02-14`, 1.06));

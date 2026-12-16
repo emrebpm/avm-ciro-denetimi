@@ -1,5 +1,5 @@
 /** API belgeleri: uç noktalar ve örnek istek (portal ve yönetim ekranında ortak). */
-export function ApiDocs({ baseUrl, sampleUnit = "F-01", sampleKey = "avm_xxxxxxxx" }: { baseUrl: string; sampleUnit?: string; sampleKey?: string }) {
+export function ApiDocs({ baseUrl, sampleUnit = "L-112", sampleKey = "avm_xxxxxxxx" }: { baseUrl: string; sampleUnit?: string; sampleKey?: string }) {
   const endpoints = [
     { method: "POST", path: "/api/v1/beyan/donem", scope: "beyan:donem", desc: "Dönem ciro beyanı: aylık, 3 aylık ya da yıllık (birim kodu, dönem türü, dönem, brüt/iade/indirim/net, KDV, tahsilat kırılımı, fiş adedi)" },
     { method: "POST", path: "/api/v1/okc/z-raporu", scope: "okc:z_raporu", desc: "ÖKC Z raporu (cihaz seri no, Z no, kümülatif toplam, KDV hariç toplam, kart/nakit, fiş adedi)" },
@@ -47,8 +47,8 @@ export function ApiDocs({ baseUrl, sampleUnit = "F-01", sampleKey = "avm_xxxxxxx
         <pre className="overflow-x-auto rounded-[var(--radius-control)] bg-nav p-3 font-mono text-[12px] leading-relaxed text-[#dbe4f0]">{curl}</pre>
       </div>
       <ul className="list-disc space-y-1 pl-5 text-ink-3">
-        <li>Yanıtlar: 201 alındı · 401 anahtar geçersiz · 403 yetki yok · 404 birim/cihaz bulunamadı · 409 aynı gün/Z no tekrar · 422 doğrulama hatası (alan bazında).</li>
-        <li>Kabul edilen her istek gelen haliyle değiştirilemez ham kayıt olarak da saklanır; aynı gün ikinci beyan reddedilir, düzeltme portal üzerinden talep edilir.</li>
+        <li>Yanıtlar: 201 alındı · 401 anahtar geçersiz · 403 yetki yok · 404 birim/cihaz bulunamadı · 409 aynı dönem beyanı ya da aynı Z no tekrar · 422 doğrulama hatası (alan bazında).</li>
+        <li>Kabul edilen her istek gelen haliyle değiştirilemez ham kayıt olarak da saklanır; aynı birim ve dönem için ikinci beyan reddedilir (409), düzeltme portal üzerinden talep edilir.</li>
         <li>Brüt − iade − indirim = net kuralı ve tahsilat toplamı = net + KDV (%1 tolerans) kontrol edilir.</li>
       </ul>
     </div>

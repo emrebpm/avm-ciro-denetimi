@@ -4,8 +4,8 @@
  *
  *   1. avm_app rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
  *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse yalnız göçleri uygular.
- *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. (Demo modunda eski günlük beyan şeması
- *      bulunursa demo verisi dönemsel beyanlarla yeniden üretilir.)
+ *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. Demo modunda eski günlük beyan şeması bulunursa
+ *      ya da kayıtlı demo sürümü scripts/seed/version.ts'den farklıysa demo verisi yeniden üretilir.
  *
  * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL yeter; avm_app şifresi src/db/url.ts kurallarıyla bulunur)
  */
@@ -15,6 +15,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { APP_ROLE, appRolePassword } from "../src/db/url";
+import { DEMO_DATA_VERSION } from "./seed/version";
 
 async function ensureAppRole(sql: postgres.Sql, password: string) {
   const [role] = await sql<{ rolsuper: boolean; rolbypassrls: boolean }[]>`
@@ -32,6 +33,14 @@ async function ensureAppRole(sql: postgres.Sql, password: string) {
   const [{ grant }] = await sql<{ grant: string }[]>`select format(${grantTemplate}::text, current_database()) as grant`;
   await sql.unsafe(grant);
   console.log(role ? `• ${APP_ROLE} rolünün şifresi güncellendi.` : `• ${APP_ROLE} rolü oluşturuldu.`);
+}
+
+/** Demo veritabanında kayıtlı demo verisi sürümü (tablo yoksa null). */
+async function demoVersion(sql: postgres.Sql): Promise<string | null> {
+  const [{ has }] = await sql<{ has: boolean }[]>`select to_regclass('public.demo_meta') is not null as has`;
+  if (!has) return null;
+  const [row] = await sql<{ version: string }[]>`select version from demo_meta order by seeded_at desc limit 1`;
+  return row?.version ?? null;
 }
 
 async function main() {
@@ -52,6 +61,9 @@ async function main() {
       // Demo veritabanı günlük beyan dönemine ait: dönemsel beyan modeline geçişte demo verisi yeniden üretilir.
       console.log("• Demo veritabanı eski (günlük beyan) şemada: demo verisi dönemsel beyanlarla yeniden üretilecek.");
       seed = true;
+    } else if (ready && process.env.DEMO_MODE === "true" && (await demoVersion(sql)) !== DEMO_DATA_VERSION) {
+      console.log(`• Demo verisi sürümü değişti (${DEMO_DATA_VERSION}): demo verisi yeniden üretilecek.`);
+      seed = true;
     } else {
       await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });
       console.log(ready ? "• Veritabanı hazır, yeni göçler uygulandı." : "• Boş veritabanına şema kuruldu (demo verisi yüklenmedi).");
@@ -61,7 +73,7 @@ async function main() {
   }
 
   if (seed) {
-    console.log("• Veritabanı boş: demo verisi yükleniyor…");
+    console.log("• Demo verisi yükleniyor…");
     // npm ve tsx sarmalayıcısı olmadan tek süreç: küçük (512 MB) sunucularda bellek payı kalsın.
     const run = spawnSync(process.execPath, ["--import", "tsx", "scripts/seed/index.ts"], { stdio: "inherit", env: process.env });
     if (run.status !== 0) throw new Error("Demo verisi yüklenemedi");

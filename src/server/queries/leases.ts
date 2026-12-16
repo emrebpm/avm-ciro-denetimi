@@ -21,6 +21,8 @@ export type LeaseRow = {
   min_rent: number | null;
   tiers: RentTier[] | null;
   last12: number;
+  /** Son 12 ayda beyan verilen ay sayısı (ortalama bu sayıya bölünür; yeni açılan ve beyan eksik mağaza doğru görünür). */
+  months12: number;
 };
 
 export async function getLeases(user: AuthUser, mallIds: number[]) {
@@ -30,7 +32,8 @@ export async function getLeases(user: AuthUser, mallIds: number[]) {
       tx,
       sql`select l.id, l.contract_no, b.name as brand, t.legal_name as tenant, u.id as unit_id, u.code as unit_code, m.name as mall,
                  l.start_date::text, l.end_date::text, l.reconciliation, l.document_protocol, lt.min_rent_monthly::float8 as min_rent, lt.tiers,
-                 coalesce((select sum(net) from declarations d where d.lease_id = l.id and d.is_current and d.period_type = 'aylik' and d.period_start >= ${addMonths(monthStart(today), -12)}),0)::float8 as last12
+                 coalesce((select sum(net) from declarations d where d.lease_id = l.id and d.is_current and d.period_type = 'aylik' and d.period_start >= ${addMonths(monthStart(today), -12)}),0)::float8 as last12,
+                 (select count(*)::int from declarations d where d.lease_id = l.id and d.is_current and d.period_type = 'aylik' and d.period_start >= ${addMonths(monthStart(today), -12)}) as months12
           from leases l join brands b on b.id = l.brand_id join tenants t on t.id = l.tenant_id join units u on u.id = l.unit_id join malls m on m.id = l.mall_id
           left join lateral (select * from lease_terms x where x.lease_id = l.id and x.valid_from <= ${today} order by x.valid_from desc limit 1) lt on true
           where ${mallIn("l.mall_id", mallIds)} order by m.id, l.contract_no`,

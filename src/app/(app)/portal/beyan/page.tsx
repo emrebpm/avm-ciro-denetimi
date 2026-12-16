@@ -1,9 +1,9 @@
 import { requirePermission } from "@/lib/auth/session";
-import { getOpenDeclarations, getPortalUnits, getRecentDeclarations } from "@/server/queries/portal";
+import { getDeclaredPeriods, getOpenDeclarations, getPortalUnits, getRecentDeclarations, type DeclaredRow } from "@/server/queries/portal";
 import { requestCorrection, submitDeclaration } from "@/server/actions/portal";
 import { formatDate, formatDateTime, formatNumber, formatTL } from "@/lib/format";
-import { todayIstanbul } from "@/lib/dates";
-import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
+import { addMonths, monthStart, todayIstanbul } from "@/lib/dates";
+import { PERIOD_LABELS, periodDueDate, periodLabel } from "@/domain/periods";
 import { SALES_SOURCE_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -17,8 +17,26 @@ export const metadata = { title: "Beyan gir" };
 
 export default async function DeclarePage() {
   const user = await requirePermission("beyan.gir");
-  const [units, recent, open] = await Promise.all([getPortalUnits(user), getRecentDeclarations(user), getOpenDeclarations(user)]);
+  const [units, recent, open, declared] = await Promise.all([getPortalUnits(user), getRecentDeclarations(user), getOpenDeclarations(user), getDeclaredPeriods(user)]);
   const today = todayIstanbul();
+  // İçinde bulunulan ayın beyanı ay bitince açılır (portal ana sayfasındaki kartla aynı kural).
+  const thisMonth = monthStart(today);
+  const upcoming = units.length
+    ? { label: `${periodLabel("aylik", thisMonth)} aylık beyanı`, opensOn: addMonths(thisMonth, 1), due: periodDueDate("aylik", thisMonth, Math.min(...units.map((u) => u.due_day))) }
+    : null;
+  const target = (d: Omit<DeclaredRow, "version" | "is_late" | "submitted_at" | "pending_correction">) => ({
+    id: d.id,
+    label: `${d.unit_code} · ${periodLabel(d.period_type, d.period_start)}${d.period_type === "aylik" ? "" : ` ${PERIOD_LABELS[d.period_type].toLocaleLowerCase("tr-TR")}`} beyanı`,
+    gross: d.gross,
+    refunds: d.refunds,
+    discounts: d.discounts,
+    net: d.net,
+    vat: d.vat,
+    cash: d.cash,
+    card: d.card,
+    other: d.other,
+    receipts: d.receipt_count,
+  });
   return (
     <>
       <PageHeader title="Beyan gir" />
@@ -28,8 +46,11 @@ export default async function DeclarePage() {
           <CardBody>
             <DeclarationForm
               action={submitDeclaration}
+              correctionAction={requestCorrection}
               today={today}
-              units={units.map((u) => ({ code: u.unit_code, label: new Set(units.map((x) => x.brand)).size > 1 ? `${u.unit_code} · ${u.brand} · ${u.mall}` : `${u.unit_code} · ${u.mall}` }))}
+              upcoming={upcoming}
+              declared={declared.map((d) => ({ ...target(d), code: d.unit_code, type: d.period_type, start: d.period_start, submittedAt: d.submitted_at, version: d.version, isLate: d.is_late, pending: d.pending_correction }))}
+              units={units.map((u) => ({ code: u.unit_code, from: u.lease_start, label: new Set(units.map((x) => x.brand)).size > 1 ? `${u.unit_code} · ${u.brand} · ${u.mall}` : `${u.unit_code} · ${u.mall}` }))}
               open={open.map((o) => ({
                 code: o.unit_code,
                 type: o.type,
@@ -81,7 +102,7 @@ export default async function DeclarePage() {
                         </div>
                       </TD>
                       <TD className="relative text-right whitespace-nowrap">
-                        {d.pending_correction ? <Badge tone="warn">Düzeltme bekliyor</Badge> : <CorrectionDialog action={requestCorrection} id={d.id} net={d.net} receipts={d.receipt_count} />}
+                        {d.pending_correction ? <Badge tone="warn">Düzeltme bekliyor</Badge> : <CorrectionDialog action={requestCorrection} target={target(d)} />}
                       </TD>
                     </TR>
                   ))}

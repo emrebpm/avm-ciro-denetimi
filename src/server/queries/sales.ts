@@ -78,6 +78,7 @@ export type CorrectionRow = {
   current: Record<string, number>;
   reason: string;
   attachment_name: string | null;
+  attachment_file_id: number | null;
   status: string;
   requested_at: Date;
   requested_by: string | null;
@@ -90,8 +91,8 @@ export async function getCorrections(user: AuthUser, mallIds: number[]) {
     rows<CorrectionRow>(
       tx,
       sql`select cr.id, cr.unit_id, b.name as brand, u.code as unit_code, m.name as mall, ds.period_type::text, cr.period_start::text, cr.requested,
-                 jsonb_build_object('net', ds.net, 'gross', ds.gross, 'refunds', ds.refunds, 'discounts', ds.discounts, 'receiptCount', ds.receipt_count, 'card', ds.card, 'cash', ds.cash) as current,
-                 cr.reason, cr.attachment_name, cr.status::text, cr.requested_at, us.name as requested_by, cr.decided_at, cr.decision_note
+                 jsonb_build_object('net', ds.net, 'gross', ds.gross, 'refunds', ds.refunds, 'discounts', ds.discounts, 'vat', ds.vat, 'receiptCount', ds.receipt_count, 'card', ds.card, 'cash', ds.cash, 'other', ds.other) as current,
+                 cr.reason, cr.attachment_name, cr.attachment_file_id, cr.status::text, cr.requested_at, us.name as requested_by, cr.decided_at, cr.decision_note
           from correction_requests cr
           join declarations ds on ds.id = cr.declaration_id
           join units u on u.id = cr.unit_id join malls m on m.id = cr.mall_id

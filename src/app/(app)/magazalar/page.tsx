@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { RiskBadge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/callout";
+import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { addMonths, todayIstanbul } from "@/lib/dates";
 
 export const metadata = { title: "Mağazalar" };
@@ -20,9 +21,21 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
   const sp = await searchParams;
   const q = param(sp, "q") ?? "";
   const { ids } = await getSelectedMallIds(user);
-  const { month, list } = await getUnitList(user, ids, q);
+  const { month, list: all } = await getUnitList(user, ids, q);
   const soon = addMonths(todayIstanbul(), 6);
+  const cat = param(sp, "kategori") ?? "";
+  const floor = param(sp, "kat") ?? "";
+  const risk = param(sp, "risk") ?? "";
+  const list = all.filter(
+    (r) =>
+      (!cat || r.category === cat) &&
+      (!floor || String(r.floor) === floor) &&
+      (!risk || (risk === "inceleme" ? (r.probability ?? 0) >= 30 : risk === "beyan_yok" ? !!r.brand && r.net == null : true)),
+  );
   const occupied = list.filter((r) => r.brand).length;
+  const singleMall = ids.length === 1;
+  const categories = [...new Set(all.map((r) => r.category).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, "tr"));
+  const floors = [...new Set(all.map((r) => r.floor))].sort((a, b) => a - b);
 
   return (
     <>
@@ -39,9 +52,30 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
           </form>
         }
       />
+      <FilterBar>
+        <ParamSelect name="kategori" label="Kategori" value={cat} options={[{ value: "", label: "Tümü" }, ...categories.map((c) => ({ value: c, label: c }))]} />
+        <ParamSelect name="kat" label="Kat" value={floor} options={[{ value: "", label: "Tümü" }, ...floors.map((f) => ({ value: String(f), label: floorLabel(f) }))]} />
+        <ParamSelect
+          name="risk"
+          label="Durum"
+          value={risk}
+          options={[
+            { value: "", label: "Tümü" },
+            { value: "inceleme", label: "İncelenecek (puan ≥ 30)" },
+            { value: "beyan_yok", label: "Beyanı gelmeyen" },
+          ]}
+        />
+        {cat || floor || risk || q ? (
+          <Link href="/magazalar" className="text-[13px] underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+            Filtreleri temizle
+          </Link>
+        ) : null}
+      </FilterBar>
       <Card>
         {list.length === 0 ? (
-          <EmptyState title="Sonuç yok" />
+          <EmptyState title="Bu filtrelerle mağaza yok">
+            <Link href="/magazalar" className="underline">Filtreleri temizle</Link>
+          </EmptyState>
         ) : (
           <TableWrap>
             <Table>
@@ -67,15 +101,15 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
                       </Link>
                       <p className="text-[12px] text-ink-3">{r.category ?? "—"}</p>
                     </TD>
-                    <TD>
-                      <span className="text-ink-2">{r.unit_code}</span>
+                    <TD className="whitespace-nowrap">
+                      <span className="code text-ink-2">{r.unit_code}</span>
                       <p className="text-[12px] text-ink-3">
-                        {r.mall} · {floorLabel(r.floor)}
+                        {singleMall ? floorLabel(r.floor) : `${r.mall} · ${floorLabel(r.floor)}`}
                       </p>
                     </TD>
                     <TD numeric>{formatNumber(r.net_m2)}</TD>
-                    <TD numeric className="font-medium">{r.net ? formatTL(r.net) : "—"}</TD>
-                    <TD numeric>{r.net_ly ? formatPercent(r.net / r.net_ly - 1, 1, true) : "—"}</TD>
+                    <TD numeric className={r.brand && r.net == null ? "text-[12.5px] text-critical" : "font-medium"}>{r.net != null ? formatTL(r.net) : r.brand ? "Beyan yok" : "—"}</TD>
+                    <TD numeric>{r.net != null && r.net_ly ? formatPercent(r.net / r.net_ly - 1, 1, true) : "—"}</TD>
                     <TD numeric>{r.per_m2 ? formatTL(r.per_m2) : "—"}</TD>
                     <TD numeric>{formatPercent(r.evidence_share, 0)}</TD>
                     <TD>{r.probability != null ? <RiskBadge probability={r.probability} /> : <span className="text-ink-3">—</span>}</TD>

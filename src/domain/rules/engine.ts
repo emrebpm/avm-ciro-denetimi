@@ -4,7 +4,9 @@
  * kıyaslanır. Belge eksik günleri yalnız belge toplamını düşürür, bu yüzden kıyas her zaman ihtiyatlıdır.
  * Saf fonksiyonlardır; veritabanına dokunmaz, böylece birim testleriyle doğrulanır.
  */
-import { formatDate, formatPercent, formatPeriod, formatTL } from "@/lib/format";
+import { formatDate, formatNumber, formatPercent, formatPeriod, formatTL } from "@/lib/format";
+import { rentLoss } from "@/domain/rent";
+import type { RentTier } from "@/db/schema";
 import { clamp, median, modifiedZ } from "@/domain/stats";
 import type { ActivityRow, Certainty, Closure, DeclRow, FindingOut, MallDayRow, PosRow, RuleConfig, ZRow } from "@/domain/analytics/types";
 
@@ -17,6 +19,8 @@ export type PeriodCheck = {
   monthlySum: number; // aynı dönemin aylık beyanlarının toplamı
   monthsDeclared: number;
   monthsTotal: number;
+  /** Dönemin ayları: aylık beyan ve o ayın kira koşulları (fark aylara dağıtılıp kademe ay ay uygulanır). */
+  months?: { month: string; declared: number; minRent: number; tiers: RentTier[] }[];
 };
 
 export type UnitMonthContext = {
@@ -79,6 +83,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
       details: f.details,
       suppressed: f.suppressed ?? false,
       suppressionReason: f.suppressionReason ?? null,
+      rentImpact: f.rentImpact ?? null,
     });
   };
 
@@ -278,14 +283,26 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
       const cardBase = Math.max(card, posCard);
       const implied = (cardBase + other) / Math.max(0.05, 1 - catCash);
       const gapRatio = (implied - collected) / collected;
-      if (M < r08.params.mEsigi || gapRatio > r08.params.imaEdilenAcik) {
+      // R08 yalnız düşük nakit payında tetiklenir; karttan ima edilen açık ayrı kuraldır (R25).
+      if (M < r08.params.mEsigi) {
         emit("R08", {
-          severity: clamp(Math.max(Math.abs(M) / 7, gapRatio * 5), 0.3, 1),
+          severity: clamp(Math.abs(M) / 7, 0.3, 1),
           metric: M,
           threshold: r08.params.mEsigi,
           gapAmount: Math.max(0, implied - collected) / (1 + vatRatio),
-          message: `Nakit payı ${formatPercent(share)}; kategori medyanı ${formatPercent(catCash)} (M = ${M.toFixed(1)}). Karttan ima edilen ciro beyanı ${formatPercent(Math.max(0, gapRatio))} aşıyor.`,
-          details: { nakitPayi: share, kategoriMedyani: catCash, M, imaEdilenAcik: gapRatio },
+          message: `Nakit payı ${formatPercent(share)}, kategori medyanı ${formatPercent(catCash)}: emsalin belirgin altında (M = ${formatNumber(M, 1)}, eşik ${formatNumber(r08.params.mEsigi, 1)}).`,
+          details: { nakitPayi: share, kategoriMedyani: catCash, M },
+        });
+      }
+      const r25 = active("R25");
+      if (r25 && gapRatio > r25.params.imaEdilenAcik) {
+        emit("R25", {
+          severity: clamp(gapRatio * 5, 0.3, 1),
+          metric: gapRatio,
+          threshold: r25.params.imaEdilenAcik,
+          gapAmount: Math.max(0, implied - collected) / (1 + vatRatio),
+          message: `${posCard > card ? `Banka POS kart tahsilatı (${formatTL(posCard)}) beyandaki kart tahsilatından (${formatTL(card)}) yüksek. ` : ""}Kart ve diğer tahsilattan, kategorinin nakit payıyla (${formatPercent(catCash)}) ima edilen ciro beyanlı tahsilatı ${formatPercent(gapRatio)} aşıyor (eşik ${formatPercent(r25.params.imaEdilenAcik)}).`,
+          details: { bankaPosKart: r2(posCard), beyanKart: r2(card), kategoriNakitPayi: catCash, imaEdilenAcik: gapRatio },
         });
       }
     }
@@ -325,7 +342,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
           metric: M,
           threshold: r14.params.mEsigi,
           gapAmount: 0,
-          message: `İade oranı ${formatPercent(rate)}; kategori medyanı ${formatPercent(median(ctx.peers.refundRate))} (M = ${M.toFixed(1)}).`,
+          message: `İade oranı ${formatPercent(rate)}; kategori medyanı ${formatPercent(median(ctx.peers.refundRate))} (M = ${formatNumber(M, 1)}).`,
           details: { iadeOrani: rate, kategoriMedyani: median(ctx.peers.refundRate), M },
         });
       }
@@ -361,7 +378,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         metric: M,
         threshold: r17.params.mEsigi,
         gapAmount: 0,
-        message: `m² başına aylık ciro ${formatTL(totalNet / ctx.netM2)}; emsal medyanı ${formatTL(peerProd)} (M = ${M.toFixed(1)}).`,
+        message: `m² başına aylık ciro ${formatTL(totalNet / ctx.netM2)}; emsal medyanı ${formatTL(peerProd)} (M = ${formatNumber(M, 1)}).`,
         details: { m2Ciro: totalNet / ctx.netM2, emsalMedyani: peerProd, M },
       });
     }
@@ -392,11 +409,18 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
       if (Math.abs(diff) <= r24.params.tolerans) continue;
       const label = p.type === "yillik" ? "Yıllık beyan" : "3 aylık beyan";
       const dir = diff > 0 ? "fazla" : "az";
+      const gap = Math.max(0, p.declared - p.monthlySum);
+      // Fark, dönemin aylarına aylık beyan oranında dağıtılır; kira kademesi her ay ayrı uygulanır.
+      const rentImpact =
+        gap > 0 && p.months?.length
+          ? r2(p.months.reduce((s, m) => s + rentLoss(m.declared, (gap * m.declared) / p.monthlySum, m.minRent, m.tiers), 0))
+          : null;
       emit("R24", {
         severity: diff > 0 ? clamp(0.7 + diff * 4, 0.7, 1) : 0.6,
         metric: diff,
         threshold: r24.params.tolerans,
-        gapAmount: Math.max(0, p.declared - p.monthlySum),
+        gapAmount: gap,
+        rentImpact,
         message: `${label} (${formatPeriod(p.start, p.end)}: ${formatTL(p.declared)}) aylık beyanların toplamından (${formatTL(p.monthlySum)}) ${formatTL(Math.abs(p.declared - p.monthlySum))} ${dir}.`,
         details: { donem: p.type, baslangic: p.start, bitis: p.end, donemBeyani: r2(p.declared), aylikToplam: r2(p.monthlySum), fark: r2(p.declared - p.monthlySum) },
       });

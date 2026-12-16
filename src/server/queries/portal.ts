@@ -114,6 +114,23 @@ export async function getRecentDeclarations(user: AuthUser, limit = 40) {
   );
 }
 
+export type DeclaredRow = { id: number; unit_code: string; period_type: PeriodType; period_start: string; gross: number; refunds: number; discounts: number; net: number; vat: number; cash: number; card: number; other: number; receipt_count: number; version: number; is_late: boolean; submitted_at: string; pending_correction: boolean };
+
+/** Son 3 yılda verilmiş (güncel sürüm) beyanlar: formda dönemi "gönderildi" göstermek ve düzeltme talebi için. */
+export async function getDeclaredPeriods(user: AuthUser) {
+  const today = todayIstanbul();
+  return withScope(user.scope, (tx) =>
+    rows<DeclaredRow>(
+      tx,
+      sql`select d.id, u.code as unit_code, d.period_type::text, d.period_start::text, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8,
+                 d.cash::float8, d.card::float8, d.other::float8, d.receipt_count, d.version, d.is_late, d.submitted_at::text,
+                 exists (select 1 from correction_requests c where c.declaration_id = d.id and c.status = 'beklemede') as pending_correction
+          from declarations d join units u on u.id = d.unit_id
+          where d.is_current and d.period_start >= ${addMonths(monthStart(today), -38)}`,
+    ),
+  );
+}
+
 /** Verilmesi gereken beyanlar: son günü geçenler ve sıradakiler. */
 export async function getOpenDeclarations(user: AuthUser) {
   const today = todayIstanbul();
@@ -138,21 +155,26 @@ export async function getTenantRequests(user: AuthUser) {
   );
 }
 
-export async function getTenantEvidence(user: AuthUser) {
+export const EVIDENCE_PAGE = 50;
+
+/** Kiracının son 3 haftadaki belgeleri, sayfalı; toplam gerçek sayıdan. */
+export async function getTenantEvidence(user: AuthUser, page = 1) {
   const today = todayIstanbul();
+  const from = addDays(today, -21);
   return withScope(user.scope, async (tx) => {
-    const list = await rows<{ id: number; kind: string; unit_code: string; business_date: string | null; z_no: number | null; net_total: number | null; card_total: number | null; source: string; file_name: string | null; created_at: Date; device: string | null }>(
+    const total = (await one<{ n: number }>(tx, sql`select count(*)::int as n from evidence where business_date > ${from}`))?.n ?? 0;
+    const list = await rows<{ id: number; kind: string; unit_code: string; business_date: string | null; z_no: number | null; net_total: number | null; card_total: number | null; source: string; file_name: string | null; file_id: number | null; created_at: string; device: string | null }>(
       tx,
-      sql`select e.id, e.kind::text, u.code as unit_code, e.business_date::text, e.z_no, e.net_total::float8, e.card_total::float8, e.source::text, e.file_name, e.created_at,
+      sql`select e.id, e.kind::text, u.code as unit_code, e.business_date::text, e.z_no, e.net_total::float8, e.card_total::float8, e.source::text, e.file_name, e.file_id, e.created_at,
                  coalesce(dv.terminal_id, dv.serial_no) as device
           from evidence e join units u on u.id = e.unit_id left join devices dv on dv.id = e.device_id
-          where e.business_date > ${addDays(today, -21)} order by e.business_date desc nulls last, e.id desc limit 60`,
+          where e.business_date > ${from} order by e.business_date desc nulls last, e.id desc limit ${EVIDENCE_PAGE} offset ${(Math.max(1, page) - 1) * EVIDENCE_PAGE}`,
     );
     const devicesList = await rows<{ id: number; kind: string; serial_no: string; terminal_id: string | null; unit_code: string; bank: string | null; model: string | null }>(
       tx,
       sql`select d.id, d.kind::text, d.serial_no, d.terminal_id, u.code as unit_code, d.bank, d.model from devices d join units u on u.id = d.unit_id where d.active order by u.code, d.kind`,
     );
-    return { list, devices: devicesList };
+    return { list, total, devices: devicesList };
   });
 }
 

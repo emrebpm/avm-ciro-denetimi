@@ -121,6 +121,29 @@ describe("kural motoru (aylık beyan)", () => {
     expect(codes(same)).not.toContain("R24");
   });
 
+  it("R08 yalnız düşük nakit payında, R25 karttan ima edilen açıkta tetiklenir (ayrı kurallar)", () => {
+    const peers = { cashShare: [0.18, 0.2, 0.22, 0.19, 0.21, 0.2, 0.2, 0.23, 0.17], refundRate: [], logProductivity: [] };
+    // Nakit payı %20, emsal medyanı %20: R08 yok. Banka POS kartı beyandaki kartın çok üstünde: R25 var.
+    const pos = days.map((d) => ({ date: d, deviceId: 9, card: 60_000, txn: 120 }));
+    const f = evaluateRules(ctx({ peers, pos }), rules);
+    expect(codes(f)).not.toContain("R08");
+    expect(codes(f)).toContain("R25");
+    // Nakit payı %2 (emsalin çok altında), kart POS ile uyumlu: R08 var.
+    const low = monthDecl(1_200_000, { cash: 1_440_000 * 0.02, card: 1_440_000 * 0.98 });
+    const f2 = evaluateRules(ctx({ peers, decl: low }), rules);
+    expect(codes(f2)).toContain("R08");
+  });
+
+  it("R24: kira etkisi dönemin aylarına dağıtılan farkın kademeli kira karşılığıdır", () => {
+    const tiers = [{ from: 0, rate: 0.1 }];
+    const months = ["2026-09-01", "2026-10-01", "2026-11-01"].map((month) => ({ month, declared: 1_200_000, minRent: 50_000, tiers }));
+    const periods = [{ type: "uc_aylik" as const, start: "2026-09-01", end: "2026-11-30", declared: 3_900_000, monthlySum: 3_600_000, monthsDeclared: 3, monthsTotal: 3, months }];
+    const r24 = evaluateRules(ctx({ periods }), rules).find((x) => x.ruleCode === "R24");
+    expect(r24?.gapAmount).toBeCloseTo(300_000, 0);
+    // Her ayın cirosu asgari kiranın üstünde: kira etkisi = 300.000 × %10
+    expect(r24?.rentImpact).toBeCloseTo(30_000, 0);
+  });
+
   it("R23: son 6 aydaki geç beyan ve düzeltme sayısı eşiği aşarsa", () => {
     const f = evaluateRules(ctx({ lateCount: 2, correctionCount: 1 }), rules);
     expect(codes(f)).toContain("R23");

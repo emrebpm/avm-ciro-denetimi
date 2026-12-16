@@ -23,32 +23,47 @@ export type AccrualRow = {
   additional_rent: number;
   already_invoiced: number;
   status: string;
+  declaration_missing: boolean;
   case_id: number | null;
+  open_case_id: number | null;
   erp_ref: string | null;
   approved_by: string | null;
   approved_at: Date | null;
 };
 
-export async function getAccruals(user: AuthUser, mallIds: number[], kind: "aylik" | "yil_sonu" | "denetim_farki", month?: string) {
+export async function getAccruals(user: AuthUser, mallIds: number[], kind: "aylik" | "yil_sonu" | "denetim_farki", month?: string, opts: { allMonths?: boolean } = {}) {
   return withScope(user.scope, async (tx) => {
     const months = (await rows<{ m: string }>(tx, sql`select distinct period_start::text as m from accruals where kind = 'aylik' and ${mallIn("mall_id", mallIds)} order by 1 desc limit 24`)).map((r) => r.m);
-    const m = kind === "aylik" ? (month && months.includes(month) ? month : months[0]) : null;
+    const m = kind === "aylik" && !opts.allMonths ? (month && months.includes(month) ? month : months[0]) : null;
     const list = await rows<AccrualRow>(
       tx,
       sql`select a.id, a.unit_id, b.name as brand, u.code as unit_code, ml.name as mall, l.contract_no, t.legal_name as tenant, t.tax_no, a.kind::text,
                  a.period_start::text, a.period_end::text, a.turnover::float8, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8,
-                 a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.case_id, a.erp_ref, us.name as approved_by, a.approved_at
+                 a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.declaration_missing, a.case_id,
+                 (select c.id from cases c where c.unit_id = a.unit_id and c.status <> 'kapandi'
+                    and a.period_start between c.month and coalesce(c.month_to, c.month) order by c.id limit 1) as open_case_id,
+                 a.erp_ref, us.name as approved_by, a.approved_at
           from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id join units u on u.id = a.unit_id
           join malls ml on ml.id = a.mall_id join tenants t on t.id = a.tenant_id left join users us on us.id = a.approved_by
           where a.kind = ${kind} and ${mallIn("a.mall_id", mallIds)} ${m ? sql`and a.period_start = ${m}` : sql``}
-          order by a.additional_rent desc, b.name`,
+          order by a.declaration_missing desc, a.additional_rent desc, b.name`,
     );
-    const totals = await one<{ draft: number; approved: number; exported: number; extra: number; payable: number }>(
+    const totals = await one<{ draft: number; draftSum: number; missing: number; approved: number; approvedSum: number; exported: number; extra: number; payable: number }>(
       tx,
-      sql`select count(*) filter (where status = 'taslak')::int as draft, count(*) filter (where status = 'onaylandi')::int as approved,
+      sql`select count(*) filter (where status = 'taslak' and not declaration_missing)::int as draft,
+                 coalesce(sum(payable_rent) filter (where status = 'taslak' and not declaration_missing),0)::float8 as "draftSum",
+                 count(*) filter (where declaration_missing and status = 'taslak')::int as missing,
+                 count(*) filter (where status = 'onaylandi')::int as approved,
+                 coalesce(sum(greatest(0, additional_rent - already_invoiced)) filter (where status = 'onaylandi'),0)::float8 as "approvedSum",
                  count(*) filter (where status = 'aktarildi')::int as exported, coalesce(sum(additional_rent),0)::float8 as extra, coalesce(sum(payable_rent),0)::float8 as payable
           from accruals where kind = ${kind} and ${mallIn("mall_id", mallIds)} ${m ? sql`and period_start = ${m}` : sql``}`,
     );
-    return { months, month: m, list, totals: totals! };
+    const exports = await rows<{ ref: string; n: number; exported_at: string; total: number }>(
+      tx,
+      sql`select erp_ref as ref, count(*)::int as n, max(exported_at)::text as exported_at, coalesce(sum(payable_rent),0)::float8 as total
+          from accruals where status = 'aktarildi' and erp_ref is not null and kind = ${kind} and ${mallIn("mall_id", mallIds)} ${m ? sql`and period_start = ${m}` : sql``}
+          group by erp_ref order by max(exported_at) desc nulls last limit 10`,
+    );
+    return { months, month: m, list, totals: totals!, exports };
   });
 }

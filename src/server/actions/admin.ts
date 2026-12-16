@@ -10,6 +10,7 @@ import { rules, users } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
+import { formatNumber } from "@/lib/format";
 import { runAndStoreAnalysis } from "@/server/services/analysis";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { isTenantRole, type Role } from "@/lib/auth/rbac";
@@ -58,7 +59,7 @@ export async function runAnalysisNow(_p: AdminState, _f: FormData): Promise<Admi
     return r;
   });
   revalidatePath("/", "layout");
-  return { ok: true, message: `Analiz #${res.runId} tamamlandı: ${res.risks} mağaza-ay skoru, ${res.findings} bulgu, ${((Date.now() - t0) / 1000).toFixed(1)} sn.` };
+  return { ok: true, message: `Analiz #${res.runId} tamamlandı: ${res.risks} mağaza-ay skoru, ${res.findings} bulgu, ${formatNumber((Date.now() - t0) / 1000, 1)} sn.` };
 }
 
 const ROLES = ["sistem_yoneticisi", "avm_yonetimi", "finans", "denetci", "analist", "kiraci_magaza", "kiraci_merkez", "dis_denetci"] as const;

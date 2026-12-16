@@ -5,7 +5,7 @@ import { declarations, devices, evidence, leases, rawRecords, units } from "@/db
 import type { Tx } from "@/db/scoped";
 import type { DeclarationInput, PosEodInput, ZReportInput } from "@/domain/ingest/schemas";
 import { PERIOD_LABELS, periodDueDate, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
-import { addMonths, todayIstanbul } from "@/lib/dates";
+import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
 
 export type IngestContext = { tenantId: number; mallIds: number[]; userId: number | null; unitIds?: number[] | "*" };
@@ -40,22 +40,36 @@ async function findLease(tx: Tx, ctx: IngestContext, unitCode: string, from: str
   return l;
 }
 
-export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: DeclarationInput, source: "portal" | "excel" | "api", batchId?: number | null): Promise<IngestResult> {
+/**
+ * Beyanın iş kuralları (dönem bitti mi, 3 yıldan eski mi, kullanıcının yetkili olduğu sözleşme var mı,
+ * dönem zaten beyan edilmiş mi). Portal, Excel önizlemesi, Excel onayı ve API aynı denetimi kullanır.
+ */
+export async function checkDeclaration(tx: Tx, ctx: IngestContext, input: Pick<DeclarationInput, "birimKodu" | "donemTuru" | "donem">) {
   const today = todayIstanbul();
   const type = input.donemTuru;
   const start = input.donem;
   const end = periodEnd(type, start);
   const label = `${periodLabel(type, start)} ${PERIOD_LABELS[type].toLocaleLowerCase("tr-TR")} beyanı`;
-  if (end >= today) return { ok: false, status: 422, error: `Dönem bitmeden beyan verilemez (${label} ${end.split("-").reverse().join(".")} sonrasında girilir)` };
-  if (start < addMonths(today, -36)) return { ok: false, status: 422, error: "3 yıldan eski dönem için beyan girilemez" };
+  const fail = (status: number, error: string) => ({ ok: false as const, status, error });
+  if (end >= today) return fail(422, `Dönem bitmeden beyan verilemez (${label} ${addDays(end, 1).split("-").reverse().join(".")} tarihinde açılır)`);
+  if (start < addMonths(today, -36)) return fail(422, "3 yıldan eski dönem için beyan girilemez");
   const lease = await findLease(tx, ctx, input.birimKodu, start, end);
-  if (!lease) return { ok: false, status: 404, error: `${input.birimKodu} biriminde bu dönem için yetkili olduğunuz bir sözleşme yok` };
+  if (!lease) return fail(404, `${input.birimKodu} biriminde bu dönem için yetkili olduğunuz bir sözleşme yok`);
   const [existing] = await tx
     .select({ id: declarations.id })
     .from(declarations)
     .where(and(eq(declarations.unitId, lease.unitId), eq(declarations.periodType, type), eq(declarations.periodStart, start), eq(declarations.isCurrent, true)))
     .limit(1);
-  if (existing) return { ok: false, status: 409, error: `${label} zaten verilmiş; değişiklik için düzeltme talebi oluşturun` };
+  if (existing) return fail(409, `${label} zaten verilmiş; değişiklik için düzeltme talebi oluşturun`);
+  return { ok: true as const, lease, end, label };
+}
+
+export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: DeclarationInput, source: "portal" | "excel" | "api", batchId?: number | null): Promise<IngestResult> {
+  const type = input.donemTuru;
+  const start = input.donem;
+  const chk = await checkDeclaration(tx, ctx, input);
+  if (!chk.ok) return chk;
+  const { lease, end } = chk;
   const now = new Date();
   const isLate = isLateSubmission(type, start, lease.dueDay, now);
   const [row] = await tx

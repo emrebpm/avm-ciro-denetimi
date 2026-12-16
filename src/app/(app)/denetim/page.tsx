@@ -55,7 +55,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
 
       <StatGrid>
         <Stat label="İncelenmesi önerilen" value={String(summary.kritik + summary.yuksek + summary.orta)} hint={`${summary.kritik} kritik · ${summary.yuksek} yüksek · ${summary.orta} orta`} />
-        <Stat label="Tahmini kira kaybı" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, olasılık ≥ 30`} />
+        <Stat label="Tahmini kira etkisi" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, risk puanı ≥ 30`} />
         <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" />
         <Stat label="Vakası açılmış" value={`${summary.with_case} / ${summary.total}`} hint="Bu ay için" />
       </StatGrid>
@@ -120,7 +120,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <span className="num text-[12.5px] text-ink-3">
-                      Kira kaybı <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                      Kira etkisi <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
                     </span>
                     <CaseCell r={r} month={month} canManage={canManage} />
                   </div>
@@ -135,7 +135,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <TH>Risk</TH>
                     <TH>Bulgular</TH>
                     <TH numeric>Beyan</TH>
-                    <TH numeric>Kira kaybı</TH>
+                    <TH numeric>Kira etkisi</TH>
                     <TH className="text-right">Vaka</TH>
                   </tr>
                 </THead>
@@ -181,7 +181,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                           <span className="text-[12.5px] text-ink-3">Bulgu yok</span>
                         )}
                       </TD>
-                      <TD numeric className="text-ink-2">{formatTL(r.declared)}</TD>
+                      <TD numeric className={r.has_decl ? "text-ink-2" : "text-[12.5px] text-critical"}>{r.has_decl ? formatTL(r.declared) : "Beyan yok"}</TD>
                       <TD numeric>
                         <span className="font-semibold">{formatTL(r.est_rent_loss)}</span>
                         {r.est_turnover_gap > 0 ? <span className="block text-[11.5px] text-ink-3">fark {formatTLCompact(r.est_turnover_gap)}</span> : null}

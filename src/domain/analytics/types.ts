@@ -112,6 +112,8 @@ export type FindingOut = {
   details: Record<string, unknown>;
   suppressed: boolean;
   suppressionReason: string | null;
+  /** Dönem farkı gibi birden çok aya yayılan bulgularda, ay ay hesaplanmış kira etkisi (varsa skor bunu kullanır). */
+  rentImpact?: number | null;
 };
 
 export type MonthlyForecastOut = {

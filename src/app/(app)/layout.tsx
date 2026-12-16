@@ -82,6 +82,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="min-h-screen bg-surface">
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} />
+      {shellUser.demo ? (
+        <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
+          <strong className="font-semibold">Demo · kurgusal veri.</strong> Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00&apos;te sıfırlanır.
+        </p>
+      ) : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
         <main className="min-w-0 flex-1 px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-5">

@@ -71,10 +71,10 @@ export function ApiKeyForm({
           </select>
         </label>
         <fieldset className="space-y-1.5 text-[13px]">
-          <legend className="mb-1 font-medium text-ink-2">Yetkiler</legend>
+          <legend className="mb-1 font-medium text-ink-2">Yetkiler <span className="font-normal text-ink-3">(yalnız gerekenleri seçin)</span></legend>
           {SCOPES.map((s) => (
             <label key={s.value} className="flex items-center gap-2">
-              <input type="checkbox" name="scopes" value={s.value} defaultChecked className="size-4 accent-ink" /> {s.label}
+              <input type="checkbox" name="scopes" value={s.value} className="size-4 accent-ink" /> {s.label}
               <code className="text-[11.5px] text-ink-3">{s.value}</code>
             </label>
           ))}

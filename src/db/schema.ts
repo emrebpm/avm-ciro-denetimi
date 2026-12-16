@@ -11,8 +11,10 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
   check,
+  customType,
   boolean,
   date,
   doublePrecision,
@@ -32,6 +34,7 @@ import {
 const money = (name: string) => numeric(name, { precision: 18, scale: 2, mode: "number" });
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const day = (name: string) => date(name, { mode: "string" });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 /* ------------------------------------------------------------------ */
 /* Sabit listeler                                                      */
@@ -318,6 +321,7 @@ export const correctionRequests = pgTable("correction_requests", {
   requested: jsonb("requested").$type<Record<string, number>>().notNull(),
   reason: text("reason").notNull(),
   attachmentName: text("attachment_name"),
+  attachmentFileId: bigint("attachment_file_id", { mode: "number" }),
   status: correctionStatusEnum("status").notNull().default("beklemede"),
   requestedBy: integer("requested_by"),
   requestedAt: ts("requested_at").notNull().defaultNow(),
@@ -353,6 +357,7 @@ export const evidence = pgTable(
     formatVersion: text("format_version"),
     source: evidenceSourceEnum("source").notNull(),
     fileName: text("file_name"),
+    fileId: bigint("file_id", { mode: "number" }),
     rawRecordId: integer("raw_record_id"),
     createdBy: integer("created_by"),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -584,6 +589,8 @@ export const cases = pgTable("cases", {
   unitId: integer("unit_id").notNull(),
   leaseId: integer("lease_id").notNull(),
   month: day("month").notNull(),
+  /** Vaka birden çok ayı kapsıyorsa son ay (dahil). */
+  monthTo: day("month_to"),
   title: text("title").notNull(),
   status: caseStatusEnum("status").notNull().default("acik"),
   origin: caseOriginEnum("origin").notNull(),
@@ -628,6 +635,25 @@ export const documentRequests = pgTable("document_requests", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+/** Kiracının yüklediği belge dosyası: değiştirilemez (avm_app UPDATE/DELETE yetkisi yok), SHA-256 özetli. */
+export const storedFiles = pgTable(
+  "stored_files",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id"),
+    sha256: text("sha256").notNull(),
+    fileName: text("file_name").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    content: bytea("content").notNull(),
+    uploadedBy: integer("uploaded_by"),
+    uploadedAt: ts("uploaded_at").notNull().defaultNow(),
+  },
+  (t) => [index("stored_files_tenant_idx").on(t.tenantId, t.uploadedAt)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Ciro kirası tahakkuku                                               */
 /* ------------------------------------------------------------------ */
@@ -650,6 +676,8 @@ export const accruals = pgTable(
     additionalRent: money("additional_rent").notNull(), // asgari kiranın üzerindeki ciro kirası farkı
     alreadyInvoiced: money("already_invoiced").notNull().default(0),
     status: accrualStatusEnum("status").notNull().default("taslak"),
+    /** Beyan gelmedi: yalnız asgari kira tahakkuk eder, ciro kirası beyan bekler. */
+    declarationMissing: boolean("declaration_missing").notNull().default(false),
     caseId: integer("case_id"),
     erpRef: text("erp_ref"),
     approvedBy: integer("approved_by"),

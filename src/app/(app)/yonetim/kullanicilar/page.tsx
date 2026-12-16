@@ -75,7 +75,7 @@ export default async function UsersPage() {
             </CardBody>
           </Card>
           <Callout title="Güvenlik">
-            Ayrıcalıklı rollerde 15 dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. MFA (TOTP) Faz 2&apos;de zorunlu olacak.
+            Ayrıcalıklı rollerde 15 dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. İki adımlı doğrulama (TOTP) yol haritasında.
           </Callout>
         </div>
       </div>

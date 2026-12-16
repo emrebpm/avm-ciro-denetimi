@@ -36,6 +36,7 @@ jobs:
       DATABASE_OWNER_URL: postgres://avm_owner:avm_owner_sifre@localhost:5432/avm_ciro
       DEMO_MODE: "true"
       DEMO_TODAY: "2026-12-16"
+      DEMO_API_KEY: avm_demo_bereket_erp_2026_ornek
       TZ: Europe/Istanbul
 
     steps:

@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import { toId } from "@/lib/utils";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { DOC_LABEL } from "@/domain/case-flow";
 import { z } from "zod";
 import { caseEvents, correctionRequests, declarations, documentRequests, evidence, ingestBatches, rawRecords } from "@/db/schema";
 import { withScope } from "@/db/scoped";
@@ -203,6 +204,8 @@ export async function submitEvidence(_p: PortalState, formData: FormData): Promi
   if (kind === "z_raporu") {
     const p = zReportSchema.safeParse(raw);
     if (!p.success) return { error: "Lütfen işaretli alanları düzeltin.", fieldErrors: fieldErrors(p.error.issues) };
+    // Elle girilen Z'nin dayanağı: rapor fotoğrafı ya da PDF'i olmadan kayıt alınmaz (değerler belgeyle karşılaştırılabilsin).
+    if (!file) return { error: "Z raporunun fotoğrafını ya da PDF'ini ekleyin.", fieldErrors: { file: "Z raporunun fotoğrafı ya da PDF'i gerekli" } };
     const r = await withScope(user.scope, async (tx) => {
       const res = await insertZReport(tx, ctxOf(user), p.data, "yukleme", file?.name);
       if (res.ok) {
@@ -211,9 +214,9 @@ export async function submitEvidence(_p: PortalState, formData: FormData): Promi
       }
       return res;
     });
-    if (!r.ok) return { error: r.error };
+    if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
     revalidatePath("/portal/belgeler");
-    return { ok: true, message: `Z raporu (#${p.data.zNo}) kaydedildi${file ? ", belge dosyası saklandı" : ""}.` };
+    return { ok: true, message: `Z raporu (#${p.data.zNo}) kaydedildi, belge dosyası saklandı.${r.warnings?.length ? ` Not: ${r.warnings.join(" ")}` : ""}` };
   }
   const p = posEodSchema.safeParse(raw);
   if (!p.success) return { error: "Lütfen işaretli alanları düzeltin.", fieldErrors: fieldErrors(p.error.issues) };
@@ -230,33 +233,75 @@ export async function submitEvidence(_p: PortalState, formData: FormData): Promi
   return { ok: true, message: `POS gün sonu kaydedildi${file ? ", belge dosyası saklandı" : ""}.` };
 }
 
-const responseSchema = z.object({ requestId: z.coerce.number().int().positive(), response: z.string().trim().min(10, "Yanıt en az 10 karakter olmalı").max(3000) });
+const responseSchema = z.object({
+  requestId: z.coerce.number().int().positive(),
+  response: z.string().trim().max(3000).default(""),
+  eksikTeyit: z.string().optional(),
+});
+const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
 
-/** AVM'nin belge talebine yanıt: vaka zaman çizelgesine "kiracı yanıtı" olarak düşer. */
+/**
+ * AVM'nin belge talebine yanıt. İstenen her belge kendi alanından yüklenir; tüm kalemlere dosya gelene kadar talep
+ * "kısmen yanıtlandı" kalır ve kiracı eklemeye devam edebilir. Kiracı bir belgeyi veremiyorsa açıklayıp talebi kapatır.
+ * Her gönderim vaka zaman çizelgesine "kiracı yanıtı" olarak düşer.
+ */
 export async function respondToRequest(_p: PortalState, formData: FormData): Promise<PortalState> {
   const user = await requirePermission("talep.yanitla");
-  const parsed = responseSchema.safeParse(Object.fromEntries(formData));
+  const parsed = responseSchema.safeParse(Object.fromEntries([...formData.entries()].filter(([, v]) => typeof v === "string")));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const uploads = filesOf(formData, "files");
-  if (uploads.length > 10) return { error: "En çok 10 dosya eklenebilir" };
-  for (const f of uploads) {
-    const chk = checkUpload(f);
-    if (!chk.ok) return { error: chk.error };
-  }
   const { requestId, response } = parsed.data;
+  const giveUp = parsed.data.eksikTeyit === "on";
   return withScope(user.scope, async (tx) => {
     const [r] = await tx.select().from(documentRequests).where(eq(documentRequests.id, requestId)).limit(1);
-    if (!r || r.status !== "beklemede") return { error: "Yanıt bekleyen talep bulunamadı" };
-    const files: { id: number; name: string; sha256: string }[] = [];
-    for (const f of uploads) {
-      const s = await storeFile(tx, { mallId: r.mallId, tenantId: r.tenantId, unitId: r.unitId, userId: user.id }, f);
-      files.push({ id: s.id, name: f.name, sha256: s.sha256 });
+    if (!r || (r.status !== "beklemede" && r.status !== "kismen")) return { error: "Yanıt bekleyen talep bulunamadı" };
+    // Kalem başına dosyalar (file_<kalem>) ve kaleme bağlanmamış ek dosyalar (files).
+    const perItem = new Map<string, File[]>();
+    for (const item of r.items) perItem.set(item, filesOf(formData, `file_${item}`));
+    const extra = filesOf(formData, "files");
+    const all = [...[...perItem.values()].flat(), ...extra];
+    if (all.length > 20) return { error: "Bir gönderimde en çok 20 dosya eklenebilir" };
+    if (all.reduce((a, f) => a + f.size, 0) > MAX_REQUEST_BYTES) return { error: "Bir gönderimin toplamı 20 MB'ı aşamaz; dosyaları birkaç gönderimde ekleyin" };
+    for (const f of all) {
+      const chk = checkUpload(f);
+      if (!chk.ok) return { error: chk.error };
     }
-    const text = files.length ? `${response}\n\nEkler: ${files.map((f) => f.name).join(", ")}` : response;
-    await tx.update(documentRequests).set({ status: "yanitlandi", responseText: text, respondedAt: new Date(), respondedBy: user.id }).where(eq(documentRequests.id, requestId));
-    await tx.insert(caseEvents).values({ caseId: r.caseId, mallId: r.mallId, tenantId: r.tenantId, kind: "kiraci_yaniti", body: text, data: { requestId, files }, createdBy: user.id });
-    await audit(tx, user, { action: "talep.yanitla", entity: "document_requests", entityId: requestId, mallId: r.mallId, after: { ekler: files.map((f) => ({ dosya: f.name, sha256: f.sha256 })) } });
+    if (!all.length && response.length < 10) return { error: "Dosya ekleyin ya da en az 10 karakterlik açıklama yazın" };
+    if (giveUp && response.length < 10) return { error: "Gönderemediğiniz belgenin nedenini açıklamaya yazın" };
+
+    const itemFiles: Record<string, number[]> = { ...(r.itemFiles ?? {}) };
+    const files: { id: number; name: string; sha256: string; item: string | null }[] = [];
+    for (const [item, list] of perItem) {
+      for (const f of list) {
+        const s = await storeFile(tx, { mallId: r.mallId, tenantId: r.tenantId, unitId: r.unitId, userId: user.id }, f);
+        files.push({ id: s.id, name: f.name, sha256: s.sha256, item });
+        itemFiles[item] = [...(itemFiles[item] ?? []), s.id];
+      }
+    }
+    for (const f of extra) {
+      const s = await storeFile(tx, { mallId: r.mallId, tenantId: r.tenantId, unitId: r.unitId, userId: user.id }, f);
+      files.push({ id: s.id, name: f.name, sha256: s.sha256, item: null });
+      itemFiles.diger = [...(itemFiles.diger ?? []), s.id];
+    }
+    const missing = r.items.filter((i) => !(itemFiles[i]?.length));
+    const status = missing.length && !giveUp ? "kismen" : "yanitlandi";
+    const label = (i: string) => DOC_LABEL.get(i) ?? i;
+    const lines = [
+      response,
+      files.length ? `Ekler: ${files.map((f) => (f.item ? `${f.name} (${label(f.item)})` : f.name)).join(", ")}` : "",
+      missing.length ? (giveUp ? `Gönderilemeyen: ${missing.map(label).join(", ")}` : `Bekleyen: ${missing.map(label).join(", ")}`) : "",
+    ].filter(Boolean);
+    const text = lines.join("\n\n");
+    const prev = r.responseText ? `${r.responseText}\n\n— ${new Date().toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" })} —\n` : "";
+    await tx
+      .update(documentRequests)
+      .set({ status, responseText: `${prev}${text}`, itemFiles, respondedAt: new Date(), respondedBy: user.id })
+      .where(eq(documentRequests.id, requestId));
+    await tx.insert(caseEvents).values({ caseId: r.caseId, mallId: r.mallId, tenantId: r.tenantId, kind: "kiraci_yaniti", body: text, data: { requestId, files, eksik: missing, durum: status }, createdBy: user.id });
+    await audit(tx, user, { action: "talep.yanitla", entity: "document_requests", entityId: requestId, mallId: r.mallId, after: { durum: status, eksik: missing, ekler: files.map((f) => ({ dosya: f.name, kalem: f.item, sha256: f.sha256 })) } });
     revalidatePath("/portal/talepler");
-    return { ok: true, message: "Yanıtınız iletildi." };
+    return {
+      ok: true,
+      message: status === "kismen" ? `Yüklendi. Bekleyen belge: ${missing.map(label).join(", ")}. Kalanları sonra ekleyebilirsiniz.` : "Yanıtınız iletildi, talep tamamlandı.",
+    };
   });
 }

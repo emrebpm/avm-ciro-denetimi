@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getReconciliation } from "@/server/queries/audit-tests";
 import { deleteAuditDocument } from "@/server/actions/audit-tests";
-import { formatDate, formatMonth, formatNumber, formatPercent, formatTL } from "@/lib/format";
+import { formatDate, formatMonth, formatNumber, formatPercent, formatTL, formatTaxId } from "@/lib/format";
 import { param, toId, type SearchParams } from "@/lib/utils";
 import { DOC_KINDS, type DocKind } from "@/domain/reconciliation/documents";
 import type { Basis } from "@/domain/reconciliation/recalc";
@@ -45,7 +45,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
       <PageHeader
         breadcrumbs={[{ label: "Belge mutabakatı", href: "/mutabakat" }, { label: `${unit.brand} ${unit.unitCode}` }]}
         title={`${unit.brand} · ${unit.unitCode}`}
-        description={`${unit.legalName} · VKN ${unit.taxNo} · ${unit.category} · ${head.mall}`}
+        description={`${unit.legalName} · ${formatTaxId(unit.taxNo)} · ${unit.category} · ${head.mall}`}
         meta={
           <>
             {unit.recordsAccess ? <Badge tone="brand">Kayıtlara erişim maddesi var</Badge> : <Badge>Kayıtlara erişim maddesi yok</Badge>}

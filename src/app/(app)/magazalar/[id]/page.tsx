@@ -6,7 +6,7 @@ import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getUnitDetail, getUnitTitle } from "@/server/queries/units";
 import { openCase } from "@/server/actions/cases";
-import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact, formatTaxId } from "@/lib/format";
 import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
 import { param, toId, type SearchParams } from "@/lib/utils";
 import { breakpoint } from "@/domain/rent";
@@ -130,7 +130,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           </span>
         }
         description={`${h.mall} · ${h.unit_code} · ${floorLabel(h.floor)} · ${formatNumber(h.net_m2)} m² net · ${LOCATION_LABELS[h.location_type] ?? h.location_type} · ${h.category ?? ""}`}
-        meta={h.tenant ? <span className="text-[13px] text-ink-3">Kiracı: {h.tenant} · VKN {h.tax_no}</span> : null}
+        meta={h.tenant ? <span className="text-[13px] text-ink-3">Kiracı: {h.tenant} · {formatTaxId(h.tax_no)}</span> : null}
         actions={
           canCase && d.risk ? (
             openForMonth ? (

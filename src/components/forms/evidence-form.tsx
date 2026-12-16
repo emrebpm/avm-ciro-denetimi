@@ -266,8 +266,9 @@ export function EvidenceForm({
         </div>
       )}
       <label className="block text-[13px]">
-        <span className="mb-1.5 block font-medium text-ink-2">{t("Taranmış rapor (isteğe bağlı)")}</span>
-        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" className="max-w-full text-[12.5px]" />
+        <span className="mb-1.5 block font-medium text-ink-2">{kind === "z_raporu" ? t("Z raporunun fotoğrafı ya da PDF'i (zorunlu)") : t("Taranmış rapor (isteğe bağlı)")}</span>
+        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required={kind === "z_raporu"} aria-invalid={state.fieldErrors?.file ? true : undefined} className="max-w-full" />
+        {state.fieldErrors?.file ? <span className="mt-1 block text-[12px] text-critical">{t(state.fieldErrors.file)}</span> : null}
         <span className="mt-1 block text-[12px] text-ink-3">
           {kind === "z_raporu" && photo.status === "done"
             ? t("Okunan fotoğraf eklendi; kayıtla birlikte değiştirilemez biçimde saklanır.")

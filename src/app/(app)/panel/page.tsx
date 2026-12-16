@@ -53,7 +53,6 @@ export default async function PanelPage() {
   const scopeLabel = ids.length === malls.length && malls.length > 1 ? "Portföy (tüm AVM'ler)" : malls.filter((m) => ids.includes(m.id)).map((m) => m.name).join(", ");
   const totalUnits = d.distribution.reduce((s, x) => s + x.n, 0);
   const aydPerM2 = d.ayd?.value;
-  const canRent = can(user.role, "kira.gor");
   const missingDecl = d.kpi.expected - d.kpi.declared;
   const queueLoss = d.certainQueue.reduce((s, q) => s + q.rent_loss, 0);
   const queueUnits = new Set(d.certainQueue.map((q) => q.unit_id)).size;
@@ -61,9 +60,10 @@ export default async function PanelPage() {
     canAudit && d.certainQueue.length
       ? { key: "kesin", label: `Vakası açılmamış kesin bulgu · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay`, n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi (mağaza-ay başına bir kez)", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
       : null,
-    missingDecl > 0 ? { key: "eksik", label: `${formatMonth(d.month)} beyanı gelmeyen mağaza`, n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
-    d.pending && d.pending.corrections > 0 ? { key: "duzeltme", label: "Onay bekleyen düzeltme talebi", n: d.pending.corrections, amount: null, amountLabel: "", href: "/beyanlar?sekme=duzeltme", cta: "İncele", alarm: false } : null,
-    canRent && d.pending && d.pending.drafts > 0 ? { key: "tahakkuk", label: "Onay bekleyen tahakkuk", n: d.pending.drafts, amount: null, amountLabel: "", href: "/ciro-kirasi", cta: "Ciro kirası", alarm: false } : null,
+    missingDecl > 0 && can(user.role, "beyan.takip") ? { key: "eksik", label: `${formatMonth(d.month)} beyanı gelmeyen mağaza`, n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
+    // İş listesinde yalnız rolün yapabileceği işler: düzeltme onayı ve tahakkuk onayı finansın işidir.
+    d.pending && d.pending.corrections > 0 && can(user.role, "duzeltme.onayla") ? { key: "duzeltme", label: "Onay bekleyen düzeltme talebi", n: d.pending.corrections, amount: null, amountLabel: "", href: "/beyanlar?sekme=duzeltme", cta: "İncele", alarm: false } : null,
+    can(user.role, "kira.onayla") && d.pending && d.pending.drafts > 0 ? { key: "tahakkuk", label: "Onay bekleyen tahakkuk", n: d.pending.drafts, amount: null, amountLabel: "", href: "/ciro-kirasi", cta: "Ciro kirası", alarm: false } : null,
     canAudit && d.kpi.openCases > 0 ? { key: "vaka", label: "Açık vaka", n: d.kpi.openCases, amount: null, amountLabel: "", href: "/vakalar", cta: "Vakalar", alarm: false } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
 
@@ -174,7 +174,7 @@ export default async function PanelPage() {
           />
           <div className="grid grid-cols-3 border-b border-line">
             {[
-              { label: "İncelenecek (puan ≥ 30)", value: String(d.kpi.flagged), sub: `bu ay ${d.kpi.certain} kesin bulgu`, alarm: d.kpi.certain > 0 },
+              { label: "İncelenecek (puan ≥ 30)", value: String(d.kpi.flagged), sub: `bu ay ${d.kpi.certain} mağazada kesin bulgu`, alarm: d.kpi.certain > 0 },
               { label: "Tahmini kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `incelenecek ${d.kpi.flagged} mağaza · tümü ${formatTLCompact(d.kpi.estRentLoss)}` },
               { label: "Açık vaka", value: String(d.kpi.openCases), sub: "talep, denetim, karar" },
             ].map((k, i) => (
@@ -215,14 +215,14 @@ export default async function PanelPage() {
                 title="Vakası açılmamış kesin bulgular"
                 description={`Tüm aylar · son analiz · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay · toplam etki ${formatTL(queueLoss)}`}
               />
-              <CertainList items={d.certainQueue.slice(0, 5)} />
+              <CertainList items={d.certainQueue.slice(0, 5)} canOpen={can(user.role, "vaka.yonet")} />
               {d.certainQueue.length > 5 ? (
                 <details className="group border-t border-line">
                   <summary className="cursor-pointer list-none px-4 py-2.5 text-[12.5px] font-medium text-brand-600 hover:bg-surface-2 sm:px-5">
                     <span className="group-open:hidden">Tümünü göster ({d.certainQueue.length - 5} mağaza-ay daha)</span>
                     <span className="hidden group-open:inline">Kısalt</span>
                   </summary>
-                  <CertainList items={d.certainQueue.slice(5)} />
+                  <CertainList items={d.certainQueue.slice(5)} canOpen={can(user.role, "vaka.yonet")} />
                 </details>
               ) : null}
             </Card>
@@ -371,7 +371,7 @@ export default async function PanelPage() {
 type CertainRow = { unit_id: number; brand: string; unit_code: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number };
 
 /** Kesin bulgu kuyruğu: mağaza-ay başına tek satır, kurallar kod olarak yan yana. */
-function CertainList({ items }: { items: CertainRow[] }) {
+function CertainList({ items, canOpen }: { items: CertainRow[]; canOpen: boolean }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((q) => (
@@ -394,7 +394,7 @@ function CertainList({ items }: { items: CertainRow[] }) {
           </span>
           <span className="num text-[12.5px] text-ink-2">{formatTL(q.rent_loss)}</span>
           <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">
-            Vaka aç
+            {canOpen ? "Vaka aç" : "İncele"}
           </LinkButton>
         </li>
       ))}

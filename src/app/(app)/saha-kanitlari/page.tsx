@@ -78,7 +78,7 @@ export default async function FieldEvidencePage({ searchParams }: { searchParams
         }
         actions={
           can(user.role, "saha.yonet") ? (
-            <LinkButton href="/saha" variant="primary">
+            <LinkButton href="/saha" variant="primary" document>
               Saha formunu aç
             </LinkButton>
           ) : null
@@ -95,7 +95,7 @@ export default async function FieldEvidencePage({ searchParams }: { searchParams
         <CardHeader title="Kayıtlar" description="En yeni üstte" />
         {list.length === 0 ? (
           <EmptyState title="Henüz saha kaydı yok">
-            Denetçi telefonundan <Link href="/saha" className="text-brand-500 hover:underline">/saha</Link> adresini açıp ana ekrana ekleyebilir. Form çevrimdışı çalışır, kayıtlar bağlantı gelince buraya düşer.
+            Denetçi telefonundan <a href="/saha" className="text-brand-500 hover:underline">/saha</a> adresini açıp ana ekrana ekleyebilir. Form çevrimdışı çalışır, kayıtlar bağlantı gelince buraya düşer.
           </EmptyState>
         ) : (
           <>

@@ -26,7 +26,7 @@ export default async function LeasesPage() {
         {list.length === 0 ? (
           <NoDataYet what="sözleşme" canImport={can(user.role, "sozlesme.yonet")} />
         ) : (
-          <TableWrap>
+          <TableWrap label="Sözleşme listesi" sortable sticky>
             <Table>
               <THead>
                 <tr>

@@ -111,7 +111,7 @@ export default async function LegalPage({ searchParams }: { searchParams: Search
                 </li>
               ))}
             </ul>
-            <TableWrap className="hidden md:block">
+            <TableWrap className="hidden md:block" label="Hukuki dosyalar" sortable>
               <Table>
                 <THead>
                   <tr>

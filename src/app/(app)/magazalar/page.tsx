@@ -81,7 +81,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
             <Link href="/magazalar" className="underline">Filtreleri temizle</Link>
           </EmptyState>
         ) : (
-          <TableWrap>
+          <TableWrap label="Mağaza listesi" sortable sticky>
             <Table>
               <THead>
                 <tr>
@@ -116,7 +116,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
                     <TD numeric>{r.net != null && r.net_ly ? formatPercent(r.net / r.net_ly - 1, 1, true) : "—"}</TD>
                     <TD numeric>{r.per_m2 ? formatTL(r.per_m2) : "—"}</TD>
                     <TD numeric>{formatPercent(r.evidence_share, 0)}</TD>
-                    <TD>{r.probability != null ? <RiskBadge probability={r.probability} /> : <span className="text-ink-3">—</span>}</TD>
+                    <TD data-sort={r.probability ?? undefined}>{r.probability != null ? <RiskBadge probability={r.probability} /> : <span className="text-ink-3">—</span>}</TD>
                     <TD className={r.lease_end && r.lease_end < soon ? "font-medium text-serious" : "text-ink-2"}>{formatDate(r.lease_end)}</TD>
                   </TR>
                 ))}

@@ -21,6 +21,10 @@ describe("vaka akışı: sıradaki adım", () => {
     expect(nextCaseStep({ status: "belge_istendi", docs: [{ status: "yanitlandi", due_date: "2026-12-10" }], eventKinds: [], today })?.step).toBe("karar");
     expect(nextCaseStep({ status: "yerinde_denetim", docs: [{ status: "beklemede", due_date: "2026-12-20" }], eventKinds: ["yerinde_denetim"], today })?.step).toBe("karar");
   });
+  it("kısmen yanıtlanan talepte kalan belgeler beklenir; süre dolunca yerinde denetim", () => {
+    expect(nextCaseStep({ status: "belge_istendi", docs: [{ status: "kismen", due_date: "2026-12-20" }], eventKinds: [], today })?.step).toBe("bekle");
+    expect(nextCaseStep({ status: "belge_istendi", docs: [{ status: "kismen", due_date: "2026-12-10" }], eventKinds: [], today })?.step).toBe("yerinde");
+  });
   it("kapalı vakada adım yok", () => {
     expect(nextCaseStep({ status: "kapandi", docs: [], eventKinds: [], today })).toBeNull();
   });

@@ -93,3 +93,14 @@ export function formatPeriod(start: string, end: string): string {
   if (y1 === y2) return `${monthsShort[m1 - 1]}–${monthsShort[m2 - 1]} ${y1}`;
   return `${monthsShort[m1 - 1]} ${y1} – ${monthsShort[m2 - 1]} ${y2}`;
 }
+
+/**
+ * Vergi kimlik gösterimi. 10 haneli VKN tüzel kişidir, açık yazılır. 11 haneli numara şahıs kiracının T.C. kimlik
+ * numarasıdır (KVKK): "TCKN" etiketiyle ve ilk 3 / son 2 hane dışında maskeli gösterilir. Tam hâli yalnız ihtarnamede.
+ */
+export function formatTaxId(taxNo: string | null | undefined): string {
+  const v = (taxNo ?? "").replace(/\s/g, "");
+  if (!v) return "VKN —";
+  if (/^\d{11}$/.test(v)) return `TCKN ${v.slice(0, 3)}••••••${v.slice(-2)}`;
+  return `VKN ${v}`;
+}

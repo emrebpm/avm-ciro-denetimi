@@ -80,7 +80,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
           title={`${BREAKDOWN_LABELS[by]} kırılımı`}
           description={`${r.period.label} · ${r.list.length} satır${r.coverage.missingRows ? ` · ${r.coverage.missingRows} satırda eksik beyan` : ""}`}
         />
-        <TableWrap>
+        <TableWrap label="Dönem raporu" sortable>
           <Table>
             <THead>
               <tr>

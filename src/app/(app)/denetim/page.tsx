@@ -15,7 +15,7 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { Button, LinkButton } from "@/components/ui/button";
+import { Button, buttonClass, LinkButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { controlClass } from "@/components/ui/form";
@@ -90,13 +90,27 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               <label className="relative">
                 <span className="sr-only">Mağaza ara</span>
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
-                <input name="q" defaultValue={q} placeholder="Marka veya birim kodu" className={cn(controlClass, "w-56 pl-8 text-[13px]")} />
+                <input name="q" type="search" defaultValue={q} placeholder="Marka veya birim kodu" className={cn(controlClass, "w-56 pl-8 text-[13px]")} />
               </label>
+              <button type="submit" className={buttonClass("secondary", "sm")}>
+                Ara
+              </button>
+              {q ? (
+                <Link href={`/denetim?${new URLSearchParams({ ...(param(sp, "ay") ? { ay: month } : {}), ...(level ? { duzey: level } : {}) }).toString()}`} className="text-[12.5px] text-brand-600 hover:underline">
+                  Temizle
+                </Link>
+              ) : null}
             </form>
           </FilterBar>
         </div>
         {list.length === 0 ? (
-          <EmptyState title="Bu filtrelerle mağaza yok">Risk düzeyi filtresini &quot;Tüm mağazalar&quot; yaparak tüm listeyi görebilirsiniz.</EmptyState>
+          <EmptyState title={q ? `“${q}” için mağaza bulunamadı` : "Bu filtrelerle mağaza yok"}>
+            {q
+              ? level === "tum"
+                ? "Marka adını ya da birim kodunu (ör. L-120) kontrol edin veya aramayı temizleyin."
+                : "Arama yalnız seçili risk düzeyinde yapılır. Risk düzeyini “Tüm mağazalar” yapın ya da aramayı temizleyin."
+              : "Risk düzeyi filtresini “Tüm mağazalar” yaparak tüm listeyi görebilirsiniz."}
+          </EmptyState>
         ) : (
           <KeyList formId={canManage ? BULK : undefined}>
             {canManage
@@ -141,7 +155,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                 </li>
               ))}
             </ul>
-            <TableWrap className="hidden md:block">
+            <TableWrap className="hidden md:block" label="Denetim masası" sortable sticky>
               <Table className="[&_td]:px-3 [&_th]:px-3">
                 <THead>
                   <tr>
@@ -178,7 +192,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                           {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
                         </p>
                       </TD>
-                      <TD className="whitespace-nowrap">
+                      <TD className="whitespace-nowrap" data-sort={r.probability}>
                         <div className="flex flex-col items-start gap-1.5">
                           <div className="flex items-center gap-2">
                             <RiskMeter value={r.probability} />

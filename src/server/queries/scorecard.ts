@@ -72,8 +72,11 @@ async function loadAll(tx: Tx, orgId: number, mallIds: number[]) {
   );
   const pays = await rows<PayRow>(
     tx,
-    sql`select lease_id, period_start::text, due_date::text, amount::float8, paid_amount::float8, paid_at::text
-        from rent_payments where ${mallIn("mall_id", mallIds)} and (due_date >= ${addMonths(w.today, -12)} or paid_amount < amount)`,
+    // Ödeme yalnız onaylanmış (faturalanmış) tahakkuka bağlanır; taslak tahakkuka bağlı kayıt "zamanında ödendi" sayılmaz.
+    sql`select p.lease_id, p.period_start::text, p.due_date::text, p.amount::float8, p.paid_amount::float8, p.paid_at::text
+        from rent_payments p left join accruals a on a.id = p.accrual_id
+        where ${mallIn("p.mall_id", mallIds)} and (p.due_date >= ${addMonths(w.today, -12)} or p.paid_amount < p.amount)
+          and (a.id is null or a.status in ('onaylandi', 'aktarildi'))`,
   );
   const signals = await collectSignals(tx, { orgId, mallIds, from: w.from12, to: w.last });
   return { w, leases, months, rents, pays, signals };

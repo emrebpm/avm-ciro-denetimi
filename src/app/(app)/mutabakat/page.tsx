@@ -37,7 +37,7 @@ export default async function ReconListPage({ searchParams }: { searchParams: Se
       />
       <Card>
         {shown.length ? (
-          <TableWrap>
+          <TableWrap label="Mutabakat listesi" sortable>
             <Table>
               <THead>
                 <tr>

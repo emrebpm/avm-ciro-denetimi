@@ -1,9 +1,19 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
+import { SortableRegion } from "./sortable-region";
 
-/** Yatay kaydırılabilir tablo alanı: klavyeyle odaklanır ve ekran okuyucuya adıyla duyurulur (WCAG 2.1.1, 4.1.2). */
-export function TableWrap({ children, className, label = "Tablo" }: { children: ReactNode; className?: string; label?: string }) {
+/**
+ * Yatay kaydırılabilir tablo alanı: klavyeyle odaklanır ve ekran okuyucuya adıyla duyurulur (WCAG 2.1.1, 4.1.2).
+ * sortable: başlığa tıklayınca sıralama. sticky: uzun listede alan ekran yüksekliğinde kayar, başlık satırı sabit kalır.
+ */
+export function TableWrap({ children, className, label = "Tablo", sortable, sticky }: { children: ReactNode; className?: string; label?: string; sortable?: boolean; sticky?: boolean }) {
+  if (sortable || sticky)
+    return (
+      <SortableRegion label={label} sticky={sticky} className={className} enabled={!!sortable}>
+        {children}
+      </SortableRegion>
+    );
   return (
     <div role="region" aria-label={label} tabIndex={0} className={cn("scroll-shadow overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500", className)}>
       {children}

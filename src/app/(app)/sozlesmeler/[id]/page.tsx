@@ -8,7 +8,7 @@ import { getLease } from "@/server/queries/leases";
 import { addLeaseTerm, setLatePenalty } from "@/server/actions/leases";
 import { describePenalty, termsOf } from "@/domain/penalty";
 import { PenaltyFields } from "@/components/forms/penalty-fields";
-import { formatDate, formatPercent, formatTL } from "@/lib/format";
+import { formatDate, formatPercent, formatTL, formatTaxId } from "@/lib/format";
 import { addMonths, todayIstanbul } from "@/lib/dates";
 import { breakpoint } from "@/domain/rent";
 import { PageHeader } from "@/components/ui/page-header";
@@ -47,7 +47,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
       <PageHeader
         breadcrumbs={[{ label: "Sözleşmeler", href: "/sozlesmeler" }, { label: l.contract_no }]}
         title={`${l.contract_no} · ${l.brand}`}
-        description={`${l.tenant} · VKN ${l.tax_no} (${l.tax_office}) · ${l.mall} ${l.unit_code} · ${l.net_m2} m² · ${l.category}`}
+        description={`${l.tenant} · ${formatTaxId(l.tax_no)} (${l.tax_office}) · ${l.mall} ${l.unit_code} · ${l.net_m2} m² · ${l.category}`}
         actions={
           <Link href={`/magazalar/${l.unit_id}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
             Mağaza analizi

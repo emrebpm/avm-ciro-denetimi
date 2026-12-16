@@ -74,10 +74,16 @@ export function nextCaseStep(input: {
   if (input.status === "kapandi") return null;
   const step = (s: CaseStep, reason: string, daysLeft?: number, vars?: Record<string, number>): NextStep => ({ step: s, title: STEP_TITLES[s], reason, daysLeft, vars });
   const hasField = input.eventKinds.includes("yerinde_denetim");
-  const pending = input.docs.filter((d) => d.status === "beklemede").sort((a, b) => (a.due_date < b.due_date ? 1 : -1))[0];
-  const answered = input.docs.some((d) => d.status !== "beklemede");
+  const open = (d: { status: string }) => d.status === "beklemede" || d.status === "kismen";
+  const pending = input.docs.filter(open).sort((a, b) => (a.due_date < b.due_date ? 1 : -1))[0];
+  const answered = input.docs.some((d) => !open(d));
 
   if (hasField) return step("karar", "Yerinde denetim sonucu kaydedildi. Belgeye dayanarak karar verin; doğrulanan fark ek ciro kirası olarak tahakkuk eder.");
+  if (pending?.status === "kismen") {
+    const left = diffDays(pending.due_date, input.today);
+    if (left < 0) return step("yerinde", "Süre doldu; kiracı istenen belgelerin bir kısmını yükledi. Gelenleri inceleyin, eksikler için yerinde denetim önerilir.", left, { n: -left });
+    return step("bekle", "Kiracı belgelerin bir kısmını yükledi; kalanlar bekleniyor (süre dolmasına {n} gün var). Gelen belgeleri şimdiden inceleyebilirsiniz.", left, { n: left });
+  }
   if (pending) {
     const left = diffDays(pending.due_date, input.today);
     if (left < 0) return step("yerinde", "Kiracı belge talebine süresinde yanıt vermedi ({n} gün gecikti). Yerinde denetim önerilir.", left, { n: -left });

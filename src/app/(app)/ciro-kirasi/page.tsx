@@ -179,7 +179,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
         {list.length === 0 ? (
           <EmptyState title={kind === "duzeltme" ? "Düzeltme ya da ters kayıt yok" : "Bu dönemde tahakkuk yok"} />
         ) : (
-          <TableWrap label="Tahakkuk listesi">
+          <TableWrap label="Tahakkuk listesi" sortable sticky>
             <Table>
               <THead>
                 <tr>

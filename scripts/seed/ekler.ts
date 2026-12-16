@@ -36,7 +36,7 @@ export async function seedRentPayments(sql: Sql, today: string) {
   const accruals = await sql<{ id: number; mall_id: number; tenant_id: number; unit_id: number; lease_id: number; period_start: string; payable_rent: number; brand: string }[]>`
     select a.id, a.mall_id, a.tenant_id, a.unit_id, a.lease_id, a.period_start::text, a.payable_rent::float8 as payable_rent, b.name as brand
     from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id
-    where a.kind = 'aylik' order by a.lease_id, a.period_start`;
+    where a.kind = 'aylik' and a.status in ('onaylandi', 'aktarildi') order by a.lease_id, a.period_start`; // taslak tahakkuk faturalanmaz
   const rows: Record<string, unknown>[] = [];
   for (const a of accruals) {
     const due = addDays(addMonths(a.period_start, 1), 14);

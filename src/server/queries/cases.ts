@@ -33,7 +33,7 @@ export async function getCases(user: AuthUser, mallIds: number[], status?: strin
       tx,
       sql`select c.id, c.title, c.status::text, c.origin::text, c.month::text, coalesce(c.month_to, c.month)::text as month_to, b.name as brand, u.code as unit_code, u.id as unit_id, m.name as mall,
                  c.risk_probability, c.est_rent_loss::float8, c.decision::text, c.additional_rent::float8, c.opened_at, c.closed_at, us.name as assignee,
-                 (select count(*) from document_requests d where d.case_id = c.id and d.status = 'beklemede')::int as pending_docs
+                 (select count(*) from document_requests d where d.case_id = c.id and d.status in ('beklemede', 'kismen'))::int as pending_docs
           from cases c join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id join units u on u.id = c.unit_id join malls m on m.id = c.mall_id
           left join users us on us.id = c.assigned_to
           where ${mallIn("c.mall_id", mallIds)} and ${cond}
@@ -71,6 +71,13 @@ export async function getCase(user: AuthUser, id: number) {
     const docs = await rows<{ id: number; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null; item_files: Record<string, number[]> | null }>(
       tx,
       sql`select id, items, message, due_date::text, status, response_text, responded_at, item_files from document_requests where case_id = ${id} order by created_at`,
+    );
+    // Talep kalemlerine yüklenen dosyaların adları (vaka ekranında kalem kalem indirme bağlantısı).
+    const fileIds = [...new Set(docs.flatMap((d) => Object.values(d.item_files ?? {}).flat()))];
+    const fileNames = new Map(
+      fileIds.length
+        ? (await rows<{ id: number; file_name: string }>(tx, sql`select id::int as id, file_name from stored_files where id = any(${sql.raw(`array[${fileIds.map(Number).join(",")}]::int[]`)})`)).map((f) => [Number(f.id), f.file_name])
+        : [],
     );
     const run = await latestRun(tx, user.orgId);
     const risk = run
@@ -110,7 +117,7 @@ export async function getCase(user: AuthUser, id: number) {
       sql`select id, kind, period_start::text, period_end::text, amount::float8, vat_included, file_name, file_id, counterparty from audit_documents
           where unit_id = ${c.unit_id} and period_start <= (${c.month_to}::date + interval '1 month - 1 day') and period_end >= ${c.month} order by period_start, kind`,
     );
-    return { c, events, docs, risk, evidence: evidenceRows, accrual, accruals: accrualList, field, documented, auditDocs };
+    return { c, events, docs, fileNames, risk, evidence: evidenceRows, accrual, accruals: accrualList, field, documented, auditDocs };
   });
 }
 

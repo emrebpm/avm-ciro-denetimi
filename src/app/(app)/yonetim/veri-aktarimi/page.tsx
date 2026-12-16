@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { sql } from "drizzle-orm";
 import { requirePermission } from "@/lib/auth/session";
+import { can } from "@/lib/auth/rbac";
 import { withScope } from "@/db/scoped";
 import { one } from "@/server/queries/common";
 import { param, type SearchParams } from "@/lib/utils";
@@ -79,9 +80,13 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
                 <li>Dosyayı yükleyin, kontrol sonucunu inceleyin ve içe aktarın.</li>
                 <li>
                   Kiracılara beyan portalı hesabı açın:{" "}
-                  <Link href="/yonetim/kullanicilar" className="text-brand-500 hover:underline">
-                    Kullanıcılar
-                  </Link>
+                  {can(user.role, "kullanici.yonet") ? (
+                    <Link href="/yonetim/kullanicilar" className="text-brand-500 hover:underline">
+                      Kullanıcılar
+                    </Link>
+                  ) : (
+                    <span>sistem yöneticiniz Kullanıcılar ekranından açar</span>
+                  )}
                   {totals.users ? ` (${totals.users} kiracı kullanıcısı var)` : ""}.
                 </li>
               </ol>

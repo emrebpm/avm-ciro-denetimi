@@ -52,7 +52,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
           <EmptyState title="Vaka yok">Denetim masasından bir mağaza için vaka açabilirsiniz.</EmptyState>
         ) : (
           <KeyList formId={selectable ? BULK : undefined}>
-          <TableWrap>
+          <TableWrap label="Vaka listesi" sortable sticky>
             <Table>
               <THead>
                 <tr>

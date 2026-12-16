@@ -109,7 +109,7 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
         </span>
       </FilterBar>
       <Card>
-        <TableWrap>
+        <TableWrap label="Denetim izi" sticky>
           <Table>
             <THead>
               <tr>

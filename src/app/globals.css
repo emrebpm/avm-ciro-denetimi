@@ -340,3 +340,76 @@ main {
     zoom: 0.46;
   }
 }
+
+/*
+ * Dosya seçme alanı: tarayıcının düz yazıya benzeyen düğmesi yerine uygulamanın ikincil düğmesi.
+ * Seçilen dosyanın adı düğmenin sağında kalır.
+ */
+input[type="file"] {
+  font-size: 12.5px;
+  color: var(--color-ink-2);
+  max-width: 100%;
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.625rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type="file"]:hover::file-selector-button {
+  background: var(--color-surface-2);
+  border-color: var(--color-brand-500);
+}
+input[type="file"]:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+/* Sıralanabilir tablo başlığı (SortableRegion): imleç, odak ve yön işareti. */
+th[data-sortable] {
+  cursor: pointer;
+  user-select: none;
+}
+th[data-sortable]:hover {
+  color: var(--color-ink);
+  background: var(--color-hover-soft);
+}
+th[data-sortable]:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: -2px;
+}
+th[data-sortable]::after {
+  content: "↕";
+  margin-left: 0.3rem;
+  font-size: 10px;
+  color: var(--color-ink-3);
+  opacity: 0;
+}
+th[data-sortable]:hover::after {
+  opacity: 0.7;
+}
+th[aria-sort="ascending"]::after {
+  content: "▲";
+  opacity: 1;
+  color: var(--color-brand-500);
+}
+th[aria-sort="descending"]::after {
+  content: "▼";
+  opacity: 1;
+  color: var(--color-brand-500);
+}
+/* Uzun listede başlık satırı sabit kalır (alan kendi içinde kayar). */
+[data-sticky] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-surface-2);
+  box-shadow: inset 0 -1px 0 var(--color-line-strong);
+}

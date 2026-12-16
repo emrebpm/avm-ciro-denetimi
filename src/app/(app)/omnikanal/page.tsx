@@ -47,7 +47,7 @@ export default async function OmnichannelPage({ searchParams }: { searchParams: 
           <EmptyState title="Bu ay için kanal verisi yok">E-ticaret altyapısı, platform raporu ya da kiracı dökümüyle gelen kanal satışları burada ayrıştırılır.</EmptyState>
         ) : (
           <>
-            <TableWrap className="hidden md:block">
+            <TableWrap className="hidden md:block" label="Omnikanal" sortable>
               <Table>
                 <THead>
                   <tr>

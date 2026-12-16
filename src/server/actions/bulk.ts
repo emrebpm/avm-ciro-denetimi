@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { cases, caseEvents, documentRequests } from "@/db/schema";
@@ -94,7 +94,7 @@ export async function bulkCases(_p: BulkState, formData: FormData): Promise<Bulk
         done++;
         continue;
       }
-      const [pending] = await tx.select({ id: documentRequests.id }).from(documentRequests).where(and(eq(documentRequests.caseId, c.id), eq(documentRequests.status, "beklemede"))).limit(1);
+      const [pending] = await tx.select({ id: documentRequests.id }).from(documentRequests).where(and(eq(documentRequests.caseId, c.id), sql`${documentRequests.status} in ('beklemede', 'kismen')`)).limit(1);
       if (c.status !== "acik" || pending) {
         skipped++;
         continue;

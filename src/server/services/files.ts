@@ -4,14 +4,28 @@ import { storedFiles } from "@/db/schema";
 import type { Tx } from "@/db/scoped";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+const ALLOWED: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  // Banka ekstresi, ÖKC mali hafıza dökümü, e-Defter ve e-Arşiv özetleri çoğu zaman bu biçimlerde gelir.
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+  xml: "application/xml",
+  zip: "application/zip",
+};
+
+/** Belge yükleme alanlarının accept değeri ve kullanıcıya gösterilen tür listesi. */
+export const UPLOAD_ACCEPT = ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.csv,.xml,.zip";
 
 export type FileCheck = { ok: true } | { ok: false; error: string };
 
-/** Yüklenen dosyanın boyut ve türünü denetler (PDF, JPG, PNG; en çok 5 MB). */
+/** Yüklenen dosyanın boyut ve türünü denetler (PDF, görsel, Excel, CSV, XML, ZIP; en çok 5 MB). */
 export function checkUpload(file: File): FileCheck {
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
-  if (!ALLOWED[ext]) return { ok: false, error: `${file.name}: yalnız PDF, JPG ve PNG yüklenebilir` };
+  if (!ALLOWED[ext]) return { ok: false, error: `${file.name}: PDF, JPG, PNG, Excel, CSV, XML veya ZIP yüklenebilir` };
   if (file.size > MAX_FILE_BYTES) return { ok: false, error: `${file.name}: dosya 5 MB'tan büyük olamaz` };
   return { ok: true };
 }

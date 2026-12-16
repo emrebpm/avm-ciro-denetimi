@@ -25,7 +25,7 @@ export default async function UsersPage() {
       <PageHeader title="Kullanıcılar" />
       <div className="grid gap-4 2xl:grid-cols-[1fr_360px]">
         <Card>
-          <TableWrap>
+          <TableWrap label="Kullanıcılar" sortable>
             <Table>
               <THead>
                 <tr>

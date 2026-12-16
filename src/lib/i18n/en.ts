@@ -698,7 +698,12 @@ export const EN: Record<string, string> = {
   "Kiracı belge talebine yanıt verdi. Belgeleri inceleyip karar verin; belgeler yetersizse yerinde denetim yapın.": "The tenant replied to the document request. Review the documents and decide; if they are insufficient, do an on-site audit.",
   "Yerinde denetim sonucu kaydedildi. Belgeye dayanarak karar verin; doğrulanan fark ek ciro kirası olarak tahakkuk eder.": "The on-site audit result is recorded. Decide based on the documents; a verified gap accrues as additional turnover rent.",
   "Kiracının yanıtı bekleniyor; süre bugün doluyor.": "Waiting for the tenant's reply; the deadline is today.",
+  "Z raporunun fotoğrafı ya da PDF'i (zorunlu)": "Photo or PDF of the Z report (required)",
+  "Z raporunun fotoğrafı ya da PDF'i gerekli": "A photo or PDF of the Z report is required",
+  "Z raporunun fotoğrafını ya da PDF'ini ekleyin.": "Attach a photo or PDF of the Z report.",
   "Kiracının yanıtı bekleniyor; süre dolmasına {n} gün var.": "Waiting for the tenant's reply; {n} days left until the deadline.",
+  "Süre doldu; kiracı istenen belgelerin bir kısmını yükledi. Gelenleri inceleyin, eksikler için yerinde denetim önerilir.": "The deadline has passed and the tenant uploaded only part of the requested documents. Review what arrived; an on-site audit is recommended for the rest.",
+  "Kiracı belgelerin bir kısmını yükledi; kalanlar bekleniyor (süre dolmasına {n} gün var). Gelen belgeleri şimdiden inceleyebilirsiniz.": "The tenant uploaded part of the documents; the rest are pending ({n} days left). You can already review what arrived.",
   "Kiracı belge talebine süresinde yanıt vermedi ({n} gün gecikti). Yerinde denetim önerilir.": "The tenant did not reply to the document request in time ({n} days overdue). An on-site audit is recommended.",
   // Listeler: klavye ve toplu işlem
   "Tümünü seç": "Select all",

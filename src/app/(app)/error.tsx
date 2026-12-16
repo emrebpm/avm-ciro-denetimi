@@ -4,21 +4,35 @@ import { useEffect } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+/** Yeni yayından sonra eski sekmenin gönderdiği işlem bulunamaz: sayfa yenilenince yeni sürüm yüklenir. */
+const isVersionSkew = (e: unknown) => e instanceof Error && /Server Action|Failed to find|ChunkLoadError|Loading chunk/i.test(e.message);
+
 /** Beklenmeyen sunucu hatasında sayfanın tamamı yerine yalnız içerik alanı bu kartı gösterir. */
-export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
+  const skew = isVersionSkew(error);
   useEffect(() => {
     console.error(error);
-  }, [error]);
+    if (skew) {
+      // Döngüye girmemek için oturum başına bir kez otomatik yenilenir.
+      const key = "surum-yenileme";
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1");
+        window.location.reload();
+      }
+    }
+  }, [error, skew]);
   return (
     <div className="mx-auto mt-10 max-w-lg rounded-[var(--radius-card)] border border-line bg-surface p-6 text-center shadow-[var(--shadow-card)]">
       <AlertTriangle className="mx-auto size-8 text-serious" aria-hidden />
-      <h1 className="mt-3 text-lg font-semibold text-ink">Bu sayfa şu anda açılamadı</h1>
+      <h1 className="mt-3 text-lg font-semibold text-ink">{skew ? "Uygulama güncellendi" : "Bu sayfa şu anda açılamadı"}</h1>
       <p className="mt-1.5 text-sm text-ink-3">
-        Geçici bir sorun olabilir. Yeniden deneyin; sorun sürerse sistem yöneticisine aşağıdaki kodu iletin.
+        {skew
+          ? "Siz bu sayfadayken yeni sürüm yayına alındı. Sayfayı yenileyin; girdiğiniz bilgiler kaydedilmediyse yeniden girmeniz gerekebilir."
+          : "Geçici bir sorun olabilir. Yeniden deneyin; sorun sürerse sistem yöneticisine aşağıdaki kodu iletin."}
       </p>
       {error.digest ? <p className="mt-2 font-mono text-xs text-ink-3">Hata kodu: {error.digest}</p> : null}
-      <Button className="mt-5" onClick={() => reset()}>
-        <RotateCcw className="size-4" aria-hidden /> Yeniden dene
+      <Button className="mt-5" onClick={() => (skew ? window.location.reload() : retry())}>
+        <RotateCcw className="size-4" aria-hidden /> {skew ? "Sayfayı yenile" : "Yeniden dene"}
       </Button>
     </div>
   );

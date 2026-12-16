@@ -1,16 +1,17 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { declarations, devices, evidence, leases, rawRecords, units } from "@/db/schema";
 import type { Tx } from "@/db/scoped";
 import type { DeclarationInput, PosEodInput, ZReportInput } from "@/domain/ingest/schemas";
 import { PERIOD_LABELS, periodDueDate, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
+import { checkZReport } from "@/domain/ingest/z-check";
 import { syncAfterDeclaration } from "./accruals";
 
 export type IngestContext = { tenantId: number; mallIds: number[]; userId: number | null; unitIds?: number[] | "*" };
-export type IngestResult = { ok: true; id: number; isLate?: boolean } | { ok: false; status: number; error: string };
+export type IngestResult = { ok: true; id: number; isLate?: boolean; warnings?: string[] } | { ok: false; status: number; error: string; fieldErrors?: Record<string, string> };
 
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
@@ -117,6 +118,20 @@ export async function insertZReport(tx: Tx, ctx: IngestContext, input: ZReportIn
   if (ctx.unitIds && ctx.unitIds !== "*" && !ctx.unitIds.includes(d.unitId)) return { ok: false, status: 403, error: "Bu cihazın mağazası için yetkiniz yok" };
   const [dup] = await tx.select({ id: evidence.id }).from(evidence).where(and(eq(evidence.deviceId, d.id), eq(evidence.zNo, input.zNo), eq(evidence.kind, "z_raporu"))).limit(1);
   if (dup) return { ok: false, status: 409, error: `Z no ${input.zNo} bu cihaz için daha önce alınmış` };
+  // İç tutarlılık: aynı cihazın bir önceki ve bir sonraki iş günü Z'siyle karşılaştırılır.
+  const near = (dir: "prev" | "next") =>
+    tx
+      .select({ businessDate: evidence.businessDate, zNo: evidence.zNo, cumulative: evidence.cumulativeTotal })
+      .from(evidence)
+      .where(and(eq(evidence.deviceId, d.id), eq(evidence.kind, "z_raporu"), dir === "prev" ? lt(evidence.businessDate, input.isGunu) : gt(evidence.businessDate, input.isGunu)))
+      .orderBy(dir === "prev" ? desc(evidence.businessDate) : asc(evidence.businessDate))
+      .limit(1);
+  const [[p], [n]] = await Promise.all([near("prev"), near("next")]);
+  const ref = (x: typeof p | undefined) => (x?.zNo != null && x.businessDate ? { businessDate: x.businessDate, zNo: x.zNo, cumulative: x.cumulative } : null);
+  const checks = checkZReport(input, ref(p), ref(n));
+  const errors = checks.filter((c) => !c.warning);
+  if (errors.length) return { ok: false, status: 422, error: errors.map((e) => e.message).join(" "), fieldErrors: Object.fromEntries(errors.map((e) => [e.field, e.message])) };
+  const warnings = checks.filter((c) => c.warning).map((c) => c.message);
   const rawId = source === "api" ? await storeRaw(tx, { mallId: d.mallId, tenantId: ctx.tenantId }, "api_okc", input) : await storeRaw(tx, { mallId: d.mallId, tenantId: ctx.tenantId }, "belge_yukleme", { ...input, dosya: fileName });
   const [e] = await tx
     .insert(evidence)
@@ -144,7 +159,7 @@ export async function insertZReport(tx: Tx, ctx: IngestContext, input: ZReportIn
       createdBy: ctx.userId,
     })
     .returning({ id: evidence.id });
-  return { ok: true, id: e.id };
+  return { ok: true, id: e.id, warnings };
 }
 
 export async function insertPosEod(tx: Tx, ctx: IngestContext, input: PosEodInput, source: "api" | "yukleme", fileName?: string): Promise<IngestResult> {

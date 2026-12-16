@@ -52,7 +52,7 @@ export async function getPortalSummary(user: AuthUser) {
       sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late from declarations
           where is_current and period_start >= ${addMonths(lastMonth, -24)}`,
     );
-    const requests = await one<{ n: number }>(tx, sql`select count(*)::int as n from document_requests where status = 'beklemede'`);
+    const requests = await one<{ n: number }>(tx, sql`select count(*)::int as n from document_requests where status in ('beklemede', 'kismen')`);
     const corrections = await one<{ n: number }>(tx, sql`select count(*)::int as n from correction_requests where status = 'beklemede'`);
     const evidence30 = await one<{ z: number; pos: number }>(
       tx,
@@ -149,11 +149,11 @@ export async function getOpenDeclarations(user: AuthUser) {
 
 export async function getTenantRequests(user: AuthUser) {
   return withScope(user.scope, (tx) =>
-    rows<{ id: number; case_id: number; unit_code: string; brand: string; month: string; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null; created_at: Date }>(
+    rows<{ id: number; case_id: number; unit_code: string; brand: string; month: string; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null; created_at: Date; item_files: Record<string, number[]> | null }>(
       tx,
-      sql`select r.id, r.case_id, u.code as unit_code, b.name as brand, c.month::text, r.items, r.message, r.due_date::text, r.status, r.response_text, r.responded_at, r.created_at
+      sql`select r.id, r.case_id, u.code as unit_code, b.name as brand, c.month::text, r.items, r.message, r.due_date::text, r.status, r.response_text, r.responded_at, r.created_at, r.item_files
           from document_requests r join cases c on c.id = r.case_id join units u on u.id = r.unit_id join leases l on l.id = c.lease_id join brands b on b.id = l.brand_id
-          order by (r.status = 'beklemede') desc, r.created_at desc`,
+          order by (r.status in ('beklemede', 'kismen')) desc, r.created_at desc`,
     ),
   );
 }

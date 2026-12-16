@@ -98,7 +98,7 @@ export default async function ScorecardListPage({ searchParams }: { searchParams
           <EmptyState title="Bu grupta kiracı yok" />
         ) : (
           <>
-            <TableWrap className="hidden md:block">
+            <TableWrap className="hidden md:block" label="Kiracı karneleri" sortable sticky>
               <Table>
                 <THead>
                   <tr>

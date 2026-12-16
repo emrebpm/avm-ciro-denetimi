@@ -39,7 +39,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   if (!caseId) notFound();
   const data = await getCase(user, caseId);
   if (!data) notFound();
-  const { c, events, docs, risk, evidence, accrual, accruals, field, documented, auditDocs } = data;
+  const { c, events, docs, fileNames, risk, evidence, accrual, accruals, field, documented, auditDocs } = data;
   const canManage = can(user.role, "vaka.yonet") && c.status !== "kapandi";
   const canReopen = can(user.role, "vaka.yonet") && c.status === "kapandi";
   // Denetçiye yalnız sıradaki adım gösterilir; diğer adımlar "Diğer işlemler" altında kapalı durur.
@@ -307,8 +307,29 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       {d.status === "beklemede" ? `Bekleniyor · ${formatDate(d.due_date)}` : d.status === "kismen" ? "Kısmen yanıtlandı" : d.status === "kapandi" ? "Kapandı (karar verildi)" : "Yanıtlandı"}
                     </Badge>
                   </div>
-                  <p className="mt-1 text-ink-3">{d.items.map((i) => DOC_LABEL.get(i) ?? i).join(", ")}</p>
-                  {d.response_text ? <p className="mt-1.5 border-l-2 border-line-strong pl-2 text-ink-2">{d.response_text}</p> : null}
+                  <ul className="mt-1.5 space-y-0.5">
+                    {[...d.items, ...(d.item_files?.diger?.length ? ["diger"] : [])].map((i) => {
+                      const ids = d.item_files?.[i] ?? [];
+                      return (
+                        <li key={i} className="flex flex-wrap items-baseline gap-x-2">
+                          <span className={ids.length ? "text-ink" : "text-ink-3"}>
+                            <span aria-hidden>{ids.length ? "■ " : "□ "}</span>
+                            {i === "diger" ? "Diğer ekler" : (DOC_LABEL.get(i) ?? i)}
+                          </span>
+                          {ids.length ? (
+                            ids.map((fid) => (
+                              <a key={fid} href={`/api/dosya/${fid}`} className="text-[12px] text-brand-600 hover:underline">
+                                {fileNames.get(fid) ?? `dosya #${fid}`}
+                              </a>
+                            ))
+                          ) : (
+                            <span className="text-[12px] text-ink-3">{d.status === "kapandi" || d.status === "yanitlandi" ? "gönderilmedi" : "bekleniyor"}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {d.response_text ? <p className="mt-1.5 whitespace-pre-line border-l-2 border-line-strong pl-2 text-ink-2">{d.response_text}</p> : null}
                 </div>
               ))}
             </CardBody>

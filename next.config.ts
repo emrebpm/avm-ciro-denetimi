@@ -7,12 +7,14 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   cacheComponents: false,
+  // Yayın sürümü (Railway commit kimliği). Eski sürümle açık kalan sekme yeni sürüme tam sayfa yenilemeyle geçer.
+  deploymentId: process.env.RAILWAY_GIT_COMMIT_SHA ? process.env.RAILWAY_GIT_COMMIT_SHA.slice(0, 12) : undefined,
   partialPrefetching: false,
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["exceljs"],
   // Belge yükleme sınırı 5 MB (src/server/services/files.ts); form alanlarıyla birlikte sığsın.
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: { serverActions: { bodySizeLimit: "25mb" } },
   turbopack: {
     rules: {
       "*.css": {

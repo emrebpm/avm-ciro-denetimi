@@ -10,6 +10,10 @@ FROM deps AS app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     TZ=Europe/Istanbul
 COPY . .
+# Railway derlemede commit kimliğini verir: sürüm kimliği (deploymentId) olur. Yeni yayından sonra eski sekmeden gelen
+# istek "Server Action bulunamadı" hatası yerine tam sayfa yenilemeyle yeni sürüme geçer.
+ARG RAILWAY_GIT_COMMIT_SHA
+ENV RAILWAY_GIT_COMMIT_SHA=${RAILWAY_GIT_COMMIT_SHA}
 # Derlemede veritabanına bağlanılmaz; modüller yüklenebilsin diye yer tutucu adres verilir.
 RUN DATABASE_URL=postgres://derleme@127.0.0.1:1/derleme npm run build && chown -R node:node .next
 ENV NODE_ENV=production \

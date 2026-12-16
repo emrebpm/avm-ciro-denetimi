@@ -37,8 +37,17 @@ export function LinkButton({
   size = "md",
   className,
   children,
+  document,
   ...rest
-}: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode } & Omit<ComponentProps<typeof Link>, "href" | "className">) {
+}: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode; document?: boolean } & Omit<ComponentProps<typeof Link>, "href" | "className">) {
+  // document: tam sayfa yüklemesi. Saha formu gibi farklı izin başlığı (konum, kamera) isteyen sayfalarda gerekir;
+  // istemci tarafı geçişte önceki sayfanın Permissions-Policy başlığı geçerli kalır.
+  if (document)
+    return (
+      <a href={href} className={buttonClass(variant, size, className)}>
+        {children}
+      </a>
+    );
   return (
     <Link href={href} className={buttonClass(variant, size, className)} {...rest}>
       {children}

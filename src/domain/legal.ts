@@ -168,7 +168,7 @@ export function buildNoticeText(n: NoticeInput): string {
     "İHTARNAME",
     "",
     `KEŞİDECİ   : ${n.orgName}, ${n.mallName} yönetimi`,
-    `MUHATAP    : ${n.tenantName}${n.taxNo ? ` (VKN ${n.taxNo}${n.taxOffice ? `, ${n.taxOffice} V.D.` : ""})` : ""}`,
+    `MUHATAP    : ${n.tenantName}${n.taxNo ? ` (${/^\d{11}$/.test(n.taxNo) ? "TCKN" : "VKN"} ${n.taxNo}${n.taxOffice ? `, ${n.taxOffice} V.D.` : ""})` : ""}`,
     `KONU       : ${subject}`,
     "",
     "AÇIKLAMALAR:",

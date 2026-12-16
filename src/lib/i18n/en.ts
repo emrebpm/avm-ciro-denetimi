@@ -27,6 +27,8 @@ export const EN: Record<string, string> = {
   "Model doğrulama": "Model validation",
   Kullanıcılar: "Users",
   "Denetim izi": "Audit trail",
+  "Veri aktarımı": "Data import",
+  "Hesabım ve şifre": "My account and password",
   Bildirimler: "Notifications",
   "Kiracı karnesi": "Tenant scorecard",
   "Omnikanal satış": "Omnichannel sales",

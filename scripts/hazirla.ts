@@ -3,7 +3,8 @@
  * Her yayında güvenle tekrar çalışır, mevcut veriyi silmez.
  *
  *   1. avm_app rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
- *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse yalnız göçleri uygular.
+ *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse göçleri ve referans
+ *      verisini (kategori, kural kataloğu, ulusal takvim: scripts/referans.ts) uygular; ilk yönetici /kurulum'dan açılır.
  *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. Demo modunda eski günlük beyan şeması bulunursa
  *      ya da kayıtlı demo sürümü scripts/seed/version.ts'den farklıysa demo verisi yeniden üretilir.
  *

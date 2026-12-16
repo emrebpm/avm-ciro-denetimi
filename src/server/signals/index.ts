@@ -2,6 +2,7 @@ import "server-only";
 import type { Tx } from "@/db/scoped";
 import type { ControlSignal } from "@/domain/signals/types";
 import { findingsProvider } from "./findings";
+import { omnichannelProvider } from "./omnichannel";
 
 export type SignalQuery = { orgId: number; mallIds: number[]; from: string; to: string };
 
@@ -14,6 +15,7 @@ export type SignalProvider = (tx: Tx, q: SignalQuery) => Promise<ControlSignal[]
  */
 export const SIGNAL_PROVIDERS: { key: string; provider: SignalProvider }[] = [
   { key: "kural", provider: findingsProvider },
+  { key: "omnikanal", provider: omnichannelProvider },
 ];
 
 /**

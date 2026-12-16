@@ -111,7 +111,19 @@ export function scoreCompliance(signals: ControlSignal[]): ComplianceResult {
     const contribution = Math.min(0.99, w * clamp(top.severity, 0, 1));
     survive *= 1 - contribution;
     const latest = list.reduce((a, b) => (b.periodStart > a.periodStart ? b : a));
-    const maxPositive = (k: "turnoverEffect" | "rentEffect") => Math.max(0, ...list.map((s) => s[k] ?? 0));
+    // Aynı kontrolün farklı dönemleri toplanır; çakışan dönemler (kayan pencere) tek sayılır.
+    const maxPositive = (k: "turnoverEffect" | "rentEffect") => {
+      const taken: [string, string][] = [];
+      let sum = 0;
+      for (const s of [...list].sort((a, b) => (b[k] ?? 0) - (a[k] ?? 0))) {
+        const v = s[k] ?? 0;
+        if (v <= 0) break;
+        if (taken.some(([from, to]) => s.periodStart <= to && s.periodEnd >= from)) continue;
+        taken.push([s.periodStart, s.periodEnd]);
+        sum += v;
+      }
+      return sum;
+    };
     const action = list.map((s) => s.action ?? defaultAction(s)).reduce((a, b) => (actionRank(b) > actionRank(a) ? b : a));
     groups.push({
       source: top.source,

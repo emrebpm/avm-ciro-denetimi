@@ -107,7 +107,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               <tbody>
                 {list.map((r) => (
                   <TR key={r.unit_id}>
-                    <TD className="min-w-[190px]">
+                    <TD className="min-w-[170px]">
                       <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink hover:text-brand-600">
                         {r.brand}
                       </Link>
@@ -128,7 +128,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                         </div>
                       </div>
                     </TD>
-                    <TD className="min-w-[340px] max-w-[440px]">
+                    <TD className="min-w-[260px] max-w-[400px]">
                       {r.explanation.length ? (
                         <ul className="space-y-1">
                           {r.explanation.slice(0, 3).map((e) => (
@@ -150,16 +150,19 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <TD numeric className="font-medium">{formatTL(r.est_rent_loss)}</TD>
                     <TD className="text-right">
                       {r.case_id ? (
-                        <Link href={`/vakalar/${r.case_id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-brand-600 hover:underline">
-                          <FolderOpen className="size-4" aria-hidden />
-                          {CASE_STATUS_LABELS[r.case_status as CaseStatus]}
+                        <Link href={`/vakalar/${r.case_id}`} className="group inline-flex flex-col items-end text-[13px]">
+                          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-brand-600 group-hover:underline">
+                            <FolderOpen className="size-4" aria-hidden />
+                            Vaka #{r.case_id}
+                          </span>
+                          <span className="text-[12px] text-ink-3">{CASE_STATUS_LABELS[r.case_status as CaseStatus]}</span>
                         </Link>
                       ) : canManage ? (
                         <form action={openCase}>
                           <input type="hidden" name="unitId" value={r.unit_id} />
                           <input type="hidden" name="month" value={month} />
                           <input type="hidden" name="origin" value={r.in_random_sample && r.probability < 30 ? "rastgele_orneklem" : "risk_skoru"} />
-                          <Button size="sm" variant="secondary">Vaka aç</Button>
+                          <Button size="sm" variant="secondary" className="whitespace-nowrap">Vaka aç</Button>
                         </form>
                       ) : (
                         <span className="text-[12.5px] text-ink-3">—</span>

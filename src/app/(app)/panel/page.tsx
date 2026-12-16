@@ -98,7 +98,7 @@ export default async function PanelPage() {
                     <Icon className="size-4" style={{ color: l.color }} aria-hidden />
                     {l.label}
                   </span>
-                  <div className="h-3.5 rounded-r-[4px]" style={{ width: `${totalUnits ? Math.max(2, (n / totalUnits) * 100) : 0}%`, background: l.color }} title={l.hint} />
+                  <div className="h-3.5 rounded-r-[4px]" style={{ width: `${totalUnits && n > 0 ? Math.max(2, (n / totalUnits) * 100) : 0}%`, background: l.color }} title={l.hint} />
                   <span className="num text-right font-medium">{n}</span>
                 </div>
               );

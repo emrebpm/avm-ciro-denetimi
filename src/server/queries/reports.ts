@@ -139,17 +139,20 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], g: Gran
       sql`select business_date::text as d, sum(net)::float8 as net from daily_sales where is_current and business_date between ${trendFrom} and ${to} and ${mallIn("mall_id", mallIds)} group by 1`,
     );
     const byDay = new Map(daily.map((r) => [r.d, r.net]));
+    // Dönemin en az %80'i veriyle kaplı değilse (ör. veri başlangıcından önceki geçen yıl) değer gösterilmez.
     const sumRange = (a: string, b: string) => {
       let s = 0;
       let n = 0;
+      let total = 0;
       for (let d = a; d <= b; d = addDays(d, 1)) {
+        total++;
         const v = byDay.get(d);
         if (v != null) {
           s += v;
           n++;
         }
       }
-      return n ? s : null;
+      return n && n >= total * 0.8 ? s : null;
     };
     const trend = periods.map((p) => {
       const pTo = p.to > yesterday ? yesterday : p.to;

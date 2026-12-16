@@ -136,8 +136,9 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <Row label="Beklenen ciro" value={formatTL(cur?.expected)} />
               <Row label="%90 tahmin aralığı" value={cur?.lower != null ? `${formatTL(cur.lower)} – ${formatTL(cur.upper)}` : "—"} />
               <Row label="Beklenenden sapma" value={formatPercent(deviation, 1, true)} />
-              <Row label="Z raporu kapsamı" value={cur ? `${cur.z_days} / ${cur.days} gün` : "—"} />
-              <Row label="Banka POS kapsamı" value={cur ? `${cur.pos_days} / ${cur.days} gün` : "—"} />
+              <Row label="Beyan edilen gün" value={cur ? `${cur.days} gün` : "—"} />
+              <Row label="Z raporu gelen gün" value={cur ? `${cur.z_days} gün` : "—"} />
+              <Row label="Banka POS gelen gün" value={cur ? `${cur.pos_days} gün` : "—"} />
               <Row label="Geç beyan" value={cur ? `${cur.late} gün` : "—"} />
               {d.risk ? (
                 <div className="space-y-2 border-t border-line pt-3">

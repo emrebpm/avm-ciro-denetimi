@@ -5,6 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
+  ClipboardList,
+  FileCheck2,
+  Sigma,
   ArrowRight,
   BarChart3,
   ClipboardCheck,
@@ -48,6 +51,9 @@ import { Tour } from "./tour";
 
 const ICONS = {
   Activity,
+  ClipboardList,
+  FileCheck2,
+  Sigma,
   BarChart3,
   ClipboardCheck,
   Database,

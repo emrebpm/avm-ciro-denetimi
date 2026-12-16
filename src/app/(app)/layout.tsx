@@ -18,6 +18,14 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
     ],
   },
   {
+    title: "Denetim testleri",
+    items: [
+      { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
+      { href: "/saha-testleri", label: "Saha testleri", icon: "ClipboardList", perm: "denetim.gor" },
+      { href: "/mutabakat", label: "Belge mutabakatı", icon: "FileCheck2", perm: "denetim.gor" },
+    ],
+  },
+  {
     title: "Ciro ve kira",
     items: [
       { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },

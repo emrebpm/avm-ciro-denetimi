@@ -73,10 +73,8 @@ const VISIT_BASE: Omit<MysteryVisitInput, "visitDate" | "visitTime" | "purchaseA
 export async function seedAuditTests(sql: Sql, today: string) {
   const [{ empty }] = await sql`select not exists (select 1 from field_visits) and not exists (select 1 from audit_documents) as empty`;
   if (!empty) return null;
-  const db = drizzle(sql, { schema, casing: "snake_case" }) as unknown as AnyDb;
   const [auditor] = await sql`select id from users where email = 'denetci@avm.example.com'`;
   const by = (auditor?.id as number | undefined) ?? null;
-  const lastDataDate = addDays(today, -1);
   const counts = { ziyaret: 0, gorusme: 0, belge: 0, banka: 0 };
 
   const moda = await unitByCode(sql, "L-112");

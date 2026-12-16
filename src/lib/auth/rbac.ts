@@ -54,17 +54,19 @@ export type Permission =
   | "api_anahtari.yonet"
   | "karne.gor"
   | "omnikanal.gor"
-  | "omnikanal.yonet";
+  | "omnikanal.yonet"
+  | "saha.yonet"
+  | "mutabakat.yonet";
 
 const P: Record<Role, Permission[]> = {
   sistem_yoneticisi: [
     "panel.gor", "denetim.gor", "vaka.yonet", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "sozlesme.yonet",
     "beyan.takip", "dis_veri.gor", "dis_veri.yonet", "entegrasyon.yonet", "kural.gor", "kural.yonet", "analiz.calistir",
-    "kullanici.yonet", "denetim_izi.gor", "karne.gor", "omnikanal.gor", "omnikanal.yonet",
+    "kullanici.yonet", "denetim_izi.gor", "karne.gor", "omnikanal.gor", "omnikanal.yonet", "saha.yonet", "mutabakat.yonet",
   ],
   avm_yonetimi: ["panel.gor", "denetim.gor", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "beyan.takip", "dis_veri.gor", "kural.gor", "karne.gor", "omnikanal.gor"],
   finans: ["panel.gor", "magaza.gor", "rapor.gor", "kira.gor", "kira.onayla", "sozlesme.gor", "sozlesme.yonet", "beyan.takip", "duzeltme.onayla", "dis_veri.gor", "karne.gor", "omnikanal.gor", "omnikanal.yonet"],
-  denetci: ["panel.gor", "denetim.gor", "vaka.yonet", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "beyan.takip", "dis_veri.gor", "kural.gor", "denetim_izi.gor", "karne.gor", "omnikanal.gor", "omnikanal.yonet"],
+  denetci: ["panel.gor", "denetim.gor", "vaka.yonet", "saha.yonet", "mutabakat.yonet", "magaza.gor", "rapor.gor", "kira.gor", "sozlesme.gor", "beyan.takip", "dis_veri.gor", "kural.gor", "denetim_izi.gor", "karne.gor", "omnikanal.gor", "omnikanal.yonet"],
   analist: ["panel.gor", "denetim.gor", "magaza.gor", "rapor.gor", "dis_veri.gor", "dis_veri.yonet", "kural.gor", "kural.yonet", "analiz.calistir", "karne.gor", "omnikanal.gor"],
   kiraci_magaza: ["portal.gor", "beyan.gir", "beyan.toplu", "belge.yukle", "talep.yanitla"],
   kiraci_merkez: ["portal.gor", "beyan.gir", "beyan.toplu", "belge.yukle", "talep.yanitla", "api_anahtari.yonet"],

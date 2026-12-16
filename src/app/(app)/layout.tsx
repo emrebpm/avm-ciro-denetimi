@@ -19,6 +19,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
       { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
+      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
     ],
   },
   {
@@ -37,6 +38,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
       { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
+      { href: "/hukuki", label: "Hukuki takip", icon: "Scale", perm: "hukuk.gor" },
     ],
   },
   {
@@ -102,7 +104,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen bg-surface">
-      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} />
+      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
       {shellUser.demo && presenting ? (
         <p className="border-b border-line px-4 py-0.5 text-right text-[11.5px] text-ink-3" role="note">
           <Tx>Demo · kurgusal veri</Tx>

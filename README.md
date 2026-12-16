@@ -19,6 +19,10 @@ Kiracı beyanı portaldan, Excel'den ya da ÖKC/POS entegrasyonundan gelir. Sist
 
 Mimari ayrıntılar için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyasına bakın.
 
+## Canlı ortam
+
+Platform Railway'de çalışır: https://avm.bpmturkey.com (DNS etkinleşene kadar https://avm-ciro-denetimi-production.up.railway.app). `main` dalına gönderilen değişiklikler CI geçince kendiliğinden yayına çıkar. Kurulum ve ayarlar: [docs/YAYINA_ALMA.md](docs/YAYINA_ALMA.md).
+
 ## BPM Türkiye bağlantısı
 
 Giriş ekranı BPM Türkiye platformu olarak açılır: logo `bpmturkey.com`'a, üst menü Sürdürülebilirlik Platformu'na (`app.bpmturkey.com`) bağlanır; adresler `src/lib/brand.ts` içindedir. Web sitesinden platforma bağlantı için hazır HTML parçaları [docs/BPM_WEB_SITESI.md](docs/BPM_WEB_SITESI.md) dosyasındadır.

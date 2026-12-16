@@ -1,0 +1,55 @@
+# Yayına alma
+
+Platform Railway'de çalışır (Hobby planı, EU West / Amsterdam). Canlı adres: https://avm.bpmturkey.com
+(DNS etkinleşene kadar https://avm-ciro-denetimi-production.up.railway.app).
+
+## Nasıl çalışır
+
+- `main` dalına gönderilen her değişiklik, GitHub Actions (CI) geçtikten sonra Railway'de kendiliğinden yayına çıkar.
+- Railway depodaki `Dockerfile`'ı kullanır. Konteyner açılırken `scripts/baslat.sh` önce veritabanını hazırlar
+  (`scripts/hazirla.ts`), sonra `next start` ile web sunucusunu açar.
+- Hazırlık her açılışta güvenle çalışır ve veriyi silmez:
+  1. `avm_app` rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
+  2. Veritabanı boşsa ve `DEMO_MODE=true` ise demo verisini yükler; doluysa yalnız yeni göçleri uygular.
+- Sağlık denetimi: `/api/v1/saglik`.
+
+## Railway ayarları
+
+Proje: Postgres veritabanı + `avm-ciro-denetimi` servisi (GitHub: `emrebpm/avm-ciro-denetimi`, dal `main`, "Wait for CI" açık).
+
+Servis değişkenleri:
+
+| Değişken | Değer |
+| --- | --- |
+| `DATABASE_OWNER_URL` | `${{Postgres.DATABASE_URL}}` (Railway'in kendi referansı) |
+| `DEMO_MODE` | `true` (giriş ekranında demo hesapları görünür; gerçek müşteri verisinde `false`) |
+| `DEMO_TODAY` | `2026-12-16` (demo verisinin "bugün"ü; gerçek kullanımda silin) |
+| `DATABASE_POOL_SIZE` | `8` |
+| `TZ` | `Europe/Istanbul` |
+| `PORT` | `3000` |
+
+`avm_app` rolünün şifresi ayrıca girilmez: tablo sahibinin şifresinden türetilir (`src/db/url.ts`).
+İstenirse `AVM_APP_PASSWORD` ile ayrı bir şifre verilebilir.
+
+Demo verisinin ERP API anahtarı canlıda sabit değildir: veritabanı ilk kurulurken rastgele üretilir ve
+dağıtım günlüğüne (Deploy Logs) bir kez yazılır.
+
+## Alan adı
+
+`avm.bpmturkey.com` Railway'de servis alan adı olarak tanımlıdır. Squarespace Domains'te iki kayıt gerekir:
+
+| Tür | Ad | Değer |
+| --- | --- | --- |
+| CNAME | `avm` | `cimqukte.up.railway.app` |
+| TXT | `_railway-verify.avm` | Railway panelinde gösterilen `railway-verify=...` değeri |
+
+HTTPS sertifikasını Railway kendisi alır ve yeniler. Web sitesi bağlantısı için: `docs/BPM_WEB_SITESI.md`.
+
+## Demo verisini sıfırlamak
+
+Veritabanını boşaltıp servisi yeniden başlatmak yeterlidir: açılışta demo verisi yeniden yüklenir.
+Bu işlem tüm kayıtları siler; gerçek veri varken yapılmamalıdır.
+
+## Kendi sunucunuzda
+
+`deploy/docker-compose.yml` aynı imajla PostgreSQL + uygulamayı çalıştırır (`deploy/.env.example`).

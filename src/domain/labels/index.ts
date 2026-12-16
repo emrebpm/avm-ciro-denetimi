@@ -28,7 +28,7 @@ export const CASE_DECISION_LABELS = {
 export type CaseDecision = keyof typeof CASE_DECISION_LABELS;
 
 export const CASE_ORIGIN_LABELS = {
-  risk_skoru: "Risk skoru",
+  risk_skoru: "Risk puanı",
   rastgele_orneklem: "Rastgele örneklem",
   manuel: "Manuel",
 } as const;

@@ -24,6 +24,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
       { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
+      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
     ],
   },

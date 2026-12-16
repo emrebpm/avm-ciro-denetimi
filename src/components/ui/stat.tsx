@@ -4,8 +4,8 @@ import { formatPercent } from "@/lib/format";
 import { tx } from "./tx-node";
 
 /** Özet göstergeler: tek çerçevede, ince çizgilerle ayrılmış hücreler. */
-export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4; className?: string }) {
-  const grid = { 2: "grid-cols-2", 3: "grid-cols-2 md:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4" }[cols];
+export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4 | 5; className?: string }) {
+  const grid = { 2: "grid-cols-2", 3: "grid-cols-2 md:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4", 5: "grid-cols-2 md:grid-cols-3 xl:grid-cols-5" }[cols];
   return (
     <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface", className)}>
       <div className={cn("-mt-px -ml-px grid", grid)}>{children}</div>

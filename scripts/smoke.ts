@@ -45,6 +45,8 @@ const PAGES: [string, Permission][] = [
   ["/kiraci-karnesi", "karne.gor"],
   ["/kiraci-karnesi?grup=mudahale", "karne.gor"],
   ["/kiraci-karnesi/12", "karne.gor"],
+  ["/omnikanal", "omnikanal.gor"],
+  ["/omnikanal/24", "omnikanal.gor"],
   ["/portal", "portal.gor"],
   ["/portal/beyan", "beyan.gir"],
   ["/portal/excel", "beyan.toplu"],

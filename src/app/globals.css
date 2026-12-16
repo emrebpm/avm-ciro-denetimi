@@ -1,48 +1,51 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo";
 
 /*
- * Tasarım sistemi belirteçleri: sade iş yazılımı.
- * Yazı tipi işletim sisteminin kendi yazı tipidir (Windows'ta Segoe UI). Beyaz zemin, ince gri çizgiler,
- * başlık çubuklu paneller; vurgu rengi mavi (bağlantı ve seçim), birincil eylem yeşil.
+ * Tasarım sistemi belirteçleri: kurumsal iş yazılımı, BPM Türkiye kimliği.
+ * Yazı tipi Archivo (bpmturkey.com ile aynı), sayılar eş genişlikli. Üst çubuk ve birincil eylem BPM laciverti
+ * (#181878); beyaz zemin, kılavuz çizgili yoğun tablolar, süs yok.
  * Durum renkleri (iyi/uyarı/ciddi/kritik) her zaman yazıyla birlikte gösterilir.
  * Grafik renkleri src/components/charts/theme.ts içindedir.
  */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --font-sans: "Archivo Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Noto Sans", Helvetica, Arial, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --color-canvas: #f6f8fa;
+  --color-canvas: #f4f5f8;
   --color-surface: #ffffff;
-  --color-surface-2: #f6f8fa;
-  --color-steel: #d1d9e0;
-  --color-ink: #1f2328;
-  --color-ink-2: #393f46;
-  --color-ink-3: #59636e;
-  --color-line: #d8dee4;
-  --color-line-strong: #c4ccd4;
+  --color-surface-2: #f4f5f8;
+  --color-steel: #d3d6e0;
+  --color-ink: #1b1c2b;
+  --color-ink-2: #383a4d;
+  --color-ink-3: #5c5f73;
+  --color-line: #dcdfe7;
+  --color-line-strong: #c3c7d4;
 
-  /* Vurgu: bağlantı, seçili satır, odak. */
-  --color-brand-50: #ddf4ff;
-  --color-brand-100: #b6e3ff;
-  --color-brand-200: #80ccff;
-  --color-brand-500: #0969da;
-  --color-brand-600: #0969da;
-  --color-brand-700: #0550ae;
-  --color-brand-800: #033d8b;
-  --color-brand-900: #0a3069;
+  /* Vurgu: BPM laciverti (bağlantı, seçili satır, odak). */
+  --color-brand-50: #ececf8;
+  --color-brand-100: #d6d6f0;
+  --color-brand-200: #adade0;
+  --color-brand-500: #2b2b9a;
+  --color-brand-600: #181878;
+  --color-brand-700: #12125e;
+  --color-brand-800: #0d0d47;
+  --color-brand-900: #090933;
 
   /* Birincil eylem düğmesi. */
-  --color-action: #1f883d;
-  --color-action-hover: #1c8139;
+  --color-action: #181878;
+  --color-action-hover: #12125e;
 
-  /* Düğme ve satır üzerine gelme zemini, seçili satır. */
-  --color-hover: #eff2f5;
-  --color-hover-soft: #f6f8fa;
+  /* Düğme ve satır üzerine gelme zemini, seçili satır; tablo zebra satırı ve iç sütun çizgisi. */
+  --color-hover: #eceef5;
+  --color-hover-soft: #f3f4f9;
+  --color-zebra: #fafbfc;
+  --color-line-soft: #eceef3;
 
-  --color-nav: #24292f;
-  --color-nav-2: #32383f;
-  --color-nav-ink: #d1d9e0;
+  --color-nav: #181878;
+  --color-nav-2: #22228a;
+  --color-nav-ink: #cfd0ee;
 
   --color-alarm: #cf222e;
   --color-good: #1a7f37;
@@ -78,16 +81,16 @@
 :root {
   color-scheme: light;
   /* Grafik renkleri (src/components/charts/theme.ts bu değişkenleri kullanır). */
-  --chart-1: #0969da;
+  --chart-1: #3b3bb3;
   --chart-2: #8c959f;
-  --chart-3: #1f2328;
+  --chart-3: #1b1c2b;
   --chart-4: #0d8f6f;
   --chart-5: #c2410c;
   --chart-6: #cf222e;
-  --chart-band: rgba(9, 105, 218, 0.1);
-  --chart-grid: #eaeef2;
-  --chart-axis: #d1d9e0;
-  --chart-text: #59636e;
+  --chart-band: rgba(59, 59, 179, 0.1);
+  --chart-grid: #eceef3;
+  --chart-axis: #d3d6e0;
+  --chart-text: #5c5f73;
   --chart-surface: #ffffff;
 }
 
@@ -108,23 +111,25 @@
   --color-line: #2a313c;
   --color-line-strong: #3d444d;
 
-  --color-brand-50: #121d2f;
-  --color-brand-100: #1b3157;
-  --color-brand-200: #1f4a8a;
-  --color-brand-500: #4493f8;
-  --color-brand-600: #4493f8;
-  --color-brand-700: #79c0ff;
-  --color-brand-800: #a5d6ff;
-  --color-brand-900: #cae8ff;
+  --color-brand-50: #16173a;
+  --color-brand-100: #1f2160;
+  --color-brand-200: #2e3190;
+  --color-brand-500: #8b8cf0;
+  --color-brand-600: #8b8cf0;
+  --color-brand-700: #b3b4f6;
+  --color-brand-800: #d0d1fa;
+  --color-brand-900: #e6e6fc;
 
-  --color-action: #238636;
-  --color-action-hover: #29903b;
+  --color-action: #3b3bb3;
+  --color-action-hover: #4a4ac4;
   --color-hover: #262c36;
   --color-hover-soft: #151b23;
+  --color-zebra: #11161d;
+  --color-line-soft: #1c2129;
 
-  --color-nav: #010409;
-  --color-nav-2: #151b23;
-  --color-nav-ink: #9198a1;
+  --color-nav: #0c0d2a;
+  --color-nav-2: #17184a;
+  --color-nav-ink: #b3b4d9;
 
   --color-alarm: #f85149;
   --color-good: #3fb950;
@@ -138,13 +143,13 @@
 
   --shadow-pop: 0 0 0 1px #3d444d, 0 8px 24px rgba(1, 4, 9, 0.85);
 
-  --chart-1: #4493f8;
+  --chart-1: #8b8cf0;
   --chart-2: #656c76;
   --chart-3: #f0f6fc;
   --chart-4: #2bb38f;
-  --chart-5: #f0883e;
+  --chart-5: #db6d28;
   --chart-6: #f85149;
-  --chart-band: rgba(68, 147, 248, 0.16);
+  --chart-band: rgba(139, 140, 240, 0.16);
   --chart-grid: #21262d;
   --chart-axis: #3d444d;
   --chart-text: #9198a1;
@@ -204,6 +209,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  font-feature-settings: "tnum" 1;
 }
 
 h1,
@@ -243,7 +249,7 @@ select {
 }
 
 ::selection {
-  background: #b6e3ff;
+  background: #d6d6f0;
 }
 
 /* Izgara ve esnek kutu çocukları içeriklerinden geniş olabilir; tablolar kendi kaydırma alanında kalır. */

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
 const styles = {
-  info: "border-[#54aeff66] bg-[#ddf4ff] text-ink",
+  info: "border-brand-200 bg-brand-50 text-ink",
   good: "border-[#4ac26b66] bg-[#dafbe1] text-ink",
   warn: "border-[#d4a72c66] bg-[#fff8c5] text-ink",
   critical: "border-[#ff818266] bg-[#ffebe9] text-ink",

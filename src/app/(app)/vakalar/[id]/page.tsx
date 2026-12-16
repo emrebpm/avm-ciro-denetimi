@@ -80,7 +80,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Gerekçe" />
+            <CardHeader title="Gerekçe" description={c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)} toplamı; kural ayrıntısı ilk aydan` : undefined} />
             <CardBody className="space-y-3">
               {risk ? (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
@@ -175,7 +175,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
 
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Belgeler" description={formatMonth(c.month)} />
+            <CardHeader title="Belgeler" description={c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} />
             <CardBody className="space-y-2 text-[13px]">
               {evidence.length ? (
                 evidence.map((e) => (

@@ -15,8 +15,8 @@ const tones: Record<Tone, string> = {
 };
 
 /** Durum etiketi: ince renkli çerçeve ve yazı. (İkon parametresi eski çağrılar için kabul edilir, gösterilmez.) */
-export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string; icon?: ReactNode }) {
-  return <span className={cn("inline-flex items-center rounded-full border px-[7px] text-[12px] leading-[18px] font-medium whitespace-nowrap", tones[tone], className)}>{children}</span>;
+export function Badge({ tone = "neutral", children, className, title }: { tone?: Tone; children: ReactNode; className?: string; title?: string; icon?: ReactNode }) {
+  return <span title={title} className={cn("inline-flex items-center rounded-[3px] border px-[6px] text-[12px] leading-[18px] font-medium whitespace-nowrap", tones[tone], className)}>{children}</span>;
 }
 
 export const RISK_COLOR: Record<RiskLevel, string> = { kritik: "#cf222e", yuksek: "#bc4c00", orta: "#bf8700", dusuk: "#8c959f" };
@@ -26,7 +26,7 @@ const RISK_TONE: Record<RiskLevel, Tone> = { kritik: "critical", yuksek: "seriou
 export function RiskBadge({ probability }: { probability: number }) {
   const level = riskLevel(probability);
   if (level === "kritik") {
-    return <span className="inline-flex items-center rounded-full border border-critical bg-critical px-[7px] text-[12px] leading-[18px] font-medium whitespace-nowrap text-white">{tx(RISK_LEVEL_LABELS[level])}</span>;
+    return <span className="inline-flex items-center rounded-[3px] border border-critical bg-critical px-[6px] text-[12px] leading-[18px] font-medium whitespace-nowrap text-white">{tx(RISK_LEVEL_LABELS[level])}</span>;
   }
   return <Badge tone={RISK_TONE[level]}>{tx(RISK_LEVEL_LABELS[level])}</Badge>;
 }

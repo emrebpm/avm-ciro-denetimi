@@ -29,6 +29,7 @@ export const EN: Record<string, string> = {
   "Denetim izi": "Audit trail",
   Bildirimler: "Notifications",
   "Kiracı karnesi": "Tenant scorecard",
+  "Omnikanal satış": "Omnichannel sales",
   "Soru sor": "Ask a question",
   Özet: "Summary",
   "Beyan gir": "Submit report",
@@ -207,6 +208,8 @@ export const EN: Record<string, string> = {
   "Mağazanın kendi beyan geçmişi": "The store's own reporting history",
 
   /* ---- Ekranlardaki başlıklar ve etiketler ---- */
+  "Kiracı unvanı": "Tenant legal name",
+  "Ort. aylık ciro (12 ay)": "Avg. monthly sales (12 mo)",
   "%90 aralık kapsaması": "90% interval coverage",
   "1. Dosyayı yükleyin": "1. Upload the file",
   "2. Önizleme ve onay": "2. Preview and confirm",

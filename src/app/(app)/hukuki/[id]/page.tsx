@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getLegalFile } from "@/server/queries/legal";
 import { legalStep, saveNotice } from "@/server/actions/legal";
@@ -15,8 +15,14 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { buttonClass } from "@/components/ui/button";
 import { ActionForm } from "@/components/forms/action-form";
 import { ToneMark } from "@/components/domain/scorecard";
+import { getLegalFileTitle } from "@/server/queries/units";
 
-export const metadata = { title: "Hukuki dosya" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const name = user && id ? await getLegalFileTitle(user, id).catch(() => null) : null;
+  return { title: name ? `${name} · Hukuki dosya` : "Hukuki dosya" };
+}
 
 const STEPS: LegalStatus[] = ["taslak", "gonderildi", "teblig_edildi", "odendi"];
 

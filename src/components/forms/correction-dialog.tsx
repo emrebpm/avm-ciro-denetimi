@@ -77,7 +77,7 @@ export function CorrectionDialog({ action, target, variant = "link" }: { action:
         Düzeltme iste
       </button>
       {open ? (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Düzeltme talebi: ${target.label}`}>
+        <div className="fixed inset-0 z-50 flex justify-end font-normal whitespace-normal" role="dialog" aria-modal="true" aria-label={`Düzeltme talebi: ${target.label}`}>
           <button type="button" aria-label="Kapat" className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />
           <form action={formAction} className="relative flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-line bg-surface text-left shadow-[var(--shadow-pop)]">
             <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">

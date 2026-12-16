@@ -2,7 +2,7 @@ import Link from "next/link";
 import { FileDown } from "lucide-react";
 import { Tx } from "@/components/ui/tx";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { getScorecard } from "@/server/queries/scorecard";
 import { addMonths, diffDays } from "@/lib/dates";
 import { formatDate, formatMonth, formatNumber, formatTL } from "@/lib/format";
@@ -16,8 +16,14 @@ import { EmptyState } from "@/components/ui/callout";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { ScorecardSheet, TONE_LABEL, ToneLegend, ToneMark, TonePill } from "@/components/domain/scorecard";
 import { ocrThreshold } from "@/domain/scorecard";
+import { getLeaseTitle } from "@/server/queries/units";
 
-export const metadata = { title: "Kiracı karnesi" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const name = user && id ? await getLeaseTitle(user, id).catch(() => null) : null;
+  return { title: name ? `${name} · Kiracı karnesi` : "Kiracı karnesi" };
+}
 
 export default async function ScorecardPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("karne.gor");

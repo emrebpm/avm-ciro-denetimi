@@ -198,3 +198,19 @@ export async function getUnitTitle(user: AuthUser, unitId: number) {
     return r ? `${r.brand ? `${r.brand} · ` : ""}${r.code}` : null;
   });
 }
+
+/** Sekme başlığı için sözleşmenin marka ve birim kodu (ör. "Moda Kuzey · L-112"). */
+export async function getLeaseTitle(user: AuthUser, leaseId: number) {
+  return withScope(user.scope, async (tx) => {
+    const r = await one<{ code: string; brand: string }>(tx, sql`select u.code, b.name as brand from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id where l.id = ${leaseId}`);
+    return r ? `${r.brand} · ${r.code}` : null;
+  });
+}
+
+/** Sekme başlığı için hukuki dosyanın markası. */
+export async function getLegalFileTitle(user: AuthUser, fileId: number) {
+  return withScope(user.scope, async (tx) => {
+    const r = await one<{ brand: string }>(tx, sql`select b.name as brand from legal_files f join leases l on l.id = f.lease_id join brands b on b.id = l.brand_id where f.id = ${fileId}`);
+    return r?.brand ?? null;
+  });
+}

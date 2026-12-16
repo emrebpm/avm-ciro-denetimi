@@ -58,7 +58,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Se
         <Sparkles className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         {mode === "claude"
           ? t("Soru yapay zekâyla ({model}) sorgu planına çevrilir; rakamlar platformun veritabanında hesaplanır. Modele kiracı rakamı gönderilmez.", { model: assistantModel() })
-          : t("Demo modu: sık sorulan kalıpları kurallarla anlar. Serbest sorular için yönetici yapay zekâ anahtarını (ANTHROPIC_API_KEY) eklemeli.")}
+          : t("Demo modu: sık sorulan kalıpları kurallarla anlar. Serbest sorular için yapay zekâ hizmetinin bağlanması gerekir (kurulumda BPM ekler).")}
       </p>
     </>
   );

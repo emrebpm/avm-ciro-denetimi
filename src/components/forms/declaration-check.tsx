@@ -1,18 +1,25 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
-import { checkDeclaration, type HistoryRow } from "@/domain/declaration-check";
+import { checkDeclaration, needsConfirmation, type HistoryRow } from "@/domain/declaration-check";
 import { periodLabel, type PeriodType } from "@/domain/periods";
 import { formatPercent, formatTL } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { HowCalc } from "@/components/ui/how-calc";
 
-const LABEL = { gecen_ay: "Geçen ay", gecen_yil: "Geçen yılın aynı ayı", beklenen: "Beklenen", aylik_toplam: "Aynı dönemin aylık beyanları toplamı" } as const;
+const LABEL = {
+  gecen_ay: "Geçen ay",
+  gecen_yil: "Geçen yılın aynı ayı",
+  beklenen: "Beklenen",
+  aylik_toplam: "Aynı dönemin aylık beyanları toplamı",
+  sonraki_ay: "Sonraki ay",
+  gelecek_yil: "Sonraki yılın aynı ayı",
+} as const;
 
 /**
  * Beyan formunun altında: girilen net ciroyu mağazanın geçmişiyle kıyaslar ve olağandışı tutarı
- * gönderimden önce gösterir. Gönderimi engellemez.
+ * gönderimden önce gösterir. Olağandışı tutar "kontrol ettim" teyidiyle gönderilir (sunucu da arar).
  */
 export function DeclarationCheck({ type, start, net, receipts, history }: { type: PeriodType; start: string; net: number; receipts?: number | null; history: HistoryRow[] }) {
   const t = useT();
@@ -58,6 +65,12 @@ export function DeclarationCheck({ type, start, net, receipts, history }: { type
             </div>
           ))}
         </dl>
+      ) : null}
+      {needsConfirmation(r) ? (
+        <label className="mt-2.5 flex items-start gap-2 border-t border-warn/30 pt-2 pl-6 text-[13px] font-medium text-ink">
+          <input type="checkbox" name="teyit" className="mt-0.5 size-4 accent-brand-600" />
+          {t("Tutarı belgelerimle kontrol ettim, doğru.")}
+        </label>
       ) : null}
     </div>
   );

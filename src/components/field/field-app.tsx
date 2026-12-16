@@ -137,6 +137,11 @@ export function FieldApp({ units, tasks, userName }: { units: FieldUnit[]; tasks
   const [checklist, setChecklist] = useState<Record<string, Answer>>(emptyChecklist);
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
+  // Fiş sayısı giren kişiyi aşıyorsa (dönüşüm > %100) kayıt bir kez daha onay ister: büyük olasılıkla sayım hatası.
+  const [countsConfirmed, setCountsConfirmed] = useState(false);
+  const visitorsN = parseTrNumber(counts.visitors);
+  const receiptsN = parseTrNumber(counts.receipts);
+  const countWarn = visitorsN != null && receiptsN != null && visitorsN > 0 && receiptsN > visitorsN;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -270,6 +275,7 @@ export function FieldApp({ units, tasks, userName }: { units: FieldUnit[]; tasks
     setTaskKey("");
     setChecklist(emptyChecklist());
     setCounts({});
+    setCountsConfirmed(false);
     setNote("");
     setPhotos([]);
     setStartedAt(new Date().toISOString());
@@ -279,6 +285,10 @@ export function FieldApp({ units, tasks, userName }: { units: FieldUnit[]; tasks
 
   const save = async () => {
     if (!unitId) return setNotice("Mağaza seçin");
+    if (countWarn && !countsConfirmed) {
+      setCountsConfirmed(true);
+      return setNotice("Fiş sayısı mağazaya giren kişiden fazla. Sayımı kontrol edin; doğruysa Kaydet'e yeniden basın.");
+    }
     const u = units.find((x) => x.unitId === unitId)!;
     const t = tasks.find((x) => x.key === taskKey);
     const item: QueueItem = {
@@ -448,11 +458,19 @@ export function FieldApp({ units, tasks, userName }: { units: FieldUnit[]; tasks
                 <input
                   inputMode="decimal"
                   value={counts[f.key] ?? ""}
-                  onChange={(e) => setCounts((x) => ({ ...x, [f.key]: e.target.value.replace(/[^\d.,]/g, "") }))}
+                  onChange={(e) => {
+                    setCountsConfirmed(false);
+                    setCounts((x) => ({ ...x, [f.key]: e.target.value.replace(/[^\d.,]/g, "") }));
+                  }}
                   className="num mt-1 h-11 w-full rounded-[6px] border border-line bg-surface px-3 text-[14px] text-ink"
                 />
               </label>
             ))}
+            {countWarn ? (
+              <p role="alert" className="col-span-2 rounded-[6px] border border-warn/40 bg-warn-bg px-3 py-2 text-[12.5px] text-ink">
+                Fiş sayısı ({receiptsN}) giren kişiden ({visitorsN}) fazla: dönüşüm %{Math.round((receiptsN! / visitorsN!) * 100)}. Bir kişiye birden çok fiş kesilmediyse sayımı düzeltin.
+              </p>
+            ) : null}
           </fieldset>
 
           <label className="block">

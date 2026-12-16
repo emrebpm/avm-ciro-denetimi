@@ -432,7 +432,7 @@ export function patternResults(measures: PatternMeasure[], base: Omit<Base, "uni
     if (bf.applicable) {
       statuses.push(bf.conformity === "uyumsuz" && bf.p < 0.001 ? "supheli" : bf.conformity === "uyumsuz" || bf.conformity === "sınırda" ? "izle" : "normal");
       notes.push(`ilk basamak ${bf.conformity} (MAD ${num(bf.mad, 4)})`);
-    } else if (bf.n) notes.push("ilk basamak testi uygulanmadı (günlük toplamlar dar aralıkta, Benford fiş ve fatura tutarlarında anlamlı)");
+    } else if (bf.n) notes.push("ilk basamak testi: veri yetersiz (günlük toplamlar dar aralıkta; Benford fiş ve fatura tutarlarında anlamlı)");
     if (l2.n >= 100) {
       statuses.push(l2.p < 0.0001 ? "supheli" : l2.p < 0.01 ? "izle" : "normal");
       notes.push(`son iki basamak ${l2.p < 0.01 ? `tekdüze değil (en sık ${l2.top.map((t) => t.digits).join(", ")})` : "tekdüze"}`);
@@ -460,7 +460,9 @@ export function patternResults(measures: PatternMeasure[], base: Omit<Base, "uni
         yuvarlak: { n: ra.n, pay: r3(ra.share), p: Number(ra.p.toPrecision(3)) },
         duzgunluk: { sapma: m.smoothness == null ? null : r3(m.smoothness), z: r2(zSmooth) },
       },
-      message: notes.length ? `${notes.join("; ")}.` : "Sınanacak yeterli tutar yok.",
+      message: notes.length
+        ? `${notes.join("; ")}${!bf.applicable && statuses.length ? `. Sonuç yalnız ${[l2.n >= 100 ? "son iki basamak" : null, ra.n >= 20 ? "yuvarlak tutar" : null, m.smoothness != null && peers.length >= 3 ? "düzgünlük" : null].filter(Boolean).join(", ")} ölçüsüne dayanır` : ""}.`
+        : "Sınanacak yeterli tutar yok.",
     };
   });
 }

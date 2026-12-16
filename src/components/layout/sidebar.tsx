@@ -272,6 +272,19 @@ function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections:
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  // Mağaza listesi menü açılınca bir kez alınır; marka, birim kodu ya da AVM adıyla doğrudan mağazaya gidilir.
+  const [stores, setStores] = useState<{ id: number; code: string; brand: string | null; mall: string }[]>([]);
+  useEffect(() => {
+    if (!canSearchStores) return;
+    let live = true;
+    fetch("/api/magaza-listesi")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => live && setStores(Array.isArray(list) ? list : []))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [canSearchStores]);
 
   const pages: Cmd[] = sections.flatMap((s) => s.items.map((i) => ({ id: i.href, label: t(i.label), group: t(s.title ?? "Sayfalar"), href: i.href, icon: i.icon })));
   const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
@@ -286,6 +299,12 @@ function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections:
   const results: Cmd[] = [
     ...pages.filter(match),
     ...(canAsk && q.trim().length > 6 ? [{ id: "ask", label: t("Asistana sor: “{q}”", { q: q.trim() }), group: t("Soru sor"), href: `/asistan?q=${encodeURIComponent(q.trim())}`, icon: "Ask" as const }] : []),
+    ...(fq
+      ? stores
+          .filter((x) => fold(`${x.brand ?? ""} ${x.code} ${x.mall}`).includes(fq))
+          .slice(0, 6)
+          .map((x): Cmd => ({ id: `m${x.id}`, label: `${x.brand ?? t("Boş birim")} · ${x.code} · ${x.mall}`, group: t("Mağazalar"), href: `/magazalar/${x.id}`, icon: "Store" }))
+      : []),
     ...(canSearchStores && q.trim() ? [{ id: "store", label: t("Mağazalarda ara: “{q}”", { q: q.trim() }), group: t("Mağaza araması"), href: `/magazalar?q=${encodeURIComponent(q.trim())}` }] : []),
     ...actions.filter(match),
   ];

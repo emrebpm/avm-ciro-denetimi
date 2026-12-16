@@ -2,7 +2,7 @@
 
 import ExcelJS from "exceljs";
 import { toId } from "@/lib/utils";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { DOC_LABEL } from "@/domain/case-flow";
 import { z } from "zod";
@@ -13,7 +13,9 @@ import { audit } from "@/server/audit";
 import { correctionSchema, declarationSchema, posEodSchema, validateRows, zReportSchema, type DeclarationInput } from "@/domain/ingest/schemas";
 import { checkDeclaration, insertDeclaration, insertPosEod, insertZReport, storeRaw } from "@/server/services/ingest";
 import { checkUpload, filesOf, storeFile } from "@/server/services/files";
-import { PERIOD_LABELS, periodLabel } from "@/domain/periods";
+import { PERIOD_LABELS, periodLabel, type PeriodType } from "@/domain/periods";
+import { checkDeclaration as compareWithHistory, needsConfirmation } from "@/domain/declaration-check";
+import { rows } from "@/server/queries/common";
 import { formatTL } from "@/lib/format";
 
 export type PortalState = { ok?: boolean; error?: string; message?: string; fieldErrors?: Record<string, string>; batchId?: number };
@@ -35,9 +37,25 @@ export async function submitDeclaration(_p: PortalState, formData: FormData): Pr
   if (!user.tenantId) return { error: "Kiracı hesabı gerekli" };
   const parsed = declarationSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Lütfen işaretli alanları düzeltin.", fieldErrors: fieldErrors(parsed.error.issues) };
+  const confirmed = formData.get("teyit") === "on";
   const res = await withScope(user.scope, async (tx) => {
+    // Olağandışı tutar (basamak hatası, beklenenden çok farklı ya da tutarsız fiş ortalaması) yalnız teyitle kaydedilir.
+    const history = await rows<{ type: PeriodType; start: string; net: number; receipts: number }>(
+      tx,
+      sql`select d.period_type::text as type, d.period_start::text as start, d.net::float8 as net, d.receipt_count as receipts
+          from declarations d join units u on u.id = d.unit_id where u.code = ${parsed.data.birimKodu} and d.is_current`,
+    );
+    const check = compareWithHistory({ type: parsed.data.donemTuru, start: parsed.data.donem, net: parsed.data.net, receipts: parsed.data.fisAdedi, history });
+    const unusual = needsConfirmation(check);
+    if (unusual && !confirmed) return { ok: false as const, error: "Tutar mağazanın diğer aylarından çok farklı. Belgelerinizle kontrol edip “Tutarı kontrol ettim” kutusunu işaretleyin." };
     const r = await insertDeclaration(tx, ctxOf(user), parsed.data, "portal");
-    if (r.ok) await audit(tx, user, { action: "beyan.gonder", entity: "declarations", entityId: r.id, after: { birim: parsed.data.birimKodu, donemTuru: parsed.data.donemTuru, donem: parsed.data.donem, net: parsed.data.net } });
+    if (r.ok)
+      await audit(tx, user, {
+        action: "beyan.gonder",
+        entity: "declarations",
+        entityId: r.id,
+        after: { birim: parsed.data.birimKodu, donemTuru: parsed.data.donemTuru, donem: parsed.data.donem, net: parsed.data.net, ...(unusual ? { olagandisiTeyit: true, sapma: check.deviation } : {}) },
+      });
     return r;
   });
   if (!res.ok) return { error: res.error };

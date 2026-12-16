@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { can } from "@/lib/auth/rbac";
 import { NoDataYet } from "@/components/domain/getting-started";
 import { requirePermission } from "@/lib/auth/session";
@@ -15,6 +15,7 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { addMonths, todayIstanbul } from "@/lib/dates";
+import { LinkButton } from "@/components/ui/button";
 
 export const metadata = { title: "Mağazalar" };
 
@@ -45,6 +46,14 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
         title="Mağazalar"
         description={`${list.length} birim · ${occupied} dolu · ciro ve risk ${formatMonth(month)} için`}
         actions={
+          <div className="flex flex-wrap items-center gap-2">
+          <LinkButton
+            href={`/api/disa-aktar/magazalar?${new URLSearchParams({ ...(q ? { q } : {}), ...(cat ? { kategori: cat } : {}), ...(floor ? { kat: floor } : {}), ...(risk ? { risk } : {}) }).toString()}`}
+            prefetch={false}
+            document
+          >
+            <Download className="size-4" aria-hidden /> Excel
+          </LinkButton>
           <form action="/magazalar" className="relative">
             <label>
               <span className="sr-only">Mağaza ara</span>
@@ -52,6 +61,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
               <input name="q" defaultValue={q} placeholder="Marka, kiracı veya birim" className="h-9 w-64 rounded-[var(--radius-control)] border border-line-strong bg-surface pr-3 pl-8 text-sm focus:border-brand-500 focus:outline-none" />
             </label>
           </form>
+          </div>
         }
       />
       <FilterBar>

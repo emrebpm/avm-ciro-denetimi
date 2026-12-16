@@ -75,9 +75,9 @@ export default async function NotificationsPage() {
   const mail = renderDigestEmail(digest, { baseUrl: appBaseUrl(base), settingsUrl: "/hesap" });
 
   const channels = [
-    { name: "E-posta (Resend)", ready: channelReady.eposta(), note: channelReady.eposta() ? t("Gönderen: {f}", { f: mailFrom() }) : t("RESEND_API_KEY tanımlı değil") },
-    { name: "WhatsApp (Meta Cloud API)", ready: channelReady.whatsapp(), note: channelReady.whatsapp() ? t("Şablon: {s}", { s: whatsappTemplate() }) : t("WHATSAPP_TOKEN ve WHATSAPP_PHONE_NUMBER_ID tanımlı değil") },
-    { name: "SMS (iletiMerkezi)", ready: channelReady.sms(), note: channelReady.sms() ? t("Gönderici adı: {s}", { s: process.env.SMS_GONDEREN ?? "" }) : t("ILETIMERKEZI_KEY, ILETIMERKEZI_HASH ve SMS_GONDEREN tanımlı değil") },
+    { name: "E-posta (Resend)", ready: channelReady.eposta(), note: channelReady.eposta() ? t("Gönderen: {f}", { f: mailFrom() }) : t("E-posta hizmeti bağlı değil; kayıtlar yalnız bu ekrana yazılır") },
+    { name: "WhatsApp (Meta Cloud API)", ready: channelReady.whatsapp(), note: channelReady.whatsapp() ? t("Şablon: {s}", { s: whatsappTemplate() }) : t("WhatsApp hizmeti bağlı değil; kayıtlar yalnız bu ekrana yazılır") },
+    { name: "SMS (iletiMerkezi)", ready: channelReady.sms(), note: channelReady.sms() ? t("Gönderici adı: {s}", { s: process.env.SMS_GONDEREN ?? "" }) : t("SMS hizmeti bağlı değil; kayıtlar yalnız bu ekrana yazılır") },
   ];
 
   return (

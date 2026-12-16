@@ -26,7 +26,7 @@ export function takeQuota(key: string, perHour: number): boolean {
 
 /** Anthropic hatasını kullanıcıya gösterilecek Türkçe metne çevirir; tanınmayan hata yeniden atılır. */
 export function aiErrorText(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return "Yapay zekâ anahtarı geçersiz. Yönetici ANTHROPIC_API_KEY değerini kontrol etmeli.";
+  if (e instanceof Anthropic.AuthenticationError) return "Yapay zekâ hizmetine bağlanılamadı (anahtar geçersiz). Sistem yöneticisi BPM ile iletişime geçmeli.";
   if (e instanceof Anthropic.RateLimitError) return "Yapay zekâ servisi şu an yoğun. Bir dakika sonra yeniden deneyin.";
   if (e instanceof Anthropic.APIError) return `Yapay zekâ servisine ulaşılamadı (${e.status ?? "bağlantı"}). Biraz sonra yeniden deneyin.`;
   // Yanıt şemaya uymadı (ör. uzunluk sınırında kesildi).

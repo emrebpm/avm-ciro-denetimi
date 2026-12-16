@@ -2,7 +2,7 @@ import Link from "next/link";
 import { toId } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { Check, X } from "lucide-react";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getLease } from "@/server/queries/leases";
 import { addLeaseTerm, setLatePenalty } from "@/server/actions/leases";
@@ -18,8 +18,14 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Field, Input } from "@/components/ui/form";
 import { ActionForm } from "@/components/forms/action-form";
 import { RentCalculator } from "@/components/domain/rent-calculator";
+import { getLeaseTitle } from "@/server/queries/units";
 
-export const metadata = { title: "Sözleşme" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const name = user && id ? await getLeaseTitle(user, id).catch(() => null) : null;
+  return { title: name ? `${name} · Sözleşme` : "Sözleşme" };
+}
 
 const DEF_LABELS: [keyof import("@/db/schema").TurnoverDefinition, string][] = [
   ["kdvHaric", "Ciro KDV hariç"],

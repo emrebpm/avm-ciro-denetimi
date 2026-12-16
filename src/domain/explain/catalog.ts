@@ -21,7 +21,7 @@ export const EXPLAIN = {
       "Belgeye dayalı (kesin) bir bulgu varsa skor en az %90 olur.",
       "Son 3 ayda tekrarlanmayan zayıf işaretler yarı ağırlıkla sayılır.",
     ],
-    source: "Kural bulguları (Kurallar ve eşikler ekranındaki ağırlıklar) · src/domain/risk.ts",
+    source: "Kural bulguları (Kurallar ve eşikler ekranındaki ağırlıklar)",
   },
   kira_kaybi: {
     title: "Tahmini kira kaybı",
@@ -31,13 +31,13 @@ export const EXPLAIN = {
       "Kira, sözleşmedeki asgari kira ve ciro kirası kademeleriyle iki kez hesaplanır.",
       "Ciro eşiğin altındaysa fark kirayı değiştirmez ve kayıp sıfırdır.",
     ],
-    source: "Sözleşme kademeleri ve bulgular · src/domain/rent.ts",
+    source: "Sözleşme kademeleri ve bulgular",
   },
   denetim_onceligi: {
     title: "Denetim önceliği",
     formula: "Öncelik = P × Tahmini kira kaybı",
     steps: ["Olasılığı yüksek ama kaybı küçük vakalar, olasılığı orta ama kaybı büyük vakaların arkasında kalabilir.", "Liste bu değere göre sıralanır."],
-    source: "src/domain/risk.ts",
+    source: "Kural bulguları ve ağırlıkları",
   },
   tahmini_ciro: {
     title: "Beklenen ciro (tahmin)",
@@ -48,13 +48,13 @@ export const EXPLAIN = {
       "Mevsimsel model: geçen yılın aynı ayı × son 3 ayın yıllık değişimi × açık gün oranı.",
       "Ağırlıklar her modelin son 12 aydaki ortalama hatasıyla ters orantılıdır; bir ayın tahmini yalnız o aydan önceki veriyle üretilir.",
     ],
-    source: "Beyanlar, ziyaretçi sayacı, TÜFE · src/domain/forecast/models.ts",
+    source: "Beyanlar, ziyaretçi sayacı, TÜFE",
   },
   tahmin_araligi: {
     title: "%90 tahmin aralığı",
     formula: "Alt = Beklenen × e^(q05) · Üst = Beklenen × e^(q95)",
     steps: ["Geçmiş ayların log(gerçek / tahmin) hatalarının %5 ve %95 yüzdelikleri alınır.", "Geçmiş 20 aydan kısaysa aralık beklenenin ±%20'sidir.", "Beyan bu aralığın dışında kalırsa sapma kuralları devreye girer."],
-    source: "src/domain/forecast/models.ts",
+    source: "Beyan geçmişi ve tahmin modeli",
   },
   sapma: {
     title: "Beyan sapması",
@@ -70,13 +70,13 @@ export const EXPLAIN = {
       "Kademeli oranda her oran yalnız kendi aralığındaki ciroya uygulanır.",
       "Ek ciro kirası = max(0, ciro kirası − asgari kira).",
     ],
-    source: "Sözleşme ve beyan · src/domain/rent.ts",
+    source: "Sözleşme ve beyan",
   },
   esik_ciro: {
     title: "Eşik ciro (Z*)",
     formula: "Ciro kirası(Z*) = Asgari kira",
     steps: ["Bu tutarın altındaki beyanlarda kiracı yalnız asgari kirayı öder.", "Eşiğin hemen altında yığılan beyanlar ayrıca incelenir."],
-    source: "src/domain/rent.ts",
+    source: "Sözleşmedeki kira kademeleri",
   },
   yillik_degisim: {
     title: "Geçen yıla göre değişim",
@@ -94,7 +94,7 @@ export const EXPLAIN = {
     title: "Zamanında beyan oranı",
     formula: "Oran = Son gününe kadar verilen beyan ÷ Beklenen beyan",
     steps: ["Aylık beyanın son günü izleyen ayın sözleşmedeki günüdür (varsayılan 10).", "3 aylık beyan izleyen ayın sonuna, yıllık beyan izleyen yılın 30 Nisan'ına kadar verilir."],
-    source: "Beyan takibi · src/domain/periods.ts",
+    source: "Beyan takibi",
   },
   z_mutabakati: {
     title: "Z raporu mutabakatı",
@@ -129,7 +129,7 @@ export const EXPLAIN = {
       "Kesin işaret en az belge talebi, E notu en az yerinde gözlem, D notu en az masa başı inceleme gerektirir.",
       "Kapasite aşılırsa oranı düşük kalem daha ucuz teste iner ya da çıkar; plan dışındakilerden rastgele örneklem alınır.",
     ],
-    source: "Kiracı karnesi, sözleşme kademeleri ve vaka geçmişi · src/domain/audit-plan.ts",
+    source: "Kiracı karnesi, sözleşme kademeleri ve vaka geçmişi",
   },
 } satisfies Record<string, ExplainEntry>;
 

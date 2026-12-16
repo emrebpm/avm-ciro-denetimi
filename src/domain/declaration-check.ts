@@ -1,7 +1,7 @@
 /**
  * Beyan gönderilmeden önce yapılan kıyas: girilen tutar mağazanın kendi geçmişiyle karşılaştırılır.
- * Amaç denetim değil, yazım hatasını (fazla ya da eksik sıfır, yanlış ay) gönderimden önce yakalamaktır;
- * uyarı gönderimi engellemez.
+ * Amaç denetim değil, yazım hatasını (fazla ya da eksik sıfır, yanlış ay) gönderimden önce yakalamaktır.
+ * Olağandışı tutar ancak kiracı "tutarı kontrol ettim" diye teyit ederse gönderilir (sunucu da kontrol eder).
  *
  * Aylık: beklenen = geçen yılın aynı ayı × son 3 ayın yıllık değişimi (mevsimsel modelin sade hâli);
  *        geçmiş yetmezse son 3 ayın ortalaması.
@@ -17,7 +17,7 @@ export type CheckLevel = "yok" | "normal" | "olagandisi" | "yazim_hatasi" | "far
 export type DeclarationCheck = {
   level: CheckLevel;
   /** Kıyas satırları: etiket, dönem başlangıcı, tutar ve girilen tutara göre değişim. */
-  comparisons: { key: "gecen_ay" | "gecen_yil" | "beklenen" | "aylik_toplam"; start?: string; value: number; change: number }[];
+  comparisons: { key: "gecen_ay" | "gecen_yil" | "beklenen" | "aylik_toplam" | "sonraki_ay" | "gelecek_yil"; start?: string; value: number; change: number }[];
   expected: number | null;
   /** (girilen − beklenen) ÷ beklenen */
   deviation: number | null;
@@ -81,19 +81,35 @@ export function checkDeclaration(args: { type: PeriodType; start: string; net: n
   }
   if (expected) comparisons.push({ key: "beklenen", value: expected, change: change(args.net, expected) });
 
-  // Ortalama sepet: fiş adedi girildiyse geçmişin medyan sepetiyle kıyas.
+  // Geçmişi olmayan (ör. sonradan girilen eski) dönemde sonraki ay ve gelecek yılın aynı ayı kıyaslanır.
+  let later: number | undefined;
+  if (!expected && !prev) {
+    const next = get(1);
+    const nextYear = get(12);
+    if (next) comparisons.push({ key: "sonraki_ay", start: addMonths(args.start, 1), value: next, change: change(args.net, next) });
+    if (nextYear) comparisons.push({ key: "gelecek_yil", start: addMonths(args.start, 12), value: nextYear, change: change(args.net, nextYear) });
+    later = next ?? nextYear;
+  }
+
+  // Ortalama sepet: fiş adedi girildiyse medyan sepetle kıyas (önceki aylar; yoksa tüm aylar).
   let basketDeviation: number | null = null;
-  const baskets = [...monthly.values()].filter((h) => h.start < args.start && (h.receipts ?? 0) > 0).map((h) => h.net / h.receipts!);
+  const withReceipts = [...monthly.values()].filter((h) => h.start !== args.start && (h.receipts ?? 0) > 0);
+  const before = withReceipts.filter((h) => h.start < args.start);
+  const baskets = (before.length >= 3 ? before : withReceipts).map((h) => h.net / h.receipts!);
   if (args.receipts && args.receipts > 0 && baskets.length >= 3) basketDeviation = change(args.net / args.receipts, median(baskets.slice(-12)));
 
   const deviation = expected ? change(args.net, expected) : null;
-  let level: CheckLevel = expected || prev ? "normal" : "yok";
-  const ref = expected ?? prev;
+  let level: CheckLevel = expected || prev || later ? "normal" : "yok";
+  const ref = expected ?? prev ?? later;
   if (ref) {
     const ratio = args.net / ref;
     if (ratio >= TYPO_RATIO || ratio <= 1 / TYPO_RATIO) level = "yazim_hatasi";
     else if (Math.abs(ratio - 1) > UNUSUAL_THRESHOLD) level = "olagandisi";
   }
   if (level === "normal" && basketDeviation != null && Math.abs(basketDeviation) > 0.5) level = "olagandisi";
-  return { level, comparisons, expected, deviation, basketDeviation, missingMonths: 0 };
+  if (level === "yok" && basketDeviation != null && Math.abs(basketDeviation) > 0.5) level = "olagandisi";
+  return { level, comparisons, expected, deviation: deviation ?? (ref ? change(args.net, ref) : null), basketDeviation, missingMonths: 0 };
 }
+
+/** Kiracının açıkça teyit etmesi gereken düzeyler. */
+export const needsConfirmation = (c: DeclarationCheck) => c.level === "yazim_hatasi" || (c.level === "olagandisi" && ((c.deviation != null && Math.abs(c.deviation) > UNUSUAL_THRESHOLD) || (c.basketDeviation != null && Math.abs(c.basketDeviation) > 0.5)));

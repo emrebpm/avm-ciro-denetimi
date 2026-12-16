@@ -18,6 +18,8 @@ import { CaseStatusBadge } from "@/components/domain/case-status";
 import { can } from "@/lib/auth/rbac";
 import { BulkBar, KeyList, RowCheck, SelectAll } from "@/components/lists/list-keys";
 import { bulkCases } from "@/server/actions/bulk";
+import { Download } from "lucide-react";
+import { LinkButton } from "@/components/ui/button";
 
 export const metadata = { title: "Vakalar" };
 
@@ -45,7 +47,14 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
 
   return (
     <>
-      <PageHeader title="Vakalar" />
+      <PageHeader
+        title="Vakalar"
+        actions={
+          <LinkButton href={`/api/disa-aktar/vakalar?${new URLSearchParams({ durum: tab, ...Object.fromEntries(keep) }).toString()}`} prefetch={false} document>
+            <Download className="size-4" aria-hidden /> Excel
+          </LinkButton>
+        }
+      />
       <StatGrid className="mb-6">
         <Stat label="Açık vaka" value={String(counts.open)} />
         <Stat label="Kapanan vaka" value={String(counts.closed)} />

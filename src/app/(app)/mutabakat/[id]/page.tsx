@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getReconciliation } from "@/server/queries/audit-tests";
 import { deleteAuditDocument } from "@/server/actions/audit-tests";
@@ -17,8 +17,14 @@ import { Badge, CertaintyBadge } from "@/components/ui/badge";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { AccrualForm, AddDocumentForm, BankUploadForm, LeaseAuditForm, ReceiptUploadForm } from "@/components/forms/recon-forms";
+import { getUnitTitle } from "@/server/queries/units";
 
-export const metadata = { title: "Belge mutabakatı" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const name = user && id ? await getUnitTitle(user, id).catch(() => null) : null;
+  return { title: name ? `${name} · Belge mutabakatı` : "Belge mutabakatı" };
+}
 
 const docLabel = (k: string) => (k in DOC_KINDS ? DOC_KINDS[k as DocKind].label : k);
 

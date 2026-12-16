@@ -22,17 +22,21 @@ export async function buildWorkbook(sheets: { name: string; title?: string; colu
       const cell = ws.getCell(start, i + 1);
       cell.value = c.header;
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF24292F" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF181878" } }; // BPM laciverti
       cell.alignment = { vertical: "middle" };
       ws.getColumn(i + 1).width = c.width ?? 16;
       if (c.format) ws.getColumn(i + 1).numFmt = FORMATS[c.format];
     });
     s.rows.forEach((r, ri) => {
       s.columns.forEach((c, ci) => {
-        ws.getCell(start + 1 + ri, ci + 1).value = (r[c.key] ?? null) as ExcelJS.CellValue;
+        let v = r[c.key] ?? null;
+        // "YYYY-AA-GG" metni tarih hücresine çevrilir: Excel'de sıralama ve süzme tarih olarak çalışır.
+        if (c.format === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) v = new Date(Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)));
+        ws.getCell(start + 1 + ri, ci + 1).value = v as ExcelJS.CellValue;
       });
     });
     ws.views = [{ state: "frozen", ySplit: start }];
+    if (s.rows.length) ws.autoFilter = { from: { row: start, column: 1 }, to: { row: start + s.rows.length, column: s.columns.length } };
   }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

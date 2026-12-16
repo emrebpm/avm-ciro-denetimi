@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDeclaration, type HistoryRow } from "@/domain/declaration-check";
+import { checkDeclaration, needsConfirmation, type HistoryRow } from "@/domain/declaration-check";
 import { addMonths } from "@/lib/dates";
 
 /** 2025-01'den itibaren her ay 100.000, 2026'da %20 artışla 120.000 ve 1.000 fiş. */
@@ -53,5 +53,15 @@ describe("beyan öncesi kıyas", () => {
     const r = checkDeclaration({ type: "uc_aylik", start: "2026-07-01", net: 350_000, history: h });
     expect(r.level).toBe("normal");
     expect(r.missingMonths).toBe(1);
+  });
+
+  it("geçmişi olmayan eski dönemi sonraki aylarla kıyaslar ve teyit ister", () => {
+    const later: HistoryRow[] = Array.from({ length: 12 }, (_, i) => ({ type: "aylik" as const, start: addMonths("2025-01-01", i), net: i === 11 ? 21_907_233 : 12_000_000, receipts: 20_000 }));
+    const r = checkDeclaration({ type: "aylik", start: "2024-12-01", net: 950_000, receipts: 12, history: later });
+    expect(r.comparisons.map((c) => c.key)).toEqual(["sonraki_ay", "gelecek_yil"]);
+    expect(r.level).toBe("yazim_hatasi");
+    expect(needsConfirmation(r)).toBe(true);
+    const ok = checkDeclaration({ type: "aylik", start: "2024-12-01", net: 12_500_000, receipts: 20_500, history: later });
+    expect(needsConfirmation(ok)).toBe(false);
   });
 });

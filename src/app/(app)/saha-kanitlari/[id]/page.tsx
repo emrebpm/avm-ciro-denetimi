@@ -100,7 +100,11 @@ export default async function FieldEvidenceDetail({ params }: { params: Promise<
                   </div>
                 ))}
               </dl>
-              {conv != null ? (
+              {conv != null && conv > 1 ? (
+                <p className="rounded-[3px] border border-warn/40 bg-warn-bg px-2.5 py-1.5 text-ink">
+                  Fiş sayısı mağazaya giren kişi sayısını aşıyor (dönüşüm %{Math.round(conv * 100)}): sayım hatası olabilir; bu kayıt dönüşüm oranı için kullanılmamalı.
+                </p>
+              ) : conv != null ? (
                 <p className="text-ink-3">
                   Gözlenen dönüşüm oranı <strong className="num text-ink">%{(conv * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</strong>
                   {c.receipts && c.observedSales ? (

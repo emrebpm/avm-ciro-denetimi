@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/session";
+import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { getUnitStats, type TestRow } from "@/server/queries/audit-tests";
 import { formatMonth, formatNumber, formatPercent, formatTL } from "@/lib/format";
 import { toId } from "@/lib/utils";
@@ -10,8 +10,14 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { ForecastChart, type ForecastPoint } from "@/components/charts/forecast-chart";
 import { TestStatusBadge } from "@/components/domain/audit-tests";
+import { getUnitTitle } from "@/server/queries/units";
 
-export const metadata = { title: "Mağaza istatistik testleri" };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const id = toId((await params).id);
+  const name = user && id ? await getUnitTitle(user, id).catch(() => null) : null;
+  return { title: name ? `${name} · İstatistik testleri` : "Mağaza istatistik testleri" };
+}
 
 export default async function UnitStatsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission("denetim.gor");

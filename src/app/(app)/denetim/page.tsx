@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Dices, FolderOpen, Search } from "lucide-react";
+import { Dices, Download, FolderOpen, Search } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
@@ -56,7 +56,14 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
     <>
       <PageHeader
         title="Denetim masası"
-        actions={<LinkButton href="/vakalar">Vakalar</LinkButton>}
+        actions={
+          <>
+            <LinkButton href={`/api/disa-aktar/denetim?${new URLSearchParams({ ay: month, ...(level ? { duzey: level } : {}), ...(sample ? { orneklem: "1" } : {}), ...(q ? { q } : {}) }).toString()}`} prefetch={false} document>
+              <Download className="size-4" aria-hidden /> Excel
+            </LinkButton>
+            <LinkButton href="/vakalar">Vakalar</LinkButton>
+          </>
+        }
       />
 
       <StatGrid>

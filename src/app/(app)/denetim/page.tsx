@@ -22,8 +22,12 @@ import { controlClass } from "@/components/ui/form";
 import { RuleCodes } from "@/components/domain/rule-codes";
 import { HowCalc } from "@/components/ui/how-calc";
 import { Tx } from "@/components/ui/tx";
+import { BulkBar, KeyList, RowCheck, SelectAll } from "@/components/lists/list-keys";
+import { bulkDesk } from "@/server/actions/bulk";
 
 export const metadata = { title: "Denetim masası" };
+
+const BULK = "toplu-masa";
 
 const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
 
@@ -94,18 +98,26 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         {list.length === 0 ? (
           <EmptyState title="Bu filtrelerle mağaza yok">Risk düzeyi filtresini &quot;Tüm mağazalar&quot; yaparak tüm listeyi görebilirsiniz.</EmptyState>
         ) : (
-          <>
+          <KeyList formId={canManage ? BULK : undefined}>
+            {canManage
+              ? list
+                  .filter((r) => r.in_random_sample && r.probability < 30)
+                  .map((r) => <input key={r.unit_id} type="hidden" name="orneklem" value={r.unit_id} form={BULK} />)
+              : null}
             <ul className="divide-y divide-line md:hidden">
               {list.map((r) => (
-                <li key={r.unit_id} className="px-4 py-3">
+                <li key={r.unit_id} data-row className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      {canManage && !r.case_id ? <span className="pt-0.5"><RowCheck formId={BULK} value={r.unit_id} label={r.brand} /></span> : null}
+                      <div className="min-w-0">
+                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="font-medium text-ink">
                         {r.brand}
                       </Link>
                       <p className="truncate text-[12px] text-ink-3">
                         {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
                       </p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <RiskMeter value={r.probability} />
@@ -133,6 +145,11 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               <Table className="[&_td]:px-3 [&_th]:px-3">
                 <THead>
                   <tr>
+                    {canManage ? (
+                      <TH className="w-8">
+                        <SelectAll formId={BULK} />
+                      </TH>
+                    ) : null}
                     <TH>Mağaza</TH>
                     <TH>
                       <span className="inline-flex items-center gap-1">
@@ -151,9 +168,10 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                 </THead>
                 <tbody>
                   {list.map((r) => (
-                    <TR key={r.unit_id}>
+                    <TR key={r.unit_id} data-row>
+                      {canManage ? <TD className="w-8">{r.case_id ? null : <RowCheck formId={BULK} value={r.unit_id} label={r.brand} />}</TD> : null}
                       <TD className="w-[22%] max-w-0">
-                        <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="block truncate font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                        <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="block truncate font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                           {r.brand}
                         </Link>
                         <p className="truncate text-[12px] text-ink-3" title={`${r.mall} · ${r.unit_code} · ${r.category}`}>
@@ -204,9 +222,20 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                 </tbody>
               </Table>
             </TableWrap>
-          </>
+          </KeyList>
         )}
       </Card>
+      {canManage && list.length ? (
+        <BulkBar
+          formId={BULK}
+          action={bulkDesk}
+          hidden={{ month }}
+          ops={[
+            { value: "vaka_ac", label: "Vaka aç", primary: true },
+            { value: "vaka_ac_belge", label: "Vaka aç ve belge iste", confirm: "{n} mağaza için vaka açılıp kiracılara belge talebi gönderilsin mi?" },
+          ]}
+        />
+      ) : null}
     </>
   );
 }

@@ -57,6 +57,13 @@
       "when": 1797500000000,
       "tag": "0009_denetim_plani",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797510000000,
+      "tag": "0010_istatistik_saha_mutabakat",
+      "breakpoints": true
     }
   ]
 }

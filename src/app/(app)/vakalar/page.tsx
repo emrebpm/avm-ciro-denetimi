@@ -13,8 +13,13 @@ import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/callout";
 import { CaseStatusBadge } from "@/components/domain/case-status";
+import { can } from "@/lib/auth/rbac";
+import { BulkBar, KeyList, RowCheck, SelectAll } from "@/components/lists/list-keys";
+import { bulkCases } from "@/server/actions/bulk";
 
 export const metadata = { title: "Vakalar" };
+
+const BULK = "toplu-vaka";
 
 export default async function CasesPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("denetim.gor");
@@ -22,6 +27,8 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
   const tab = param(sp, "durum") ?? "acik";
   const { ids } = await getSelectedMallIds(user);
   const { list, counts } = await getCases(user, ids, tab);
+  const canManage = can(user.role, "vaka.yonet");
+  const selectable = canManage && list.some((c) => c.status !== "kapandi");
 
   return (
     <>
@@ -44,10 +51,16 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
         {list.length === 0 ? (
           <EmptyState title="Vaka yok">Denetim masasından bir mağaza için vaka açabilirsiniz.</EmptyState>
         ) : (
+          <KeyList formId={selectable ? BULK : undefined}>
           <TableWrap>
             <Table>
               <THead>
                 <tr>
+                  {selectable ? (
+                    <TH className="w-8">
+                      <SelectAll formId={BULK} />
+                    </TH>
+                  ) : null}
                   <TH>Vaka</TH>
                   <TH>Ay</TH>
                   <TH>Durum</TH>
@@ -60,9 +73,10 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
               </THead>
               <tbody>
                 {list.map((c) => (
-                  <TR key={c.id}>
+                  <TR key={c.id} data-row>
+                    {selectable ? <TD className="w-8">{c.status === "kapandi" ? null : <RowCheck formId={BULK} value={c.id} label={`#${c.id} ${c.brand}`} />}</TD> : null}
                     <TD className="min-w-[220px]">
-                      <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                      <Link href={`/vakalar/${c.id}`} data-row-link className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         #{c.id} · {c.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">
@@ -98,8 +112,19 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
               </tbody>
             </Table>
           </TableWrap>
+          </KeyList>
         )}
       </Card>
+      {selectable ? (
+        <BulkBar
+          formId={BULK}
+          action={bulkCases}
+          ops={[
+            { value: "belge_iste", label: "Belge iste", primary: true, confirm: "{n} vakada kiracıya belge talebi gönderilsin mi? Yalnız ilk adımdaki vakalara gider." },
+            { value: "ustlen", label: "Üstlen" },
+          ]}
+        />
+      ) : null}
     </>
   );
 }

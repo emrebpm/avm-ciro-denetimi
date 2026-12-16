@@ -15,22 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: avm_ciro
-          POSTGRES_USER: avm_owner
-          POSTGRES_PASSWORD: avm_owner_sifre
-          TZ: Europe/Istanbul
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U avm_owner -d avm_ciro"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-
     env:
       DATABASE_URL: postgres://avm_app:avm_app_sifre@localhost:5432/avm_ciro
       DATABASE_OWNER_URL: postgres://avm_owner:avm_owner_sifre@localhost:5432/avm_ciro
@@ -49,6 +33,19 @@ jobs:
 
       - name: Bağımlılıklar
         run: npm ci
+
+      # Çalıştırıcıda kurulu PostgreSQL kullanılır: Docker Hub'dan imaj çekmek (postgres:18) eş zamanlı
+      # gönderimlerde 429 / kimlik doğrulama hatasıyla işi 11 saniyede düşürüyordu.
+      - name: PostgreSQL
+        run: |
+          sudo systemctl start postgresql.service
+          for i in $(seq 1 30); do pg_isready -h localhost -q && break; sleep 1; done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE avm_owner LOGIN SUPERUSER PASSWORD 'avm_owner_sifre'" \
+            -c "CREATE DATABASE avm_ciro OWNER avm_owner" \
+            -c "ALTER SYSTEM SET timezone = 'Europe/Istanbul'" \
+            -c "SELECT pg_reload_conf()"
+          psql "$DATABASE_OWNER_URL" -tAc "select version(), current_setting('TimeZone')"
 
       - name: Uygulama rolü (RLS'yi aşamayan avm_app)
         run: psql "$DATABASE_OWNER_URL" -v ON_ERROR_STOP=1 -f db/init/01-roller.sql

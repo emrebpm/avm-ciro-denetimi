@@ -19,13 +19,13 @@ export type ForecastPoint = {
  * Mağaza detay grafiği: beyan, tahmin bandı (%90), beklenen ciro, banka POS ve Z raporu aynı grafikte (FR-17).
  * POS kartı yalnız kart tahsilatını gösterir; beyanın altında kalması beklenir, üstüne çıkması bulgudur.
  */
-export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; height?: number }) {
+export function ForecastChart({ data, height = 300, bandLabel = "%90 tahmin aralığı", expectedLabel = "Beklenen ciro" }: { data: ForecastPoint[]; height?: number; bandLabel?: string; expectedLabel?: string }) {
   const hasPos = data.some((d) => d.pos != null);
   const hasZ = data.some((d) => d.z != null);
   const legend = [
     { label: "Beyan (net)", color: SERIES[0], shape: "line" as const },
-    { label: "Beklenen ciro", color: SERIES[2], shape: "line" as const },
-    { label: "%90 tahmin aralığı", color: BAND, shape: "band" as const },
+    { label: expectedLabel, color: SERIES[2], shape: "line" as const },
+    { label: bandLabel, color: BAND, shape: "band" as const },
     ...(hasZ ? [{ label: "Z raporu (net)", color: SERIES[3], shape: "dot" as const }] : []),
     ...(hasPos ? [{ label: "Banka POS kart (KDV hariç)", color: SERIES[4], shape: "dot" as const }] : []),
   ];

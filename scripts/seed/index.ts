@@ -25,6 +25,7 @@ import { CATEGORIES, DEMO_PASSWORD, MALLS, TENANTS, type CategorySpec, type Scen
 import { buildCalendar, type CalendarEvent } from "./calendar";
 import { DEMO_DATA_VERSION } from "./version";
 import { seedExtras } from "./ekler";
+import { seedAuditTests, seedObservations } from "./denetim-testleri";
 
 const TODAY = todayIstanbul();
 const START = "2025-01-01";
@@ -668,16 +669,26 @@ async function main() {
   }
 
   /* ---------------- Analiz ---------------- */
+  console.log("• Saha testleri ve belge mutabakatı örnekleri oluşturuluyor…");
+  const auditTests = await seedAuditTests(sqlc, TODAY);
+  if (auditTests) console.log(`  ${auditTests.ziyaret} gizli müşteri ziyareti, ${auditTests.gorusme} görüşme, ${auditTests.belge} belge, ${auditTests.banka} banka satırı`);
+
   console.log("• Tahmin, kural ve risk analizi çalıştırılıyor…");
   const db = drizzle(sqlc, { schema, casing: "snake_case" }) as unknown as AnyDb;
-  const result = await runAndStoreAnalysis(db, org.id, {
-    fromMonth: "2025-07-01",
-    // Beyan süresi dolmuş son aya kadar (ayın 1-10'unda bir önceki ayın beyanları henüz gelmemiştir).
-    toMonth: STORY_MONTH,
-    lastDataDate: END,
-    triggeredBy: uid("analist@avm.example.com"),
-  });
-  console.log(`  Çalıştırma #${result.runId}: ${result.findings} bulgu, ${result.risks} risk skoru`, result.stats);
+  const analysisOpts = { fromMonth: "2025-07-01", toMonth: STORY_MONTH, lastDataDate: END, triggeredBy: uid("analist@avm.example.com") };
+  let result = await runAndStoreAnalysis(db, org.id, analysisOpts);
+  // Tam gün gözlemi regresyonun mevsim etkilerini kullanır: ilk analizden sonra girilir, analiz yeniden çalışır
+  // ve ilk çalıştırma silinir (demo veritabanında tek analiz sürümü kalır).
+  const observations = await seedObservations(sqlc, TODAY);
+  if (observations) {
+    const first = result.runId;
+    result = await runAndStoreAnalysis(db, org.id, analysisOpts);
+    for (const t of ["test_results", "findings", "risk_scores", "forecasts_monthly"]) await sqlc`delete from ${sqlc(t)} where run_id = ${first}`;
+    await sqlc`delete from analysis_runs where id = ${first}`;
+    console.log(`  ${observations} tam gün satış gözlemi`);
+  }
+  const { regresyon, ...stats } = result.stats as Record<string, unknown> & { regresyon?: { dogrulama?: unknown } };
+  console.log(`  Çalıştırma #${result.runId}: ${result.findings} bulgu, ${result.risks} risk skoru`, { ...stats, regresyon: regresyon?.dogrulama });
 
   /* ---------------- Tahakkuklar ---------------- */
   console.log("• Ciro kirası tahakkukları hesaplanıyor…");

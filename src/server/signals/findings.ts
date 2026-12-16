@@ -7,6 +7,15 @@ import type { SignalProvider } from "./index";
 
 const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
 
+/** İstatistik, saha ve mutabakat modüllerinin risk skoruna giren bulguları kendi kaynak ve ayrıntı sayfasıyla görünür. */
+const MODULE_OF: Record<string, { source: ControlSignal["source"]; href: (unitId: number, month: string) => string }> = {
+  R30: { source: "istatistik", href: (u) => `/istatistik/${u}` },
+  R31: { source: "saha", href: (u) => `/saha-testleri?birim=${u}` },
+  R32: { source: "saha", href: (u) => `/saha-testleri?birim=${u}` },
+  R33: { source: "mutabakat", href: (u, m) => `/mutabakat/${u}?ay=${m}` },
+  R34: { source: "mutabakat", href: (u, m) => `/mutabakat/${u}?ay=${m}` },
+};
+
 /**
  * Kural motoru: son analiz çalıştırmasının bastırılmamış bulguları. R30 ve sonrası kodlar da buradan gelir.
  * Aynı mağazada bulgunun ayını (±2 ay) kapsayan bir vaka varsa sinyal vakaya bağlanır: kapanmış vakada
@@ -48,7 +57,7 @@ export const findingsProvider: SignalProvider = async (
     const closed = f.case_status === "kapandi";
     const verified = closed && f.decision !== "dogrulanmadi";
     return {
-      source: "kural",
+      source: MODULE_OF[f.rule_code]?.source ?? "kural",
       code: f.rule_code,
       title: RULE_NAMES.get(f.rule_code) ?? f.rule_code,
       mallId: f.mall_id,
@@ -67,7 +76,7 @@ export const findingsProvider: SignalProvider = async (
         : f.message,
       href: f.case_id
         ? `/vakalar/${f.case_id}`
-        : `/magazalar/${f.unit_id}?ay=${f.month}`,
+        : (MODULE_OF[f.rule_code]?.href(f.unit_id, f.month) ?? `/magazalar/${f.unit_id}?ay=${f.month}`),
       action: closed ? "izle" : undefined,
     };
   });

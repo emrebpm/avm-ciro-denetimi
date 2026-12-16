@@ -1,0 +1,81 @@
+import "server-only";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { caseEvents, cases, documentRequests, leases, riskScores, units, brands } from "@/db/schema";
+import type { Tx } from "@/db/scoped";
+import type { AuthUser } from "@/lib/auth/session";
+import { audit } from "@/server/audit";
+import { latestRun } from "@/server/queries/common";
+import { addDays, monthEnd, todayIstanbul } from "@/lib/dates";
+import { formatMonth } from "@/lib/format";
+
+/*
+ * Vaka işlemlerinin işlem (transaction) içindeki ortak adımları. Tekil ekran işlemleri ve toplu
+ * işlemler aynı adımı kullanır. Bu dosya "use server" değildir: buradaki işlevler istemciden çağrılamaz,
+ * yetki kontrolü çağıran Server Action'dadır.
+ */
+
+type CaseOrigin = "risk_skoru" | "rastgele_orneklem" | "manuel";
+
+/** Mağaza-ay için vaka açar; o ayı kapsayan vaka varsa onu döndürür (created: false). Toplu işlemde de kullanılır. */
+export async function openCaseTx(tx: Tx, user: AuthUser, unitId: number, month: string, origin: CaseOrigin): Promise<{ id: number; created: boolean }> {
+  const [existing] = await tx
+    .select({ id: cases.id })
+    .from(cases)
+    .where(and(eq(cases.unitId, unitId), sql`${month} between ${cases.month} and coalesce(${cases.monthTo}, ${cases.month})`))
+    .orderBy(desc(cases.id))
+    .limit(1);
+  if (existing) return { id: existing.id, created: false };
+  const run = await latestRun(tx, user.orgId);
+  const [risk] = run
+    ? await tx.select().from(riskScores).where(and(eq(riskScores.runId, run.id), eq(riskScores.unitId, unitId), eq(riskScores.month, month))).limit(1)
+    : [];
+  const [info] = await tx
+    .select({ leaseId: leases.id, mallId: leases.mallId, tenantId: leases.tenantId, brand: brands.name, code: units.code })
+    .from(leases)
+    .innerJoin(brands, eq(brands.id, leases.brandId))
+    .innerJoin(units, eq(units.id, leases.unitId))
+    .where(and(eq(leases.unitId, unitId), sql`${leases.startDate} <= ${monthEnd(month)} and ${leases.endDate} >= ${month}`))
+    .limit(1);
+  if (!info) throw new Error("Bu ay için sözleşme bulunamadı");
+  const rules = risk?.explanation.map((e) => e.ruleCode).join(", ");
+  const [c] = await tx
+    .insert(cases)
+    .values({
+      mallId: info.mallId,
+      tenantId: info.tenantId,
+      unitId,
+      leaseId: info.leaseId,
+      month,
+      title: `${info.brand} ${info.code} · ${formatMonth(month)}${rules ? ` · ${rules}` : ""}`,
+      origin,
+      riskProbability: risk?.probability ?? null,
+      estRentLoss: risk?.estRentLoss ?? null,
+      assignedTo: user.id,
+      openedBy: user.id,
+    })
+    .returning({ id: cases.id });
+  await tx.insert(caseEvents).values({
+    caseId: c.id,
+    mallId: info.mallId,
+    tenantId: info.tenantId,
+    kind: "olusturuldu",
+    body: origin === "rastgele_orneklem" ? "Vaka rastgele örneklemden açıldı." : origin === "manuel" ? "Vaka elle açıldı." : `Vaka risk puanından açıldı (risk puanı ${Math.round(risk?.probability ?? 0)}).`,
+    data: { explanation: risk?.explanation ?? [] },
+    createdBy: user.id,
+  });
+  await audit(tx, user, { action: "vaka.ac", entity: "cases", entityId: c.id, mallId: info.mallId, after: { unitId, month, origin } });
+  return { id: c.id, created: true };
+}
+
+
+type CaseRow = typeof cases.$inferSelect;
+
+/** Kiracıdan belge ister: talep kaydı, vaka durumu "belge istendi", zaman çizelgesi ve denetim izi. */
+export async function requestDocumentsTx(tx: Tx, user: AuthUser, c: Pick<CaseRow, "id" | "mallId" | "tenantId" | "unitId">, req: { items: string[]; message: string; dueDays: number }) {
+  const dueDate = addDays(todayIstanbul(), req.dueDays);
+  const [dr] = await tx.insert(documentRequests).values({ caseId: c.id, mallId: c.mallId, tenantId: c.tenantId, unitId: c.unitId, items: req.items, message: req.message, dueDate }).returning({ id: documentRequests.id });
+  await tx.update(cases).set({ status: "belge_istendi" }).where(eq(cases.id, c.id));
+  await tx.insert(caseEvents).values({ caseId: c.id, mallId: c.mallId, tenantId: c.tenantId, kind: "belge_talebi", body: req.message, data: { items: req.items, dueDate, requestId: dr.id }, createdBy: user.id });
+  await audit(tx, user, { action: "vaka.belge_iste", entity: "cases", entityId: c.id, mallId: c.mallId, after: { items: req.items, dueDate } });
+  return dr.id;
+}

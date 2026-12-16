@@ -1,5 +1,5 @@
 /**
- * Grafik belirteçleri. Ana seri mavi, kıyas serisi gri (bağlam rengi), beklenen değer koyu kesikli.
+ * Grafik belirteçleri. Ana seri BPM laciverti ailesinden (açık temada #3b3bb3), kıyas serisi gri (bağlam rengi), beklenen değer koyu kesikli.
  * Renkli seriler (mavi, yeşil-mavi, pas) renk körlüğü doğrulamasından birlikte geçer
  * (dataviz validate_palette, tüm çiftler, açık zemin).
  * Değerler CSS değişkenidir (globals.css): açık ve koyu temada ayrı tanımlanır, SVG öznitelikleri doğrudan kullanır.

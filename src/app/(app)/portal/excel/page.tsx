@@ -125,14 +125,16 @@ export default async function ExcelPage() {
               {batches.map((b) => (
                 <TR key={b.id}>
                   <TD className="whitespace-nowrap">{formatDateTime(b.created_at)}</TD>
-                  <TD>{b.file_name}</TD>
+                  <TD className="max-w-[260px]"><span className="block truncate" title={b.file_name ?? undefined}>{b.file_name}</span></TD>
                   <TD>
                     <Badge tone={STATUS[b.status]?.tone ?? "neutral"}>{STATUS[b.status]?.label ?? b.status}</Badge>
                   </TD>
                   <TD numeric>{formatNumber(b.valid_count)}</TD>
                   <TD numeric>{formatNumber(b.error_count)}</TD>
-                  <TD className="max-w-[360px] truncate text-[12.5px] text-ink-3" title={b.errors.map((e) => `Satır ${e.row}: ${e.message}`).join("\n")}>
-                    {b.errors[0] ? `Satır ${b.errors[0].row}: ${b.errors[0].message}` : "—"}
+                  <TD className="w-[38%] max-w-0 text-[12.5px] text-ink-3">
+                    <span className="block truncate" title={b.errors.map((e) => `Satır ${e.row}: ${e.message}`).join("\n")}>
+                      {b.errors[0] ? `Satır ${b.errors[0].row}: ${b.errors[0].message}` : "—"}
+                    </span>
                   </TD>
                 </TR>
               ))}

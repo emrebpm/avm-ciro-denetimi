@@ -10,7 +10,7 @@ export function BarList({
   items,
   format,
   reference,
-  color = "#0969da",
+  color = "#3b3bb3",
   dense = false,
   asideLabel,
 }: {

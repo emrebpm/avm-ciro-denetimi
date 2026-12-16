@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed/index.ts",
-    "db:setup": "npm run db:seed"
+    "db:setup": "npm run db:seed",
+    "db:hazirla": "node --import tsx scripts/hazirla.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

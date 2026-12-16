@@ -2,14 +2,15 @@ import "server-only";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { appDatabaseUrl } from "./url";
 
 export type Database = PostgresJsDatabase<typeof schema>;
 
 const globalForDb = globalThis as unknown as { appSql?: postgres.Sql };
 
 function createAppSql() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL tanımlı değil (.env.example dosyasına bakın)");
+  const url = appDatabaseUrl();
+  if (!url) throw new Error("DATABASE_URL (ya da DATABASE_OWNER_URL + AVM_APP_PASSWORD) tanımlı değil (.env.example dosyasına bakın)");
   return postgres(url, {
     max: Number(process.env.DATABASE_POOL_SIZE ?? 10),
     idle_timeout: 30,

@@ -1,0 +1,49 @@
+# Kendi sunucunuzda çalıştırmak için (bulut servisi yerine).
+#   cp deploy/.env.example deploy/.env   ve şifreleri değiştirin
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+# Uygulama yalnız sunucunun kendisine açılır (127.0.0.1); dışarıya HTTPS ile bir ters vekil (Caddy, nginx) sunar.
+name: avm-ciro-denetimi
+
+x-ortam: &ortam
+  DATABASE_OWNER_URL: postgres://avm_owner:${AVM_OWNER_PASSWORD:?AVM_OWNER_PASSWORD gerekli}@db:5432/avm_ciro
+  AVM_APP_PASSWORD: ${AVM_APP_PASSWORD:?AVM_APP_PASSWORD gerekli}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  DEMO_TODAY: ${DEMO_TODAY:-}
+  DEMO_API_KEY: ${DEMO_API_KEY:-}
+  PRIVILEGED_IDLE_MINUTES: ${PRIVILEGED_IDLE_MINUTES:-15}
+  TENANT_IDLE_MINUTES: ${TENANT_IDLE_MINUTES:-120}
+  INSECURE_COOKIES: ${INSECURE_COOKIES:-false}
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: avm_ciro
+      POSTGRES_USER: avm_owner
+      POSTGRES_PASSWORD: ${AVM_OWNER_PASSWORD:?AVM_OWNER_PASSWORD gerekli}
+      TZ: Europe/Istanbul
+      PGTZ: Europe/Istanbul
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avm_owner -d avm_ciro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Başlarken rolü, şemayı ve (veritabanı boşsa) demo verisini hazırlar; veriyi silmez.
+  app:
+    image: avm-ciro-denetimi:latest
+    build:
+      context: ..
+    restart: unless-stopped
+    environment: *ortam
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+volumes:
+  pgdata:

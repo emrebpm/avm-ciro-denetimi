@@ -1,0 +1,68 @@
+/**
+ * Yayın öncesi veritabanı hazırlığı: konteyner her açılışta bunu çalıştırır (scripts/baslat.sh).
+ * Her yayında güvenle tekrar çalışır, mevcut veriyi silmez.
+ *
+ *   1. avm_app rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
+ *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse yalnız göçleri uygular.
+ *   3. Veritabanı doluysa: yalnız yeni göçleri uygular.
+ *
+ * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL ve AVM_APP_PASSWORD ya da DATABASE_URL gerekir)
+ */
+import "dotenv/config";
+import { spawnSync } from "node:child_process";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import postgres from "postgres";
+import { APP_ROLE, appRolePassword } from "../src/db/url";
+
+async function ensureAppRole(sql: postgres.Sql, password: string) {
+  const [role] = await sql<{ rolsuper: boolean; rolbypassrls: boolean }[]>`
+    select rolsuper, rolbypassrls from pg_roles where rolname = ${APP_ROLE}`;
+  if (role && (role.rolsuper || role.rolbypassrls)) {
+    throw new Error(`${APP_ROLE} rolü süper kullanıcı ya da BYPASSRLS yetkili: satır düzeyi güvenlik devre dışı kalır, kurulum durduruldu.`);
+  }
+  // Yönetilen veritabanlarında tablo sahibi süper kullanıcı değildir; ALTER ROLE yalnız şifreyi değiştirir.
+  const template = role
+    ? `ALTER ROLE ${APP_ROLE} WITH LOGIN PASSWORD %L`
+    : `CREATE ROLE ${APP_ROLE} WITH LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`;
+  const [{ stmt }] = await sql<{ stmt: string }[]>`select format(${template}::text, ${password}::text) as stmt`;
+  await sql.unsafe(stmt);
+  const grantTemplate = `GRANT CONNECT ON DATABASE %I TO ${APP_ROLE}`;
+  const [{ grant }] = await sql<{ grant: string }[]>`select format(${grantTemplate}::text, current_database()) as grant`;
+  await sql.unsafe(grant);
+  console.log(role ? `• ${APP_ROLE} rolünün şifresi güncellendi.` : `• ${APP_ROLE} rolü oluşturuldu.`);
+}
+
+async function main() {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL tanımlı değil");
+  const password = appRolePassword();
+  if (!password) throw new Error(`${APP_ROLE} şifresi yok: AVM_APP_PASSWORD ya da DATABASE_URL tanımlayın`);
+
+  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  let seed = false;
+  try {
+    await ensureAppRole(sql, password);
+    const [{ ready }] = await sql<{ ready: boolean }[]>`select to_regclass('public.organizations') is not null as ready`;
+    if (!ready && process.env.DEMO_MODE === "true") {
+      seed = true;
+    } else {
+      await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });
+      console.log(ready ? "• Veritabanı hazır, yeni göçler uygulandı." : "• Boş veritabanına şema kuruldu (demo verisi yüklenmedi).");
+    }
+  } finally {
+    await sql.end();
+  }
+
+  if (seed) {
+    console.log("• Veritabanı boş: demo verisi yükleniyor…");
+    // npm ve tsx sarmalayıcısı olmadan tek süreç: küçük (512 MB) sunucularda bellek payı kalsın.
+    const run = spawnSync(process.execPath, ["--import", "tsx", "scripts/seed/index.ts"], { stdio: "inherit", env: process.env });
+    if (run.status !== 0) throw new Error("Demo verisi yüklenemedi");
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

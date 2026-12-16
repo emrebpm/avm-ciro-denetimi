@@ -64,6 +64,13 @@
       "when": 1797510000000,
       "tag": "0010_istatistik_saha_mutabakat",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797520000000,
+      "tag": "0011_hukuki_takip",
+      "breakpoints": true
     }
   ]
 }

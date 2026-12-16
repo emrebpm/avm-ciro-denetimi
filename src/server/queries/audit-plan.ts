@@ -26,6 +26,7 @@ export type PlanRow = {
 export type SavedPlanItem = {
   id: number;
   lease_id: number;
+  unit_id: number;
   month: string;
   test: PlanTest;
   reason: string;
@@ -73,7 +74,7 @@ export async function getAuditPlan(user: AuthUser, mallId: number, year: number)
     const items = await withScope(user.scope, (tx) =>
       rows<SavedPlanItem>(
         tx,
-        sql`select i.id, i.lease_id, i.month::text, i.test::text, i.reason, i.reason_text, i.grade, i.risk, i.expected_benefit::float8, i.cost::float8, i.days::float8,
+        sql`select i.id, i.lease_id, i.unit_id, i.month::text, i.test::text, i.reason, i.reason_text, i.grade, i.risk, i.expected_benefit::float8, i.cost::float8, i.days::float8,
                    i.status::text, i.case_id, c.status::text as case_status, c.additional_rent::float8 as case_rent, i.result_note,
                    b.name as brand, u.code as unit_code, cat.name as category_name
             from audit_plan_items i join leases l on l.id = i.lease_id join brands b on b.id = l.brand_id join categories cat on cat.id = b.category_id

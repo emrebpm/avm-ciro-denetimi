@@ -37,6 +37,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
       { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
+      { href: "/hukuki", label: "Hukuki takip", icon: "Scale", perm: "hukuk.gor" },
     ],
   },
   {

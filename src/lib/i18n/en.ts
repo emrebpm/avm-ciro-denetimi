@@ -737,4 +737,5 @@ export const EN: Record<string, string> = {
   "Kıyas benzer dönemle yapıldı: yalnız iki dönemde de verisi olan aylar karşılaştırıldı.": "Like-for-like comparison: only months with data in both periods were compared.",
   "Kıyas döneminde verisi olmayan {n} satır dışarıda bırakıldı (yeni açılan mağaza gibi).": "{n} rows without data in the comparison period were left out (e.g. newly opened stores).",
   "Kaynak: aylık beyanlar (KDV hariç), son analiz çalıştırmasının risk puanları ve kira tahakkukları.": "Source: monthly declarations (excl. VAT), risk scores from the latest analysis run and rent accruals.",
+  "Demo · kurgusal veri": "Demo · fictitious data",
 };

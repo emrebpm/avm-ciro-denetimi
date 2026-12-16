@@ -4,7 +4,9 @@
  *   npm run db:seed        → şemayı sıfırlar, göçleri uygular, 2 yıllık demo verisini üretir ve analizi çalıştırır.
  *
  * Tüm değerler tohumlanmış rastgele sayılarla üretilir; her çalıştırmada aynı veri oluşur.
- * Veri, "bugün" = DEMO_TODAY (varsayılan 2026-12-16) kabul edilerek bir gün öncesine kadar üretilir.
+ * Veri, "bugün" = DEMO_TODAY (boşsa İstanbul'da bugünün tarihi) kabul edilerek bir gün öncesine kadar üretilir.
+ * DEMO_TODAY boş bırakılan demo ortamında gece sıfırlaması veriyi her gün o güne göre yeniden üretir;
+ * sunum senaryosu (S15) her zaman son beyan edilen aya düşer. Diğer senaryoların tarihleri 2026'ya sabittir.
  */
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
@@ -13,7 +15,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import * as schema from "../../src/db/schema";
-import { addDays, addMonths, dayOfWeek, eachDay, eachMonth, monthEnd, monthStart } from "../../src/lib/dates";
+import { addDays, addMonths, dayOfWeek, eachDay, eachMonth, monthEnd, monthStart, todayIstanbul } from "../../src/lib/dates";
 import { calculateRent, contractTurnover } from "../../src/domain/rent";
 import { periodDueDate, periodEnd, periodMonths } from "../../src/domain/periods";
 import { RULE_CATALOG } from "../../src/domain/rules/catalog";
@@ -36,11 +38,14 @@ const PENALTY_VARIANTS = [
   { late_penalty: "Aylık beyan süresinde verilmezse o ayın asgari kirasının %5'i oranında cezai şart", late_penalty_method: "oran", late_penalty_basis: "asgari_kira", late_penalty_rate: 0.05, late_penalty_amount: null, late_penalty_grace_days: 0, late_penalty_cap: null },
 ];
 
-const TODAY = process.env.DEMO_TODAY ?? "2026-12-16";
+const TODAY = todayIstanbul();
 const START = "2025-01-01";
 const END = addDays(TODAY, -1);
 const EVIDENCE_FROM = "2025-07-01";
-const LOCKED_UNTIL = "2026-10-31";
+/** Kapanmış (kilitli) dönemlerin sonu: bugünden iki ay önceki ayın sonu (16.12.2026 için 31.10.2026). */
+const LOCKED_UNTIL = monthEnd(addMonths(TODAY, -2));
+/** Sunum senaryosu (S15): aylık beyan süresi geçmiş en son ay (16.12.2026 için Kasım 2026). */
+const STORY_MONTH = [monthStart(addMonths(TODAY, -1)), monthStart(addMonths(TODAY, -2))].find((m) => periodDueDate("aylik", m) < TODAY)!;
 
 const rnd = seededRandom(20261216);
 const normal = () => {
@@ -187,7 +192,8 @@ async function main() {
   await bulk(sqlc, "footfall_hourly", hourlyRows, 4000);
 
   /* ---------------- Dış seriler: TÜFE ve AYD ---------------- */
-  const months = eachMonth(START, "2026-11-01");
+  // TÜFE her ayın 3'ünde bir önceki ay için yayımlanır.
+  const months = eachMonth(START, monthStart(addMonths(TODAY, Number(TODAY.slice(8, 10)) > 3 ? -1 : -2)));
   const cpiDefs: { code: string; name: string; annual: number; seasonal?: number[] }[] = [
     { code: "tufe_genel", name: "TÜFE (genel)", annual: 0.305 },
     { code: "tufe_giyim", name: "TÜFE giyim ve ayakkabı", annual: 0.15, seasonal: [-0.03, -0.02, 0.03, 0.05, 0.03, 0, -0.03, -0.02, 0.03, 0.05, 0.02, 0] },
@@ -441,6 +447,8 @@ async function main() {
         }
       }
       if (s.sc === "donem_farki" && d >= "2026-05-01") scale(0.93);
+      // S15: son beyan edilen ayda satışların ~%20'si beyana girmedi (Z raporları ve banka POS gerçeği gösterir)
+      if (s.sc === "son_ay_eksik" && monthStart(d) === STORY_MONTH) scale(0.8);
       if (s.sc === "yillik_fark" && d <= "2025-12-31") scale(0.93);
       if (s.sc === "okc_disi_pos" && d >= "2026-08-01") posFactor = 1.1;
       if (s.sc === "iade_yuksek" && d >= "2026-06-01") {
@@ -635,6 +643,7 @@ async function main() {
     ...u,
   });
   const moda = stores.filter((s) => s.tenantKey === "modakuzey");
+  const vadiLal = stores.find((s) => s.tenantKey === "vadi" && s.mallCode === "LAL")!;
   const userRows = [
     mk({ email: "admin@avm.example.com", name: "Selin Aksoy", title: "Sistem yöneticisi", role: "sistem_yoneticisi", mfa_enabled: true }),
     mk({ email: "yonetim@avm.example.com", name: "Murat Erden", title: "Genel müdür", role: "avm_yonetimi", mfa_enabled: true }),
@@ -644,6 +653,8 @@ async function main() {
     mk({ email: "lalezar@avm.example.com", name: "Burcu Kılınç", title: "Lalezar AVM müdürü", role: "avm_yonetimi", mall_ids: [mallIds.LAL] }),
     mk({ email: "magaza@modakuzey.example.com", name: "Onur Demirtaş", title: "Mağaza müdürü (Lalezar)", role: "kiraci_magaza", tenant_id: tenantIds.modakuzey, unit_ids: [moda.find((s) => s.mallCode === "LAL")!.unitId], mall_ids: [mallIds.LAL] }),
     mk({ email: "merkez@modakuzey.example.com", name: "Zeynep Arslan", title: "Finans uzmanı (merkez)", role: "kiraci_merkez", tenant_id: tenantIds.modakuzey }),
+    // Sunum senaryosu: denetçinin belge talebini kiracı tarafında yanıtlayan kullanıcı
+    mk({ email: "magaza@vadi.example.com", name: "Cem Aydın", title: "Mağaza müdürü (Lalezar)", role: "kiraci_magaza", tenant_id: tenantIds.vadi, unit_ids: [vadiLal.unitId], mall_ids: [mallIds.LAL] }),
     mk({ email: "merkez@bereket.example.com", name: "Hakan Özdemir", title: "Muhasebe şefi (merkez)", role: "kiraci_merkez", tenant_id: tenantIds.bereket }),
     mk({ email: "ymm@denetim.example.com", name: "Levent Karaca", title: "Yeminli mali müşavir", role: "dis_denetci", tenant_id: tenantIds.modakuzey }),
   ];
@@ -677,7 +688,7 @@ async function main() {
 
   console.log("• Tahmin, kural ve risk analizi çalıştırılıyor…");
   const db = drizzle(sqlc, { schema, casing: "snake_case" }) as unknown as AnyDb;
-  const analysisOpts = { fromMonth: "2025-07-01", toMonth: monthStart(addMonths(TODAY, -1)), lastDataDate: END, triggeredBy: uid("analist@avm.example.com") };
+  const analysisOpts = { fromMonth: "2025-07-01", toMonth: STORY_MONTH, lastDataDate: END, triggeredBy: uid("analist@avm.example.com") };
   let result = await runAndStoreAnalysis(db, org.id, analysisOpts);
   // Tam gün gözlemi regresyonun mevsim etkilerini kullanır: ilk analizden sonra girilir, analiz yeniden çalışır
   // ve ilk çalıştırma silinir (demo veritabanında tek analiz sürümü kalır).

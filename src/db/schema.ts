@@ -797,7 +797,6 @@ export const rentPayments = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
-<<<<<<< HEAD
 /* İstatistiksel testler, saha testleri ve belge mutabakatı            */
 /* Bu tablolar yalnız AVM tarafına açıktır (RLS: app.tenant_ids = '*'). */
 /* ------------------------------------------------------------------ */
@@ -945,7 +944,9 @@ export const bankLines = pgTable(
     description: text("description").notNull().default(""),
   },
   (t) => [index("bank_lines_unit_date_idx").on(t.unitId, t.txnDate)],
-=======
+);
+
+/* ------------------------------------------------------------------ */
 /* Omnikanal satış                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -976,5 +977,4 @@ export const channelSales = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("channel_sales_uq").on(t.unitId, t.month, t.channel, t.source), index("channel_sales_mall_month_idx").on(t.mallId, t.month)],
->>>>>>> origin/main
 );

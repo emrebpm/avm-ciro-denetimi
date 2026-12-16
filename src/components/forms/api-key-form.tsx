@@ -26,8 +26,8 @@ export function ApiKeyForm({
   return (
     <div className="space-y-3">
       {state.key ? (
-        <div className="rounded-[var(--radius-control)] border border-[#bfe5c8] bg-good-bg p-3 text-[13px]">
-          <p className="font-semibold text-[#0c4a1a]">{state.message}</p>
+        <div className="rounded-[var(--radius-control)] border border-[#cfe7da] bg-good-bg p-3 text-[13px]">
+          <p className="font-semibold text-[#0b4a2f]">{state.message}</p>
           <div className="mt-2 flex items-center gap-2">
             <code className="flex-1 truncate rounded bg-white px-2 py-1.5 font-mono text-[12.5px]">{state.key}</code>
             <button
@@ -74,7 +74,7 @@ export function ApiKeyForm({
           <legend className="mb-1 font-medium text-ink-2">Yetkiler</legend>
           {SCOPES.map((s) => (
             <label key={s.value} className="flex items-center gap-2">
-              <input type="checkbox" name="scopes" value={s.value} defaultChecked className="size-4 accent-[#1b64be]" /> {s.label}
+              <input type="checkbox" name="scopes" value={s.value} defaultChecked className="size-4 accent-ink" /> {s.label}
               <code className="text-[11.5px] text-ink-3">{s.value}</code>
             </label>
           ))}

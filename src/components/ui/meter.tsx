@@ -1,17 +1,19 @@
 import { cn } from "@/lib/utils";
 import { riskLevel } from "@/domain/risk";
+import { RISK_COLOR } from "./badge";
 
-const fill = { kritik: "bg-critical", yuksek: "bg-[#e0662c]", orta: "bg-[#e2a200]", dusuk: "bg-[#9aa3b2]" };
-
-/** Risk olasılığı çubuğu (0-100). Değer ayrıca metin olarak yazılır. */
+/** Risk olasılığı göstergesi (0-100): 10 dilimli ölçek ve sayısal değer. */
 export function RiskMeter({ value, className }: { value: number; className?: string }) {
   const level = riskLevel(value);
+  const filled = Math.max(value > 0 ? 1 : 0, Math.round(Math.min(100, value) / 10));
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#e9ecf1]" aria-hidden>
-        <div className={cn("h-full rounded-full", fill[level])} style={{ width: `${Math.max(3, Math.min(100, value))}%` }} />
+      <div className="flex h-3 items-end gap-[2px]" aria-hidden>
+        {Array.from({ length: 10 }, (_, i) => (
+          <span key={i} className="w-[3px] rounded-[1px]" style={{ height: `${6 + i * 0.6}px`, background: i < filled ? RISK_COLOR[level] : "#e1e5e8" }} />
+        ))}
       </div>
-      <span className="num w-9 text-right text-[13px] font-medium text-ink">{Math.round(value)}</span>
+      <span className="num w-7 text-right text-[13px] font-semibold text-ink">{Math.round(value)}</span>
     </div>
   );
 }

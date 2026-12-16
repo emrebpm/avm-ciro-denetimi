@@ -19,7 +19,7 @@ export function CorrectionDialog({ action, id, net, receipts }: { action: (s: Po
   }
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-[12.5px] font-medium text-brand-600 hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className="text-[12.5px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
         Düzeltme iste
       </button>
     );

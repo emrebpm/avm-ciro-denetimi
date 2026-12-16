@@ -1,23 +1,24 @@
 import Link from "next/link";
-import { Dices, FolderOpen, FolderSearch, Search } from "lucide-react";
+import { Dices, FolderOpen, Search } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
 import { getAuditDesk } from "@/server/queries/audit-desk";
 import { openCase } from "@/server/actions/cases";
 import { formatMonth, formatTL, formatTLCompact } from "@/lib/format";
-import { param, type SearchParams } from "@/lib/utils";
+import { cn, param, type SearchParams } from "@/lib/utils";
 import { CASE_STATUS_LABELS, type CaseStatus } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
+import { controlClass } from "@/components/ui/form";
 
 export const metadata = { title: "Denetim masası" };
 
@@ -52,16 +53,16 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         actions={<LinkButton href="/vakalar">Vakalar</LinkButton>}
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid>
         <Stat label="İncelenmesi önerilen" value={String(summary.kritik + summary.yuksek + summary.orta)} hint={`${summary.kritik} kritik · ${summary.yuksek} yüksek · ${summary.orta} orta`} />
         <Stat label="Tahmini kira kaybı" value={formatTLCompact(summary.loss)} hint={`${formatMonth(month)}, olasılık ≥ 30`} />
-        <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" icon={<Dices className="size-4" aria-hidden />} />
-        <Stat label="Vakası açılmış" value={`${summary.with_case} / ${summary.total}`} hint="Bu ay için" icon={<FolderSearch className="size-4" aria-hidden />} />
-      </div>
+        <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" />
+        <Stat label="Vakası açılmış" value={`${summary.with_case} / ${summary.total}`} hint="Bu ay için" />
+      </StatGrid>
 
-      <Card className="mt-6">
-        <div className="border-b border-line px-5 pt-4">
-          <FilterBar>
+      <Card className="mt-4">
+        <div className="border-b border-line px-4 py-3 sm:px-5">
+          <FilterBar className="mb-0">
             <ParamSelect name="ay" label="Ay" value={month} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
             <ParamSelect
               name="duzey"
@@ -82,8 +83,8 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               {level ? <input type="hidden" name="duzey" value={level} /> : null}
               <label className="relative">
                 <span className="sr-only">Mağaza ara</span>
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
-                <input name="q" defaultValue={q} placeholder="Marka veya birim kodu" className="h-8 w-56 rounded-[var(--radius-control)] border border-line-strong bg-surface pr-2 pl-8 text-[13px] focus:border-brand-500 focus:outline-none" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+                <input name="q" defaultValue={q} placeholder="Marka veya birim kodu" className={cn(controlClass, "w-56 pl-8 text-[13px]")} />
               </label>
             </form>
           </FilterBar>
@@ -107,35 +108,36 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               <tbody>
                 {list.map((r) => (
                   <TR key={r.unit_id}>
-                    <TD className="min-w-[170px]">
-                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink hover:text-brand-600">
+                    <TD className="min-w-[210px]">
+                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {r.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">
-                        {r.mall} · {r.unit_code} · {r.category}
+                        {r.mall} · <span className="code">{r.unit_code}</span> · {r.category}
                       </p>
                     </TD>
                     <TD>
                       <div className="flex flex-col items-start gap-1.5">
-                        <RiskMeter value={r.probability} />
-                        <div className="flex gap-1">
+                        <div className="flex items-center gap-2.5">
+                          <RiskMeter value={r.probability} />
                           <RiskBadge probability={r.probability} />
-                          {r.in_random_sample ? (
-                            <Badge tone="brand" icon={<Dices className="size-3.5" aria-hidden />}>
-                              Örneklem
-                            </Badge>
-                          ) : null}
                         </div>
+                        {r.in_random_sample ? (
+                          <Badge tone="brand" icon={<Dices aria-hidden />}>
+                            Rastgele örneklem
+                          </Badge>
+                        ) : null}
                       </div>
                     </TD>
-                    <TD className="min-w-[260px] max-w-[400px]">
+                    <TD className="max-w-[380px] min-w-[300px]">
                       {r.explanation.length ? (
                         <ul className="space-y-1">
                           {r.explanation.slice(0, 3).map((e) => (
-                            <li key={e.ruleCode} className="flex items-start gap-2 text-[12.5px]">
+                            <li key={e.ruleCode} className="flex items-center gap-2 text-[12.5px]">
                               <CertaintyBadge certainty={e.certainty} />
-                              <span className="text-ink-2" title={e.message}>
-                                <span className="font-medium text-ink">{e.ruleCode}</span> {RULE_NAMES.get(e.ruleCode)}
+                              <span className="code shrink-0 text-ink-3">{e.ruleCode}</span>
+                              <span className="min-w-0 truncate text-ink-2" title={e.message}>
+                                {RULE_NAMES.get(e.ruleCode)}
                               </span>
                             </li>
                           ))}
@@ -151,8 +153,8 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <TD className="text-right">
                       {r.case_id ? (
                         <Link href={`/vakalar/${r.case_id}`} className="group inline-flex flex-col items-end text-[13px]">
-                          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-brand-600 group-hover:underline">
-                            <FolderOpen className="size-4" aria-hidden />
+                          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-ink underline decoration-line-strong underline-offset-[3px] group-hover:decoration-ink">
+                            <FolderOpen className="size-3.5 text-ink-3" aria-hidden />
                             Vaka #{r.case_id}
                           </span>
                           <span className="text-[12px] text-ink-3">{CASE_STATUS_LABELS[r.case_status as CaseStatus]}</span>

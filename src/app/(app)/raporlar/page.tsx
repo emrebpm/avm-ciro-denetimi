@@ -8,7 +8,7 @@ import { GRANULARITY_LABELS, type Granularity } from "@/lib/dates";
 import { param, type SearchParams, cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Segmented } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
@@ -49,12 +49,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         {formatDate(r.from)} – {formatDate(r.to)} ({r.days} gün){r.ongoing ? " · dönem devam ediyor, dün itibarıyla" : ""} · karşılaştırma: {formatDate(r.ly.from)} – {formatDate(r.ly.to)}
       </p>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid>
         <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel="nominal, geçen yıla göre" />
         <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`TÜFE değişimi ${formatPercent(r.totals.cpiChange, 1, true)}`} />
         <Stat label="m² verimi (aylık)" value={formatTL(r.totals.perM2)} hint="Net ciro / kiralanan net m², 30,4 güne ölçeklenmiş" />
         <Stat label="Ortalama sepet" value={formatTL(r.totals.basket)} hint={`${formatNumber(r.totals.receipts)} fiş`} />
-      </div>
+      </StatGrid>
 
       <Card className="mt-4">
         <CardHeader title={`${GRANULARITY_LABELS[g]} net ciro eğilimi`} description="Bu dönem ve geçen yılın gün hizalı aynı dönemi" />
@@ -90,7 +90,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                 <TR key={x.key}>
                   <TD className="min-w-[200px]">
                     {x.unitId ? (
-                      <Link href={`/magazalar/${x.unitId}`} className="font-medium hover:text-brand-600">
+                      <Link href={`/magazalar/${x.unitId}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {x.label}
                       </Link>
                     ) : (
@@ -101,8 +101,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                   <TD numeric className="font-medium">{formatTL(x.net)}</TD>
                   <TD numeric>
                     <div className="flex items-center justify-end gap-2">
-                      <div className="h-1.5 w-14 rounded-full bg-[#e9ecf1]" aria-hidden>
-                        <div className="h-full rounded-full bg-[#257de0]" style={{ width: `${Math.min(100, x.share * 100 * (by === "magaza" ? 4 : 1))}%` }} />
+                      <div className="h-1.5 w-14 rounded-full bg-[#eef0f2]" aria-hidden>
+                        <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, x.share * 100 * (by === "magaza" ? 4 : 1))}%` }} />
                       </div>
                       {formatPercent(x.share)}
                     </div>

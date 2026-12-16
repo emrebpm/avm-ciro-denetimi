@@ -216,7 +216,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 {term ? <Row label="Ciro kirası eşiği" value={formatTL(breakpoint(term.min_rent_monthly, term.tiers))} /> : null}
                 <Row label="Belge protokolü (Z/POS)" value={h.document_protocol ? "Var" : "Yok"} />
                 <Row label="Beyan saati" value={`Ertesi gün ${String(h.reporting_deadline_hour).padStart(2, "0")}:00`} />
-                <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-brand-600 hover:underline">
+                <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
                   Sözleşme ayrıntısı
                 </Link>
               </CardBody>
@@ -228,7 +228,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <ul className="divide-y divide-line text-[13px]">
                 {d.cases.map((c) => (
                   <li key={c.id} className="px-5 py-3">
-                    <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:text-brand-600">
+                    <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                       {formatMonth(c.month)} · {CASE_STATUS_LABELS[c.status as CaseStatus]}
                     </Link>
                     {c.decision ? (
@@ -278,7 +278,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 return (
                   <TR key={m.month} className={m.month === d.month ? "bg-brand-50/60" : undefined}>
                     <TD>
-                      <Link href={`?ay=${m.month}`} className="hover:text-brand-600">
+                      <Link href={`?ay=${m.month}`} className="hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {formatMonth(m.month)}
                       </Link>
                     </TD>
@@ -320,8 +320,8 @@ function Component({ label, value, weight }: { label: string; value: number | nu
         <span className="num font-medium">{value != null ? formatTL(value) : "—"}</span>
       </div>
       <div className="mt-1 flex items-center gap-2">
-        <div className="h-1.5 flex-1 rounded-full bg-[#e9ecf1]">
-          <div className="h-full rounded-full bg-[#6a4ce2]" style={{ width: `${Math.round(weight * 100)}%` }} />
+        <div className="h-1.5 flex-1 rounded-full bg-[#eef0f2]">
+          <div className="h-full rounded-full bg-ink" style={{ width: `${Math.round(weight * 100)}%` }} />
         </div>
         <span className="num w-10 text-right text-[12px] text-ink-3">{formatPercent(weight, 0)}</span>
       </div>

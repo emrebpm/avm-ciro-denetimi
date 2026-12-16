@@ -5,7 +5,7 @@ import { GRANULARITY_LABELS, type Granularity } from "@/lib/dates";
 import { param, type SearchParams } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Segmented } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { TrendChart } from "@/components/charts/trend-chart";
@@ -31,11 +31,11 @@ export default async function TenantReports({ searchParams }: { searchParams: Se
         {formatDate(r.from)} – {formatDate(r.to)}
         {r.ongoing ? " · dönem devam ediyor" : ""}
       </p>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <StatGrid cols={3}>
         <Stat label="Net ciro" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel="geçen yıla göre" />
         <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`TÜFE ${formatPercent(r.totals.cpiChange, 1, true)}`} />
         <Stat label="Ortalama sepet" value={formatTL(r.totals.basket)} hint={`${formatNumber(r.totals.receipts)} fiş`} />
-      </div>
+      </StatGrid>
       <Card className="mt-4">
         <CardHeader title="Eğilim" />
         <CardBody>

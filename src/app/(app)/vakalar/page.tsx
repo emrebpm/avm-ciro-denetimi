@@ -7,7 +7,7 @@ import { param, type SearchParams } from "@/lib/utils";
 import { CASE_DECISION_LABELS, CASE_ORIGIN_LABELS, type CaseDecision } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -26,12 +26,12 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
   return (
     <>
       <PageHeader title="Vakalar" description="Denetim vakaları: belge talebi, yerinde denetim ve karar. Her adım değiştirilemez denetim izine yazılır." />
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid className="mb-6">
         <Stat label="Açık vaka" value={String(counts.open)} />
         <Stat label="Kapanan vaka" value={String(counts.closed)} />
         <Stat label="İsabet oranı" value={formatPercent(counts.decided ? counts.verified / counts.decided : null, 0)} hint={`${counts.verified} / ${counts.decided} kararda fark doğrulandı`} />
         <Stat label="Geri kazanılan ek kira" value={formatTLCompact(counts.recovered)} hint="Kapanan vakalardan" />
-      </div>
+      </StatGrid>
       <LinkTabs
         active={tab}
         items={[
@@ -62,7 +62,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
                 {list.map((c) => (
                   <TR key={c.id}>
                     <TD className="min-w-[220px]">
-                      <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:text-brand-600">
+                      <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         #{c.id} · {c.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">

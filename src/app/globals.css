@@ -1,59 +1,69 @@
 @import "tailwindcss";
 
 /*
- * Tasarım sistemi belirteçleri (design tokens).
- * Yüzeyler ve mürekkepler nötr; vurgu rengi tek bir mavi. Durum renkleri (iyi/uyarı/ciddi/kritik)
- * yalnız durum için kullanılır ve her zaman ikon + etiketle birlikte gösterilir.
- * Grafik serileri, renk körlüğü doğrulamasından geçmiş sabit sıralı paletten gelir.
+ * Tasarım sistemi belirteçleri (design tokens): "kontrol odası".
+ * Zemin çelik grisi, çalışma yüzeyi beyaz, mürekkep siyah. Eylem rengi siyahtır; tek sıcak renk
+ * alarm kırmızısıdır ve yalnız kritik durum için kullanılır. Durum renkleri (iyi/uyarı/ciddi/kritik)
+ * her zaman etiketle birlikte gösterilir. Grafik renkleri src/components/charts/theme.ts içindedir.
  */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Inter Tight Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
-  --color-canvas: #f5f6f8;
+  --color-canvas: #e8ebee;
   --color-surface: #ffffff;
-  --color-surface-2: #f9fafb;
-  --color-ink: #14171c;
-  --color-ink-2: #454c59;
-  --color-ink-3: #646b78;
-  --color-line: #e4e7ec;
-  --color-line-strong: #cfd4dc;
+  --color-surface-2: #f5f6f7;
+  --color-steel: #d5dbe0;
+  --color-ink: #0e1113;
+  --color-ink-2: #3a4148;
+  --color-ink-3: #656e77;
+  --color-line: #e2e6e9;
+  --color-line-strong: #c9d0d6;
 
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #dce8fe;
-  --color-brand-200: #b9d0fb;
-  --color-brand-500: #2370cd;
-  --color-brand-600: #1b64be;
-  --color-brand-700: #1757ac;
-  --color-brand-800: #0f4a96;
-  --color-brand-900: #0e2f5e;
+  /* Eylem ve seçim: siyah mürekkep ölçeği (ayrı bir "marka mavisi" yok). */
+  --color-brand-50: #f0f2f4;
+  --color-brand-100: #e2e6ea;
+  --color-brand-200: #c9d0d6;
+  --color-brand-500: #0e1113;
+  --color-brand-600: #15191d;
+  --color-brand-700: #2c3238;
+  --color-brand-800: #0e1113;
+  --color-brand-900: #0e1113;
 
-  --color-nav: #0f1724;
-  --color-nav-2: #172235;
-  --color-nav-ink: #c8d1df;
+  --color-nav: #121518;
+  --color-nav-2: #1c2024;
+  --color-nav-ink: #c4cbd1;
 
-  --color-good: #0b7a24;
-  --color-good-bg: #e8f6eb;
-  --color-warn: #8a5a00;
-  --color-warn-bg: #fff4d6;
-  --color-serious: #a3420f;
-  --color-serious-bg: #fdeadf;
-  --color-critical: #b42324;
-  --color-critical-bg: #fde8e8;
+  --color-alarm: #d42215;
+  --color-good: #0f6e45;
+  --color-good-bg: #e6f3ec;
+  --color-warn: #7d5600;
+  --color-warn-bg: #fbf1d4;
+  --color-serious: #a93c0b;
+  --color-serious-bg: #fce8dc;
+  --color-critical: #c01d11;
+  --color-critical-bg: #fde7e5;
 
-  --color-series-1: #257de0;
-  --color-series-2: #f47230;
-  --color-series-3: #00b894;
-  --color-series-4: #f2a600;
-  --color-series-5: #ee7fac;
-  --color-series-6: #008a17;
-  --color-series-7: #6a4ce2;
-  --color-series-8: #ec4647;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --shadow-card: 0 1px 0 rgba(14, 17, 19, 0.03);
+  --shadow-pop: 0 0 0 1px rgba(14, 17, 19, 0.06), 0 12px 32px -8px rgba(14, 17, 19, 0.22);
 
-  --radius-card: 12px;
-  --radius-control: 8px;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
-  --shadow-pop: 0 8px 24px rgba(16, 24, 40, 0.12);
+  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  --animate-fade: fade 0.16s ease-out backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
 :root {
@@ -65,12 +75,42 @@ body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
+  font-size: 14px;
+  font-feature-settings: "cv11", "ss01", "ss03";
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 .num {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "cv11";
+}
+
+/* Birim, kural ve vaka kodları: eş aralıklı, biraz küçük. */
+.code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+
+/* Yerel açılır listeler: işletim sistemi oku yerine ince bir ok. */
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23656e77' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.5 8 9.5l3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.45rem center;
+  background-size: 16px;
+  padding-right: 1.9rem !important;
+}
+
+::selection {
+  background: #d5dbe0;
 }
 
 /* Izgara ve esnek kutu çocukları içeriklerinden geniş olabilir; tablolar kendi kaydırma alanında kalır. */
@@ -80,8 +120,15 @@ main {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brand-500);
+  outline: 2px solid var(--color-ink);
   outline-offset: 2px;
+}
+
+/* Sayfa içeriği yumuşakça belirir; hareket azaltma tercihinde kapalı. */
+@media (prefers-reduced-motion: no-preference) {
+  main > * {
+    animation: var(--animate-rise);
+  }
 }
 
 @media print {
@@ -93,7 +140,10 @@ main {
   main {
     padding: 0 !important;
   }
-  body {
-    background: white;
+  body,
+  [data-shell] {
+    background: white !important;
+    border: 0 !important;
+    margin: 0 !important;
   }
 }

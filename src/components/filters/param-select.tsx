@@ -29,10 +29,10 @@ export function ParamSelect({
   const sp = useSearchParams();
   const [pending, start] = useTransition();
   return (
-    <label className={cn("flex items-center gap-2 text-[13px] text-ink-3", className)}>
+    <label className={cn("flex items-center gap-2 text-[12.5px] text-ink-3", className)}>
       <span className="whitespace-nowrap">{label}</span>
       <select
-        className="h-8 rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 pr-7 text-[13px] font-medium text-ink disabled:opacity-60"
+        className="h-8 rounded-[var(--radius-control)] border border-line-strong bg-surface px-2.5 text-[13px] font-medium text-ink shadow-[0_1px_1px_rgba(14,17,19,0.03)] hover:border-[#b9c1c8] focus:border-ink focus:ring-[3px] focus:ring-ink/[0.07] focus:outline-none disabled:opacity-60"
         value={value}
         disabled={pending}
         onChange={(e) => {

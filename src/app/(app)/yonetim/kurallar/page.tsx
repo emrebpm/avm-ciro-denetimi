@@ -74,7 +74,7 @@ export default async function RulesPage() {
                         <Input name="weight" defaultValue={String(r.weight).replace(".", ",")} inputMode="decimal" className="mt-1 h-8 text-[13px]" />
                       </label>
                       <label className="flex items-center gap-2 self-end pb-1.5 text-[13px] text-ink-2">
-                        <input type="checkbox" name="enabled" defaultChecked={r.enabled} className="size-4 accent-[#1b64be]" /> Etkin
+                        <input type="checkbox" name="enabled" defaultChecked={r.enabled} className="size-4 accent-ink" /> Etkin
                       </label>
                     </div>
                     <Input name="reason" placeholder="Değişiklik gerekçesi (denetim izine yazılır)" className="h-8 text-[13px]" />

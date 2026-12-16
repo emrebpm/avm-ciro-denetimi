@@ -6,7 +6,7 @@ import { formatDate, formatMonth, formatNumber, formatPercent, formatTL, formatT
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
@@ -58,12 +58,12 @@ export default async function PortalHome() {
           </Link>
         </Callout>
       ) : null}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid>
         <Stat label="Bu ay (dün itibarıyla)" value={formatTLCompact(mtd)} delta={mtdLy ? mtd / mtdLy - 1 : null} deltaLabel="geçen yıla göre" />
         <Stat label="Zamanında beyan (90 gün)" value={formatPercent(s.lateRate?.total ? 1 - s.lateRate.late / s.lateRate.total : null)} hint="Hedef %95" icon={<Clock3 className="size-4" aria-hidden />} />
         <Stat label="Eksik gün (30 gün)" value={String(missing30)} hint={missing30 ? "Eksik beyan sözleşmeye göre gecikme cezasına konu olabilir" : "Eksik yok"} icon={missing30 ? <AlertTriangle className="size-4" aria-hidden /> : <CheckCircle2 className="size-4" aria-hidden />} />
         <Stat label="Belgeler (30 gün)" value={`${formatNumber(s.evidence30?.z)} Z · ${formatNumber(s.evidence30?.pos)} POS`} hint="Otomatik veya elle iletilen" icon={<FileUp className="size-4" aria-hidden />} />
-      </div>
+      </StatGrid>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader title="Son 60 gün net ciro" description="Tüm mağazalarınız toplamı (KDV hariç)" />

@@ -6,16 +6,16 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] font-medium transition-[background-color,border-color,box-shadow,color] duration-150 select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0";
 const variants: Record<Variant, string> = {
-  primary: "bg-brand-600 text-white hover:bg-brand-700 shadow-sm",
-  secondary: "bg-surface text-ink border border-line-strong hover:bg-surface-2",
-  ghost: "text-ink-2 hover:bg-black/[0.04] hover:text-ink",
-  danger: "bg-critical text-white hover:bg-[#9a1d1e]",
+  primary: "bg-ink text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_2px_rgba(14,17,19,0.2)] hover:bg-brand-700 active:bg-ink",
+  secondary: "bg-surface text-ink border border-line-strong shadow-[0_1px_1px_rgba(14,17,19,0.04)] hover:bg-surface-2 hover:border-[#b9c1c8]",
+  ghost: "text-ink-2 hover:bg-[#eef0f2] hover:text-ink",
+  danger: "bg-alarm text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-critical",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px]",
-  md: "h-9 px-3.5 text-sm",
+  sm: "h-7 px-2.5 text-[12.5px] [&_svg]:size-3.5",
+  md: "h-8 px-3 text-[13px] [&_svg]:size-4",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {

@@ -47,7 +47,7 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
         title={`${l.contract_no} · ${l.brand}`}
         description={`${l.tenant} · VKN ${l.tax_no} (${l.tax_office}) · ${l.mall} ${l.unit_code} · ${l.net_m2} m² · ${l.category}`}
         actions={
-          <Link href={`/magazalar/${l.unit_id}`} className="text-[13px] font-medium text-brand-600 hover:underline">
+          <Link href={`/magazalar/${l.unit_id}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
             Mağaza analizi
           </Link>
         }

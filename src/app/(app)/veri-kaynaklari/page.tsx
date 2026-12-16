@@ -10,7 +10,7 @@ import { param, type SearchParams } from "@/lib/utils";
 import { CALENDAR_KIND_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -78,15 +78,15 @@ async function Footfall({ user, ids, malls }: { user: U; ids: number[]; malls: {
   const park = last30.reduce((s, d) => s + d.parking, 0);
   const maxH = Math.max(1, ...f.hourly.map((h) => h.entries));
   const hours = [...new Set(f.hourly.map((h) => h.h))].sort((a, b) => a - b);
-  const series = malls.map((m, i) => ({ key: `m${m.id}`, label: m.name, slot: i }));
+  const series = malls.map((m, i) => ({ key: `m${m.id}`, label: m.name, slot: i === 0 ? 0 : i + 1 }));
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <StatGrid cols={3}>
         <Stat label="Son 30 gün ziyaretçi" value={formatNumber(tot)} delta={totLy ? tot / totLy - 1 : null} deltaLabel="geçen yıla göre (364 gün)" />
         <Stat label="Günlük ortalama" value={formatNumber(tot / Math.max(1, last30.length / Math.max(1, malls.length)))} hint="Seçili AVM'ler toplamı" />
         <Stat label="Otopark / ziyaretçi" value={formatPercent(tot ? park / tot : null)} hint="Araçla gelen ziyaretçi göstergesi" />
-      </div>
+      </StatGrid>
       <Card>
         <CardHeader title="Günlük ziyaretçi" description={`${formatDate(f.from)} – ${formatDate(f.to)} · sayaç arızalı günler boş bırakılır`} />
         <CardBody>

@@ -9,7 +9,7 @@ export function BarList({
   items,
   format,
   reference,
-  color = "#257de0",
+  color = "#16191d",
 }: {
   items: { label: ReactNode; value: number; sub?: ReactNode; color?: string }[];
   format: (v: number) => string;
@@ -21,7 +21,7 @@ export function BarList({
     <div className="space-y-2.5">
       {reference ? (
         <p className="flex items-center gap-2 text-[12px] text-ink-3">
-          <span aria-hidden className="inline-block h-3 border-l-[1.5px] border-dashed border-[#666]" />
+          <span aria-hidden className="inline-block h-3 border-l-[1.5px] border-dashed border-ink-3" />
           {reference.label}: <span className="num font-medium text-ink-2">{format(reference.value)}</span>
         </p>
       ) : null}
@@ -31,11 +31,11 @@ export function BarList({
             {it.label}
             {it.sub ? <span className="block truncate text-[11.5px] text-ink-3">{it.sub}</span> : null}
           </div>
-          <div className="relative h-3.5">
-            <div className="h-full rounded-r-[4px]" style={{ width: `${(it.value / max) * 100}%`, background: it.color ?? color, maxWidth: "100%" }} />
-            {reference ? <span aria-hidden className="absolute -top-1 bottom-[-4px] border-l-[1.5px] border-dashed border-[#666]" style={{ left: `${(reference.value / max) * 100}%` }} /> : null}
+          <div className="relative h-2.5 rounded-[2px] bg-[#f0f2f4]">
+            <div className="h-full rounded-[2px]" style={{ width: `${(it.value / max) * 100}%`, background: it.color ?? color, maxWidth: "100%" }} />
+            {reference ? <span aria-hidden className="absolute -top-1 bottom-[-4px] border-l-[1.5px] border-dashed border-ink-3" style={{ left: `${(reference.value / max) * 100}%` }} /> : null}
           </div>
-          <span className={cn("num w-24 text-right font-medium text-ink")}>{format(it.value)}</span>
+          <span className={cn("num w-24 text-right font-semibold text-ink")}>{format(it.value)}</span>
         </div>
       ))}
     </div>

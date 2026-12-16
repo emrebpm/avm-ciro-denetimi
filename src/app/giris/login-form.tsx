@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef } from "react";
-import { LogIn } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { login, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
@@ -24,37 +24,40 @@ export function LoginForm({ donus, demoAccounts, demoPassword }: { donus?: strin
       <form action={action} className="space-y-4" noValidate>
         {donus ? <input type="hidden" name="donus" value={donus} /> : null}
         <Field label="E-posta" htmlFor="email">
-          <Input ref={emailRef} id="email" name="email" type="email" autoComplete="username" defaultValue={state.email} required />
+          <Input ref={emailRef} className="h-9" id="email" name="email" type="email" autoComplete="username" defaultValue={state.email} required />
         </Field>
         <Field label="Şifre" htmlFor="password">
-          <Input ref={passRef} id="password" name="password" type="password" autoComplete="current-password" required />
+          <Input ref={passRef} className="h-9" id="password" name="password" type="password" autoComplete="current-password" required />
         </Field>
         {state.error ? (
-          <p role="alert" className="rounded-[var(--radius-control)] bg-critical-bg px-3 py-2 text-[13px] text-critical">
+          <p role="alert" className="rounded-[6px] border border-[#f7cbc6] bg-critical-bg px-3 py-2 text-[12.5px] text-critical">
             {state.error}
           </p>
         ) : null}
-        <Button type="submit" className="w-full" disabled={pending}>
-          <LogIn className="size-4" aria-hidden />
+        <Button type="submit" className="h-9 w-full" disabled={pending}>
           {pending ? "Giriş yapılıyor…" : "Giriş yap"}
         </Button>
       </form>
 
       {demoAccounts.length ? (
-        <div className="rounded-[var(--radius-card)] border border-line bg-surface-2 p-4">
-          <p className="text-[13px] font-semibold text-ink">Demo hesapları</p>
-          <p className="mt-0.5 text-[12.5px] text-ink-3">Tek tıkla ilgili rolle giriş yapın. Şifre: {demoPassword}</p>
-          <div className="mt-3 grid gap-1.5">
+        <div>
+          <div className="flex items-center gap-3 text-[12px] text-ink-3">
+            <span className="h-px flex-1 bg-line" />
+            Demo hesapları · şifre <span className="code text-ink-2">{demoPassword}</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <div className="mt-3 divide-y divide-line overflow-hidden rounded-[8px] border border-line">
             {demoAccounts.map((a) => (
               <button
                 key={a.email}
                 type="button"
                 onClick={() => fill(a.email)}
                 disabled={pending}
-                className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2 text-left text-[13px] hover:border-brand-200 hover:bg-brand-50"
+                className="group flex w-full items-center gap-3 bg-surface px-3 py-2 text-left text-[13px] transition-colors hover:bg-surface-2 disabled:opacity-60"
               >
-                <span className="font-medium text-ink">{a.label}</span>
-                <span className="truncate text-ink-3">{a.role}</span>
+                <span className="w-[118px] shrink-0 font-medium text-ink">{a.label}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">{a.role}</span>
+                <ArrowRight className="size-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
               </button>
             ))}
           </div>

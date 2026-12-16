@@ -24,8 +24,8 @@ export function CreateUserForm({ tenants, malls }: { tenants: { id: number; name
   return (
     <div className="space-y-3 text-[13px]">
       {state.ok ? (
-        <div className="rounded-[var(--radius-control)] border border-[#bfe5c8] bg-good-bg p-3">
-          <p className="font-medium text-[#0c4a1a]">{state.message}</p>
+        <div className="rounded-[var(--radius-control)] border border-[#cfe7da] bg-good-bg p-3">
+          <p className="font-medium text-[#0b4a2f]">{state.message}</p>
           <p className="mt-1">
             Geçici şifre: <code className="rounded bg-white px-1.5 py-0.5 font-mono">{state.password}</code>
           </p>

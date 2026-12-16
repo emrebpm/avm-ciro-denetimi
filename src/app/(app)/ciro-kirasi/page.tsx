@@ -10,7 +10,7 @@ import { param, type SearchParams } from "@/lib/utils";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -58,12 +58,12 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           <ParamSelect name="ay" label="Dönem" value={month ?? ""} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
         </FilterBar>
       ) : null}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid className="mb-4">
         <Stat label="Toplam ödenecek kira" value={formatTLCompact(totals.payable)} hint={kind === "aylik" && month ? formatMonth(month) : undefined} />
         <Stat label="Asgari kiranın üstündeki ciro kirası" value={formatTLCompact(totals.extra)} hint={`${overMin} sözleşmede eşik aşıldı`} />
         <Stat label="Onay bekleyen" value={String(totals.draft)} />
         <Stat label="Onaylı / ERP'ye aktarılan" value={`${totals.approved} / ${totals.exported}`} />
-      </div>
+      </StatGrid>
       {kind === "yil_sonu" ? (
         <Callout className="mb-4" title="Yıl sonu mutabakatı">
           Yıllık mutabakatlı sözleşmelerde ciro kirası yıllık toplam ciro üzerinden yeniden hesaplanır; yıl içinde aylık faturalanan tutar düşülerek fark tahakkuk edilir.
@@ -101,7 +101,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                 {list.map((a) => (
                   <TR key={a.id}>
                     <TD className="min-w-[200px]">
-                      <Link href={`/magazalar/${a.unit_id}`} className="font-medium hover:text-brand-600">
+                      <Link href={`/magazalar/${a.unit_id}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {a.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">
@@ -109,7 +109,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                         {a.case_id ? (
                           <>
                             {" · "}
-                            <Link href={`/vakalar/${a.case_id}`} className="text-brand-600 hover:underline">
+                            <Link href={`/vakalar/${a.case_id}`} className="text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
                               vaka #{a.case_id}
                             </Link>
                           </>

@@ -60,7 +60,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         description={`${c.mall} · ${c.unit_code} · ${c.category} · ${formatMonth(c.month)} · Kaynak: ${CASE_ORIGIN_LABELS[c.origin as keyof typeof CASE_ORIGIN_LABELS]}`}
         meta={<CaseStepper status={c.status} />}
         actions={
-          <Link href={`/magazalar/${c.unit_id}?ay=${c.month}`} className="text-[13px] font-medium text-brand-600 hover:underline">
+          <Link href={`/magazalar/${c.unit_id}?ay=${c.month}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
             Mağaza analizini aç
           </Link>
         }
@@ -125,8 +125,8 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
             <ol className="relative px-5 py-4">
               {events.map((e, i) => (
                 <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
-                  {i < events.length - 1 ? <span aria-hidden className="absolute top-6 bottom-0 left-[11px] w-px bg-line-strong" /> : null}
-                  <span className={`mt-0.5 size-[23px] shrink-0 rounded-full border-2 ${e.kind === "karar" ? "border-good bg-good-bg" : e.kind === "kiraci_yaniti" ? "border-[#f47230] bg-[#fff1ea]" : "border-brand-500 bg-brand-50"}`} aria-hidden />
+                  {i < events.length - 1 ? <span aria-hidden className="absolute top-4 bottom-0 left-[4px] w-px bg-line" /> : null}
+                  <span className={`mt-[5px] size-[9px] shrink-0 rounded-full ring-4 ring-surface ${e.kind === "karar" ? "bg-good" : e.kind === "kiraci_yaniti" ? "bg-[#2b5fd9]" : "bg-ink"}`} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold text-ink">
                       {EVENT_LABELS[e.kind] ?? e.kind}
@@ -203,7 +203,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       <legend className="mb-1 text-[13px] font-medium text-ink-2">İstenen belgeler</legend>
                       {DOC_ITEMS.map((d, i) => (
                         <label key={d.value} className="flex items-center gap-2 text-[13px]">
-                          <input type="checkbox" name="items" value={d.value} defaultChecked={i < 2} className="size-4 accent-[#1b64be]" /> {d.label}
+                          <input type="checkbox" name="items" value={d.value} defaultChecked={i < 2} className="size-4 accent-ink" /> {d.label}
                         </label>
                       ))}
                     </fieldset>

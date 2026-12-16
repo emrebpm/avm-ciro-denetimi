@@ -3,7 +3,7 @@ import { getModelValidation } from "@/server/queries/admin";
 import { formatDateTime, formatMonth, formatPercent } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Callout } from "@/components/ui/callout";
@@ -27,12 +27,12 @@ export default async function ModelPage() {
         description="Tahmini ciro modeli geriye dönük (genişleyen pencere) test edilir: her ay yalnız o aydan önceki veriyle tahmin edilir ve beyanla karşılaştırılır. Bulgu çıkan mağaza-aylar doğrulama dışında tutulur."
         meta={run ? <Badge>{run.modelVersion}</Badge> : null}
       />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid>
         <Stat label="Aylık ortalama mutlak hata (MAPE)" value={formatPercent(s.aylikMAPE)} hint={`Medyan ${formatPercent(s.aylikMedyanAPE)} · hedef < %10`} />
         <Stat label="%90 aralık kapsaması" value={formatPercent(s.aralikKapsamasi)} hint="Hedef %88–92 (kalibrasyon)" />
         <Stat label="Artık dağılımı (q05 / q95)" value={`${formatPercent(s.artikQ05, 1, true)} / ${formatPercent(s.artikQ95, 1, true)}`} hint="log(beyan / tahmin)" />
         <Stat label="Vaka isabeti" value={formatPercent(caseHit?.decided ? caseHit.verified / caseHit.decided : null, 0)} hint={`${caseHit?.verified ?? 0} / ${caseHit?.decided ?? 0} kararda fark doğrulandı`} />
-      </div>
+      </StatGrid>
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader title="Aylık hata (MAPE)" description="Bulgusuz mağaza-aylar" />

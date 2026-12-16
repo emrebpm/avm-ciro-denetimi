@@ -24,10 +24,10 @@ export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; h
   const hasZ = data.some((d) => d.z != null);
   const legend = [
     { label: "Beyan (net)", color: SERIES[0], shape: "line" as const },
-    { label: "Beklenen ciro", color: SERIES[6], shape: "line" as const },
+    { label: "Beklenen ciro", color: SERIES[2], shape: "line" as const },
     { label: "%90 tahmin aralığı", color: BAND, shape: "band" as const },
-    ...(hasZ ? [{ label: "Z raporu (net)", color: SERIES[2], shape: "dot" as const }] : []),
-    ...(hasPos ? [{ label: "Banka POS kart (KDV hariç)", color: SERIES[1], shape: "dot" as const }] : []),
+    ...(hasZ ? [{ label: "Z raporu (net)", color: SERIES[3], shape: "dot" as const }] : []),
+    ...(hasPos ? [{ label: "Banka POS kart (KDV hariç)", color: SERIES[4], shape: "dot" as const }] : []),
   ];
   return (
     <div className="space-y-3">
@@ -35,9 +35,9 @@ export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; h
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke={INK.grid} vertical={false} />
-            <XAxis dataKey="x" tick={{ fill: INK.secondary, fontSize: 12 }} tickLine={false} axisLine={{ stroke: INK.axis }} minTickGap={12} />
-            <YAxis tick={{ fill: INK.secondary, fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} width={68} />
+            <CartesianGrid stroke={INK.grid} vertical={false} strokeDasharray="2 3" />
+            <XAxis dataKey="x" tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} minTickGap={12} />
+            <YAxis tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} width={68} />
             <Tooltip
               cursor={{ stroke: INK.axis, strokeWidth: 1 }}
               content={({ active, payload }) => {
@@ -48,20 +48,20 @@ export function ForecastChart({ data, height = 300 }: { data: ForecastPoint[]; h
                     title={p.xLabel}
                     rows={[
                       { color: SERIES[0], label: "Beyan", value: formatTL(p.declared) },
-                      { color: SERIES[6], label: "Beklenen", value: formatTL(p.expected) },
+                      { color: SERIES[2], label: "Beklenen", value: formatTL(p.expected) },
                       { color: BAND, shape: "band", label: "Aralık", value: p.band ? `${formatCompact(p.band[0])} – ${formatCompact(p.band[1])}` : "—" },
-                      ...(hasZ ? [{ color: SERIES[2], shape: "dot" as const, label: "Z raporu", value: formatTL(p.z) }] : []),
-                      ...(hasPos ? [{ color: SERIES[1], shape: "dot" as const, label: "POS kart", value: formatTL(p.pos) }] : []),
+                      ...(hasZ ? [{ color: SERIES[3], shape: "dot" as const, label: "Z raporu", value: formatTL(p.z) }] : []),
+                      ...(hasPos ? [{ color: SERIES[4], shape: "dot" as const, label: "POS kart", value: formatTL(p.pos) }] : []),
                     ]}
                   />
                 );
               }}
             />
             <Area type="monotone" dataKey="band" stroke="none" fill={BAND} isAnimationActive={false} activeDot={false} />
-            <Line type="monotone" dataKey="expected" stroke={SERIES[6]} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
+            <Line type="monotone" dataKey="expected" stroke={SERIES[2]} strokeWidth={1.5} strokeDasharray="5 3" dot={false} activeDot={false} isAnimationActive={false} />
             <Line type="monotone" dataKey="declared" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
-            {hasZ ? <Scatter dataKey="z" fill={SERIES[2]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
-            {hasPos ? <Scatter dataKey="pos" fill={SERIES[1]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
+            {hasZ ? <Scatter dataKey="z" fill={SERIES[3]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
+            {hasPos ? <Scatter dataKey="pos" fill={SERIES[4]} stroke={INK.surface} strokeWidth={2} shape="circle" isAnimationActive={false} /> : null}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

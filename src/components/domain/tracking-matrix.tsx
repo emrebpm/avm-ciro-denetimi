@@ -17,13 +17,13 @@ export type MatrixRow = { id: number; brand: string; code: string; cells: Compac
 const DOW = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"];
 
 const CELL: Record<Exclude<CellStatus, "yok">, { icon: string; cls: string; label: string }> = {
-  zamaninda: { icon: "bt-ok", cls: "bg-good-bg text-good", label: "Zamanında" },
-  gec: { icon: "bt-late", cls: "bg-warn-bg text-warn", label: "Geç beyan" },
-  eksik: { icon: "bt-miss", cls: "bg-critical-bg text-critical", label: "Beyan yok" },
-  kapali: { icon: "bt-closed", cls: "bg-[#eef0f3] text-ink-3", label: "Kayıtlı kapanış" },
+  zamaninda: { icon: "bt-ok", cls: "bg-[#e9eef0] text-[#8d9aa3]", label: "Zamanında" },
+  gec: { icon: "bt-late", cls: "bg-[#f6c544] text-[#4a3500]", label: "Geç beyan" },
+  eksik: { icon: "bt-miss", cls: "bg-alarm text-white", label: "Beyan yok" },
+  kapali: { icon: "bt-closed", cls: "bg-surface text-ink-3 ring-1 ring-inset ring-line-strong", label: "Kayıtlı kapanış" },
 };
 
-const BASE = "mx-auto flex size-6 items-center justify-center rounded-[5px]";
+const BASE = "mx-auto flex size-[22px] items-center justify-center rounded-[4px]";
 
 function CellIcons() {
   const p = { fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -43,7 +43,7 @@ export function Cell({ status, net, version }: { status: CellStatus; net?: numbe
   const title = (status === "zamaninda" || status === "gec") && net != null ? `${def.label} · ${formatTL(net)}${version && version > 1 ? " · düzeltilmiş" : ""}` : def.label;
   return (
     <span className={cn(BASE, def.cls)} title={title}>
-      <svg className="size-3.5" role="img" aria-label={def.label}>
+      <svg className={status === "zamaninda" ? "size-3" : "size-3.5"} role="img" aria-label={def.label}>
         <use href={`#${def.icon}`} />
       </svg>
     </span>
@@ -54,7 +54,7 @@ export function TrackingMatrix({ dates, rows }: { dates: string[]; rows: MatrixR
   return (
     <>
       <CellIcons />
-      <div className="flex flex-wrap items-center gap-4 border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
+      <div className="flex flex-wrap items-center gap-4 border-b border-line px-4 py-2.5 text-[12px] text-ink-3 sm:px-5">
         {(["zamaninda", "gec", "eksik", "kapali"] as const).map((s) => (
           <span key={s} className="flex items-center gap-1.5">
             <Cell status={s} /> {s === "eksik" ? "Eksik" : s === "gec" ? "Geç" : CELL[s].label}
@@ -65,11 +65,11 @@ export function TrackingMatrix({ dates, rows }: { dates: string[]; rows: MatrixR
         <table className="w-full border-collapse text-sm">
           <thead className="bg-surface-2 text-left">
             <tr>
-              <th scope="col" className="sticky left-0 border-b border-line bg-surface-2 px-4 py-2.5 text-[12px] font-semibold uppercase tracking-[0.03em] text-ink-3">
+              <th scope="col" className="sticky left-0 border-b border-line bg-surface-2 px-4 py-2 text-[12px] font-medium text-ink-3 sm:pl-5">
                 Mağaza
               </th>
               {dates.map((d) => (
-                <th key={d} scope="col" className={cn("border-b border-line px-1 py-2.5 text-center text-[12px] font-semibold text-ink-3", dayOfWeek(d) >= 5 && "bg-[#eef0f3]")}>
+                <th key={d} scope="col" className={cn("border-b border-line px-1 py-2 text-center text-[12px] font-semibold text-ink-2", dayOfWeek(d) >= 5 && "bg-[#eceff1]")}>
                   <span className="block text-[11px] font-medium">{DOW[dayOfWeek(d)]}</span>
                   <span className="num">{d.slice(8, 10)}</span>
                 </th>
@@ -79,14 +79,14 @@ export function TrackingMatrix({ dates, rows }: { dates: string[]; rows: MatrixR
           <tbody>
             {rows.map((u) => (
               <tr key={u.id} className="border-b border-line last:border-b-0 hover:bg-surface-2/70">
-                <th scope="row" className="sticky left-0 min-w-[200px] bg-surface px-4 py-1.5 text-left font-normal">
-                  <Link href={`/magazalar/${u.id}?gorunum=gunluk`} className="font-medium hover:text-brand-600">
+                <th scope="row" className="sticky left-0 min-w-[200px] bg-surface px-4 py-1 text-left text-[13px] font-normal sm:pl-5">
+                  <Link href={`/magazalar/${u.id}?gorunum=gunluk`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                     {u.brand}
                   </Link>
-                  <span className="ml-1.5 text-[12px] text-ink-3">{u.code}</span>
+                  <span className="code ml-1.5 text-[11.5px] text-ink-3">{u.code}</span>
                 </th>
                 {u.cells.map(([s, n, v], i) => (
-                  <td key={i} className="px-1 py-1.5">
+                  <td key={i} className="px-1 py-1">
                     <Cell status={s} net={n} version={v} />
                   </td>
                 ))}

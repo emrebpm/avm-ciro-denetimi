@@ -8,7 +8,7 @@ import { param, type SearchParams, cn } from "@/lib/utils";
 import { CORRECTION_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Stat } from "@/components/ui/stat";
+import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/ui/callout";
@@ -32,7 +32,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Beyan takibi" description="Kiracıların günlük ciro beyanı: zamanında, geç ve eksik beyanlar; düzeltme talepleri. Beyan saati sözleşmeye göre ertesi gün 12:00'dir." />
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <StatGrid className="mb-6">
         <Stat label="Dün beyanı eksik" value={String(t.missingYesterday.length)} hint={t.missingYesterday.slice(0, 3).map((m) => m.brand).join(", ") || "Eksik yok"} upIsGood={false} />
         <Stat label="Geç beyan oranı (30 gün)" value={formatPercent(lateRate)} hint={`${formatNumber(t.month.late)} / ${formatNumber(t.month.total)} beyan`} />
         <Stat
@@ -41,7 +41,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
           hint={`Excel ${formatPercent(t.month.total ? t.month.excel / t.month.total : null, 0)} · Portal ${formatPercent(t.month.total ? t.month.portal / t.month.total : null, 0)}`}
         />
         <Stat label="Onay bekleyen düzeltme" value={String(pending.length)} hint="Kilitli beyanlar yalnız onaylı düzeltmeyle değişir" />
-      </div>
+      </StatGrid>
       <LinkTabs
         active={tab}
         items={[

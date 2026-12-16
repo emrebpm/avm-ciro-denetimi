@@ -62,7 +62,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
                 {list.map((r) => (
                   <TR key={r.unit_id}>
                     <TD className="min-w-[200px]">
-                      <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:text-brand-600">
+                      <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {r.brand ?? "Boş birim"}
                       </Link>
                       <p className="text-[12px] text-ink-3">{r.category ?? "—"}</p>

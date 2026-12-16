@@ -147,3 +147,21 @@ main {
     margin: 0 !important;
   }
 }
+
+/* Giriş ekranı arka planındaki ürün ekranı duvarı: sütunlar yavaşça zıt yönlere kayar. */
+@keyframes login-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-220px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-drift-up {
+    animation: login-drift 70s ease-in-out infinite alternate;
+  }
+  .login-drift-down {
+    animation: login-drift 80s ease-in-out infinite alternate-reverse;
+  }
+}

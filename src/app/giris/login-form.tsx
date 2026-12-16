@@ -1,68 +1,142 @@
 "use client";
 
-import { useActionState, useRef } from "react";
-import { ArrowRight } from "lucide-react";
+import { useActionState, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Mail, MonitorPlay } from "lucide-react";
 import { login, type LoginState } from "./actions";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { cn } from "@/lib/utils";
 
 type DemoAccount = { email: string; label: string; role: string };
+type Step = "secim" | "eposta" | "demo";
 
-export function LoginForm({ donus, demoAccounts, demoPassword }: { donus?: string; demoAccounts: DemoAccount[]; demoPassword?: string }) {
+
+const option =
+  "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white/15 bg-white/[0.04] px-4 text-left text-[14.5px] font-medium text-white transition-colors hover:border-white/30 hover:bg-white/[0.09] disabled:opacity-60";
+const field =
+  "h-11 w-full rounded-[10px] border border-white/15 bg-white/[0.05] px-3.5 text-[15px] text-white transition-[border-color,box-shadow] placeholder:text-white/35 hover:border-white/25 focus:border-white/60 focus:ring-[3px] focus:ring-white/10 focus:outline-none focus-visible:outline-none";
+
+/**
+ * Giriş kartı: önce yöntem seçilir (e-posta ya da demo hesabı), sonra ilgili adım açılır.
+ * Hatalı girişte kart doğrudan e-posta adımında kalır ve hata gösterilir.
+ */
+export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { donus?: string; demoAccounts: DemoAccount[]; demoPassword?: string; support: string }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
+  const [step, setStep] = useState<Step>("secim");
+  // Hata yalnız gönderimin yapıldığı adımda gösterilir (e-posta hatası demo listesine taşınmaz).
+  const [origin, setOrigin] = useState<Step | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
+  const current = step;
 
-  const fill = (email: string) => {
+  const loginAs = (email: string) => {
+    setOrigin("demo");
     if (emailRef.current) emailRef.current.value = email;
     if (passRef.current && demoPassword) passRef.current.value = demoPassword;
-    passRef.current?.form?.requestSubmit();
+    formRef.current?.requestSubmit();
   };
 
   return (
-    <div className="space-y-6">
-      <form action={action} className="space-y-4" noValidate>
+    <div className="w-full max-w-[420px] rounded-[22px] border border-white/10 bg-[#14151d]/[0.93] p-7 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:p-8">
+      {current !== "secim" ? (
+        <button type="button" onClick={() => setStep("secim")} className="-mt-1 mb-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-white/60 hover:text-white">
+          <ArrowLeft className="size-4" aria-hidden /> Geri
+        </button>
+      ) : null}
+
+      <h1 className="font-display text-[26px] leading-[1.15] font-semibold tracking-[-0.025em]">
+        {current === "secim" ? "AVM Ciro Denetimi'ne giriş yapın" : current === "eposta" ? "E-posta ile giriş" : "Demo hesabı seçin"}
+      </h1>
+      <p className="mt-2 text-[14px] leading-relaxed text-white/65">
+        {current === "secim"
+          ? "AVM yönetimi ve kiracılar aynı adresten, kendi yetkileriyle girer."
+          : current === "eposta"
+            ? "Size tanımlanan kurumsal e-posta adresi ve şifrenizle girin."
+            : `Bir rol seçin, o rolün ekranlarıyla açılır. Şifre: ${demoPassword}`}
+      </p>
+
+      {/* Form her adımda sayfada kalır; demo seçimi de aynı formu gönderir. */}
+      <form ref={formRef} action={action} onSubmit={() => current === "eposta" && setOrigin("eposta")} noValidate className={cn("mt-6 space-y-4", current !== "eposta" && "hidden")}>
         {donus ? <input type="hidden" name="donus" value={donus} /> : null}
-        <Field label="E-posta" htmlFor="email">
-          <Input ref={emailRef} className="h-9" id="email" name="email" type="email" autoComplete="username" defaultValue={state.email} required />
-        </Field>
-        <Field label="Şifre" htmlFor="password">
-          <Input ref={passRef} className="h-9" id="password" name="password" type="password" autoComplete="current-password" required />
-        </Field>
-        {state.error ? (
-          <p role="alert" className="rounded-[6px] border border-[#f7cbc6] bg-critical-bg px-3 py-2 text-[12.5px] text-critical">
+        <div className="space-y-1.5">
+          <label htmlFor="email" className="block text-[13px] font-medium text-white/80">
+            E-posta adresi
+          </label>
+          <input ref={emailRef} id="email" name="email" type="email" autoComplete="username" placeholder="ad.soyad@sirket.com.tr" defaultValue={state.email} required className={field} />
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="password" className="block text-[13px] font-medium text-white/80">
+              Şifre
+            </label>
+            <a href={`mailto:${support}?subject=${encodeURIComponent("AVM Ciro Denetimi şifre sıfırlama")}`} className="text-[12.5px] text-white/55 hover:text-white">
+              Şifremi unuttum
+            </a>
+          </div>
+          <input ref={passRef} id="password" name="password" type="password" autoComplete="current-password" placeholder="Şifreniz" required className={field} />
+        </div>
+        {state.error && origin === "eposta" ? (
+          <p role="alert" className="rounded-[10px] border border-[#ff6b5e]/35 bg-[#ff6b5e]/10 px-3.5 py-2.5 text-[13px] text-[#ffb4ac]">
             {state.error}
           </p>
         ) : null}
-        <Button type="submit" className="h-9 w-full" disabled={pending}>
+        <button type="submit" disabled={pending} className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-white text-[14.5px] font-semibold text-[#0e1113] transition-colors hover:bg-white/90 disabled:opacity-60">
           {pending ? "Giriş yapılıyor…" : "Giriş yap"}
-        </Button>
+          {pending ? null : <ArrowRight className="size-4" aria-hidden />}
+        </button>
       </form>
 
-      {demoAccounts.length ? (
-        <div>
-          <div className="flex items-center gap-3 text-[12px] text-ink-3">
-            <span className="h-px flex-1 bg-line" />
-            Demo hesapları · şifre <span className="code text-ink-2">{demoPassword}</span>
-            <span className="h-px flex-1 bg-line" />
-          </div>
-          <div className="mt-3 divide-y divide-line overflow-hidden rounded-[8px] border border-line">
-            {demoAccounts.map((a) => (
-              <button
-                key={a.email}
-                type="button"
-                onClick={() => fill(a.email)}
-                disabled={pending}
-                className="group flex w-full items-center gap-3 bg-surface px-3 py-2 text-left text-[13px] transition-colors hover:bg-surface-2 disabled:opacity-60"
-              >
-                <span className="w-[118px] shrink-0 font-medium text-ink">{a.label}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-3">{a.role}</span>
-                <ArrowRight className="size-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
-              </button>
-            ))}
-          </div>
+      {current === "secim" ? (
+        <div className="mt-7 space-y-2.5">
+          <button type="button" className={option} onClick={() => setStep("eposta")}>
+            <Mail className="size-[18px] text-white/75" strokeWidth={1.75} aria-hidden />
+            <span className="flex-1">E-posta ile devam et</span>
+            <ArrowRight className="size-4 text-white/40 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </button>
+          {demoAccounts.length ? (
+            <button type="button" className={option} onClick={() => setStep("demo")}>
+              <MonitorPlay className="size-[18px] text-white/75" strokeWidth={1.75} aria-hidden />
+              <span className="flex-1">Demo hesabıyla dene</span>
+              <ArrowRight className="size-4 text-white/40 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </button>
+          ) : null}
+          <p className="pt-3 text-center text-[13px] text-white/55">
+            Hesabınız yok mu?{" "}
+            <a href={`mailto:${support}?subject=${encodeURIComponent("AVM Ciro Denetimi erişim talebi")}`} className="font-medium text-white underline decoration-white/30 underline-offset-[3px] hover:decoration-white">
+              Erişim isteyin
+            </a>
+          </p>
         </div>
       ) : null}
+
+      {current === "demo" && state.error && origin === "demo" ? (
+        <p role="alert" className="mt-5 rounded-[10px] border border-[#ff6b5e]/35 bg-[#ff6b5e]/10 px-3.5 py-2.5 text-[13px] text-[#ffb4ac]">
+          {state.error}
+        </p>
+      ) : null}
+      {current === "demo" ? (
+        <div className="mt-6 max-h-[340px] divide-y divide-white/[0.08] overflow-y-auto rounded-[12px] border border-white/12">
+          {demoAccounts.map((a) => (
+            <button
+              key={a.email}
+              type="button"
+              onClick={() => loginAs(a.email)}
+              disabled={pending}
+              className="group flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.06] disabled:opacity-60"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-medium text-white">{a.label}</span>
+                <span className="block truncate text-[12.5px] text-white/50">{a.role}</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-white/30 transition-colors group-hover:text-white" aria-hidden />
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <p className="mt-7 border-t border-white/[0.08] pt-4 text-[11.5px] leading-relaxed text-white/45">
+        Giriş yaparak kişisel verilerinizin 6698 sayılı KVKK kapsamında, kira sözleşmesinin ifası amacıyla işlendiğini belirten aydınlatma metnini okuduğunuzu
+        kabul edersiniz.
+      </p>
     </div>
   );
 }

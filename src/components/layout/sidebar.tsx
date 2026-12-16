@@ -33,6 +33,7 @@ import {
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/giris/actions";
 import { LogoMark } from "./logo";
+import { BPM } from "@/lib/brand";
 
 const ICONS = {
   Activity,
@@ -133,7 +134,12 @@ function SidebarContent({ sections, productLabel, scope, user, onNavigate }: { s
             </button>
           </form>
         </div>
-        <p className="mt-2 px-1.5 text-[11px] text-ink-3/80">Demo ortamı · adlar kurgusaldır</p>
+        <p className="mt-2 flex items-center justify-between px-1.5 text-[11px] text-ink-3/80">
+          <a href={BPM.site} className="font-medium hover:text-ink">
+            BPM Türkiye platformu
+          </a>
+          <span>Demo · adlar kurgusal</span>
+        </p>
       </div>
     </div>
   );

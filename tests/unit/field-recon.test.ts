@@ -74,7 +74,8 @@ describe("tam gün satış gözlemi", () => {
     expect(r.sigma).toBeCloseTo(Math.SQRT2 * 0.1, 3);
     expect(r.months[0].lower).toBeCloseTo(1_500_000 * Math.exp(-1.6449 * Math.SQRT2 * 0.1), -2);
     expect(r.ratio).toBeCloseTo(1.5, 2);
-    expect(r.pValue!).toBeLessThan(0.001);
+    // z = ln 1,5 / (√2 · 0,1) ≈ 2,87 → tek yönlü p ≈ 0,002
+    expect(r.pValue!).toBeCloseTo(1 - 0.99795, 3);
     // Ek kira: %10 × (alt tahmin − beyan); asgari kira beyanla zaten aşılmış
     expect(r.totalAdditionalRent).toBeCloseTo((r.months[0].lower - 1_000_000) * 0.1, 0);
   });

@@ -43,7 +43,7 @@ export function eachMonth(from: string, to: string): string[] {
 
 /** Bugünün İstanbul tarihi. DEMO_TODAY ile sabitlenebilir (demo ve testler için). */
 export function todayIstanbul(): string {
-  return process.env.DEMO_TODAY ?? toIstanbulDateString(new Date());
+  return process.env.DEMO_TODAY || toIstanbulDateString(new Date());
 }
 
 export function isoWeek(s: string): { year: number; week: number } {

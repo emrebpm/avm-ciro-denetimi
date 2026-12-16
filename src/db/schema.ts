@@ -119,6 +119,9 @@ export const malls = pgTable("malls", {
   glaM2: integer("gla_m2").notNull(),
   openingHours: text("opening_hours").notNull().default("10:00-22:00"),
   businessDayCutoff: text("business_day_cutoff").notNull().default("06:00"),
+  /** Saha kanıtında konum kontrolü için AVM'nin koordinatı (göç 0014). */
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -1136,4 +1139,57 @@ export const notifications = pgTable(
     sentAt: ts("sent_at"),
   },
   (t) => [uniqueIndex("notifications_dedupe_idx").on(t.dedupeKey), index("notifications_org_created_idx").on(t.orgId, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Saha kanıtları: çevrimdışı denetçi formu (göç 0014)                  */
+/* ------------------------------------------------------------------ */
+
+export const fieldEvidence = pgTable(
+  "field_evidence",
+  {
+    id: serial("id").primaryKey(),
+    clientId: text("client_id").notNull(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    caseId: integer("case_id"),
+    planItemId: integer("plan_item_id"),
+    kind: text("kind").notNull(), // gozlem | kasa_kontrolu | gizli_musteri | diger
+    startedAt: ts("started_at").notNull(),
+    capturedAt: ts("captured_at").notNull(),
+    sentAt: ts("sent_at").notNull(),
+    receivedAt: ts("received_at").notNull().defaultNow(),
+    clockSkewSec: integer("clock_skew_sec").notNull().default(0),
+    lat: doublePrecision("lat"),
+    lon: doublePrecision("lon"),
+    accuracyM: doublePrecision("accuracy_m"),
+    distanceM: doublePrecision("distance_m"),
+    checklist: jsonb("checklist").$type<Record<string, string>>().notNull().default({}),
+    counts: jsonb("counts").$type<Record<string, number | null>>().notNull().default({}),
+    note: text("note"),
+    photoCount: integer("photo_count").notNull().default(0),
+    device: text("device"),
+    createdBy: integer("created_by").notNull(),
+  },
+  (t) => [uniqueIndex("field_evidence_client_uq").on(t.clientId), index("field_evidence_unit_idx").on(t.unitId, t.capturedAt)],
+);
+
+export const fieldEvidencePhotos = pgTable(
+  "field_evidence_photos",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    evidenceId: integer("evidence_id").notNull(),
+    mallId: integer("mall_id").notNull(),
+    sha256: text("sha256").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    takenAt: ts("taken_at").notNull(),
+    content: bytea("content").notNull(),
+    receivedAt: ts("received_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("field_evidence_photos_uq").on(t.evidenceId, t.sha256)],
 );

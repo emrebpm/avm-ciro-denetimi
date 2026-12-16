@@ -27,6 +27,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
     items: [
       { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
       { href: "/saha-testleri", label: "Saha testleri", icon: "ClipboardList", perm: "denetim.gor" },
+      { href: "/saha-kanitlari", label: "Saha kanıtları", icon: "Camera", perm: "denetim.gor" },
       { href: "/mutabakat", label: "Belge mutabakatı", icon: "FileCheck2", perm: "denetim.gor" },
     ],
   },

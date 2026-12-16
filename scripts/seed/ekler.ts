@@ -9,6 +9,7 @@ import type postgres from "postgres";
 import { addDays, addMonths, monthEnd } from "../../src/lib/dates";
 import { hashString, seededRandom } from "../../src/domain/risk";
 import { buildNoticeText, LEGAL_KIND_INFO, type LegalKind } from "../../src/domain/legal";
+import { distanceM } from "../../src/domain/field-evidence";
 
 type Sql = postgres.Sql;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -298,4 +299,90 @@ export async function seedExtras(sql: Sql, today: string) {
   if (channels) console.log(`  ${channels.toLocaleString("tr-TR")} omnikanal satış satırı`);
   const legal = await seedLegalFiles(sql, today);
   if (legal) console.log(`  ${legal} hukuki takip dosyası`);
+  const evidence = await seedFieldEvidence(sql, today);
+  if (evidence) console.log(`  ${evidence} saha kanıtı (telefon formu)`);
+}
+
+/** Sabit "rastgele" UUID: aynı tohumdan aynı client_id (demo yeniden üretilince değişmesin). */
+function seededUuid(seed: string) {
+  const h = (n: number) => (hashString(`${seed}:${n}`) >>> 0).toString(16).padStart(8, "0");
+  const x = `${h(1)}${h(2)}${h(3)}${h(4)}`;
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`;
+}
+
+/**
+ * Saha kanıtı örnekleri (telefondaki çevrimdışı form). AVM koordinatları kurgusal AVM'lerin ilçe merkezine yakın
+ * noktalardır. Kuşak'ta fiş verilmeyen satış (SAH-1), Kahve Durağı'nda temiz gözlem, Defne'de konumu AVM'den uzak kayıt.
+ */
+async function seedFieldEvidence(sql: Sql, today: string) {
+  await sql`update malls set lat = 40.99231, lon = 29.12447 where code = 'LAL' and lat is null`;
+  await sql`update malls set lat = 38.46215, lon = 27.21641 where code = 'DEF' and lat is null`;
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from field_evidence`;
+  if (n > 0) return 0;
+  const [auditor] = await sql<{ id: number }[]>`select id from users where email = 'denetci@avm.example.com'`;
+  if (!auditor) return 0;
+  const device = "Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+  const samples: { unit: string; daysAgo: number; time: string; minutes: number; kind: string; lat: number; lon: number; acc: number; checklist: Record<string, string>; counts: Record<string, number | null>; note: string; delayMin: number }[] = [
+    {
+      unit: "L-210",
+      daysAgo: 6,
+      time: "15:05",
+      minutes: 45,
+      kind: "kasa_kontrolu",
+      lat: 40.99262,
+      lon: 29.12398,
+      acc: 18,
+      checklist: { okc: "evet", fis: "hayir", pos_vkn: "evet", ikinci_kasa: "gozlenmedi", kampanya: "evet" },
+      counts: { minutes: 45, visitors: 31, receipts: 9, observedSales: 7850 },
+      note: "14:20-15:05 arası 9 satıştan 3'ünde fiş verilmedi; üçü de nakit ödemeydi ve kasa çekmecesi ÖKC açılmadan kullanıldı.",
+      delayMin: 2,
+    },
+    {
+      unit: "F-07",
+      daysAgo: 3,
+      time: "13:40",
+      minutes: 60,
+      kind: "gozlem",
+      lat: 40.99205,
+      lon: 29.12488,
+      acc: 24,
+      checklist: { okc: "evet", fis: "evet", pos_vkn: "evet", ikinci_kasa: "evet", kampanya: "evet" },
+      counts: { minutes: 60, visitors: 118, receipts: 74, observedSales: 13420 },
+      note: "Öğle yoğunluğu. Tüm satışlarda fiş verildi, POS slipleri kiracı unvanıyla basılıyor.",
+      delayMin: 1,
+    },
+    {
+      unit: "DF-04",
+      daysAgo: 2,
+      time: "19:10",
+      minutes: 30,
+      kind: "gozlem",
+      lat: 38.44102,
+      lon: 27.21955,
+      acc: 35,
+      checklist: { okc: "evet", fis: "evet", pos_vkn: "gozlenmedi", ikinci_kasa: "gozlenmedi", kampanya: "hayir" },
+      counts: { minutes: 30, visitors: 42, receipts: 21, observedSales: 6150 },
+      note: "Menüde kampanya fiyatı yok, kasada indirim uygulanıyor. Kayıt AVM dışında tamamlandı (konum farkı).",
+      delayMin: 26 * 60,
+    },
+  ];
+  let count = 0;
+  for (const s of samples) {
+    const lease = await leaseByUnit(sql, s.unit);
+    if (!lease) continue;
+    const [m] = await sql<{ lat: number; lon: number }[]>`select lat, lon from malls where id = ${lease.mall_id}`;
+    const day = addDays(today, -s.daysAgo);
+    const captured = new Date(`${day}T${s.time}:00+03:00`);
+    const started = new Date(captured.getTime() - s.minutes * 60_000);
+    const sent = new Date(captured.getTime() + s.delayMin * 60_000);
+    const received = new Date(sent.getTime() + 2_000);
+    const dist = m?.lat != null ? distanceM(s.lat, s.lon, m.lat, m.lon) : null;
+    await sql`
+      insert into field_evidence (client_id, mall_id, tenant_id, unit_id, lease_id, kind, started_at, captured_at, sent_at, received_at, clock_skew_sec,
+                                  lat, lon, accuracy_m, distance_m, checklist, counts, note, photo_count, device, created_by)
+      values (${seededUuid(`saha-${s.unit}`)}, ${lease.mall_id}, ${lease.tenant_id}, ${lease.unit_id}, ${lease.lease_id}, ${s.kind}, ${started.toISOString()}, ${captured.toISOString()}, ${sent.toISOString()}, ${received.toISOString()}, 2,
+              ${s.lat}, ${s.lon}, ${s.acc}, ${dist}, ${JSON.stringify(s.checklist)}::jsonb, ${JSON.stringify(s.counts)}::jsonb, ${s.note}, 0, ${device}, ${auditor.id})`;
+    count++;
+  }
+  return count;
 }

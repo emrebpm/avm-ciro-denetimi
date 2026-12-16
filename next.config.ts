@@ -42,6 +42,16 @@ const nextConfig: NextConfig = {
             : []),
         ],
       },
+      {
+        // Denetçi saha formu: cihaz konumu ve kamera yalnız bu sayfada, yalnız kendi kaynağımız için açılır.
+        source: "/saha",
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }],
+      },
+      {
+        // Service worker güncellemesi önbelleğe takılmasın.
+        source: "/saha-sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
     ];
   },
 };

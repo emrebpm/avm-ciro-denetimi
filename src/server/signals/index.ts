@@ -4,6 +4,7 @@ import type { ControlSignal } from "@/domain/signals/types";
 import { findingsProvider } from "./findings";
 import { fieldProvider, statTestsProvider } from "./audit";
 import { omnichannelProvider } from "./omnichannel";
+import { fieldEvidenceProvider } from "./field-evidence";
 
 export type SignalQuery = { orgId: number; mallIds: number[]; from: string; to: string };
 
@@ -19,6 +20,7 @@ export const SIGNAL_PROVIDERS: { key: string; provider: SignalProvider }[] = [
   { key: "istatistik", provider: statTestsProvider },
   { key: "saha", provider: fieldProvider },
   { key: "omnikanal", provider: omnichannelProvider },
+  { key: "saha_kanit", provider: fieldEvidenceProvider },
 ];
 
 /**

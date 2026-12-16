@@ -1,0 +1,16 @@
+{
+  "name": "AVM Ciro Denetimi · Saha formu",
+  "short_name": "Saha formu",
+  "description": "Denetçi saha formu: çevrimdışı çalışır, fotoğraf, konum ve zaman damgası ekler.",
+  "lang": "tr",
+  "start_url": "/saha",
+  "scope": "/saha",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f5f8",
+  "theme_color": "#181878",
+  "icons": [
+    { "src": "/saha-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/saha-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

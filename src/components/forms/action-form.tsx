@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { CheckCircle2, AlertOctagon, Loader2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 export type FormState = { ok?: boolean; error?: string; message?: string };
 
@@ -53,10 +54,11 @@ export function ActionForm({
 
 function Submit({ label, variant }: { label: string; variant: "primary" | "secondary" | "danger" }) {
   const { pending } = useFormStatus();
+  const t = useT();
   return (
     <button type="submit" disabled={pending} className={buttonClass(variant, "md")}>
       {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-      {label}
+      {t(label)}
     </button>
   );
 }

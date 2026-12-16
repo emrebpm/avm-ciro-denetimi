@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
+import { can } from "@/lib/auth/rbac";
+import { NoDataYet } from "@/components/domain/getting-started";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds } from "@/server/context";
 import { getUnitList } from "@/server/queries/units";
@@ -72,7 +74,9 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
         ) : null}
       </FilterBar>
       <Card>
-        {list.length === 0 ? (
+        {all.length === 0 ? (
+          <NoDataYet what="mağaza" canImport={can(user.role, "sozlesme.yonet")} />
+        ) : list.length === 0 ? (
           <EmptyState title="Bu filtrelerle mağaza yok">
             <Link href="/magazalar" className="underline">Filtreleri temizle</Link>
           </EmptyState>

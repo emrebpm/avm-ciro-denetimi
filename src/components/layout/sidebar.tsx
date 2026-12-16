@@ -10,6 +10,7 @@ import {
   Sigma,
   ArrowRight,
   BarChart3,
+  CalendarRange,
   ClipboardCheck,
   CornerDownLeft,
   Database,
@@ -42,7 +43,6 @@ import {
   Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { LogoMark } from "./logo";
 import { BPM } from "@/lib/brand";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { applyTheme, currentThemePref, HELP_EVENT, TOUR_EVENT, UserMenu, useSetLocale } from "./user-menu";
@@ -55,6 +55,7 @@ const ICONS = {
   FileCheck2,
   Sigma,
   BarChart3,
+  CalendarRange,
   ClipboardCheck,
   Database,
   FileText,
@@ -114,7 +115,7 @@ function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?
                       active ? "bg-[#818b981f] font-semibold" : "hover:bg-[#818b9814]",
                     )}
                   >
-                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-500" /> : null}
+                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-600" /> : null}
                     <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden />
                     <span className="flex-1 truncate">{t(it.label)}</span>
                     {it.badge ? <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
@@ -144,7 +145,7 @@ function SidebarFooter({ user }: { user: ShellUser }) {
 /** Masaüstü kenar çubuğu: üst çubuğun altında, sabit. */
 export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
   return (
-    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas lg:block">
+    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas xl:block">
       <div className="sticky top-12 flex h-[calc(100vh-48px)] flex-col">
         <div className="flex-1 overflow-y-auto px-4 py-3">
           <NavList sections={props.sections} />
@@ -192,11 +193,13 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
   return (
     <>
       <header data-topbar className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 bg-nav px-3 text-white sm:px-4">
-        <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 lg:hidden" aria-label={t("Menüyü aç")}>
+        <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 xl:hidden" aria-label={t("Menüyü aç")}>
           <Menu className="size-4" strokeWidth={2} aria-hidden />
         </button>
         <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap hover:text-nav-ink">
-          <LogoMark className="size-5" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/bpm-logo-white.png" alt="BPM Türkiye" width={47} height={20} className="h-5 w-auto" />
+          <span aria-hidden className="hidden h-4 w-px bg-white/30 sm:inline" />
           <span className="hidden text-[14px] sm:inline">{t(props.productLabel)}</span>
         </Link>
         <span aria-hidden className="hidden text-white/30 md:inline">/</span>
@@ -219,12 +222,12 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
       </header>
 
       {drawer ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Menü")}>
-          <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={() => setDrawer(false)} aria-label={t("Menüyü kapat")} />
+        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label={t("Menü")}>
+          <button type="button" className="absolute inset-0 bg-[#0d0d47]/40" onClick={() => setDrawer(false)} aria-label={t("Menüyü kapat")} />
           <div className="absolute inset-y-0 left-0 flex w-[288px] max-w-[85vw] flex-col bg-canvas shadow-[var(--shadow-pop)]">
             <div className="flex h-12 items-center justify-between border-b border-line px-4">
               <span className="flex items-center gap-2 text-[14px] font-semibold">
-                <LogoMark className="size-5" /> {t(props.productLabel)}
+                <span className="rounded-[3px] bg-nav px-1 py-px text-[10px] font-bold tracking-wide text-white">BPM</span> {t(props.productLabel)}
               </span>
               <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[6px] text-ink-3 hover:bg-[#818b9826]" aria-label={t("Menüyü kapat")}>
                 <X className="size-4" aria-hidden />
@@ -298,7 +301,7 @@ function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections:
   let lastGroup = "";
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={t("Komut menüsü")}>
-      <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={onClose} aria-label={t("Kapat")} tabIndex={-1} />
+      <button type="button" className="absolute inset-0 bg-[#0d0d47]/40" onClick={onClose} aria-label={t("Kapat")} tabIndex={-1} />
       <div className="relative mx-auto mt-[12vh] w-[calc(100%-24px)] max-w-[560px] overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-pop)]">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 text-ink-3" aria-hidden />

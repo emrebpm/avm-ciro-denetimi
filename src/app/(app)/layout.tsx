@@ -18,6 +18,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
       { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
+      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
     ],
   },
   {
@@ -92,7 +93,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen bg-surface">
-      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} />
+      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
       {shellUser.demo ? (
         <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
           <strong className="font-semibold">

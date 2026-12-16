@@ -70,7 +70,9 @@ describe("tam gün satış gözlemi", () => {
       lastDataDate: "2026-12-15",
     });
     expect(r.months[0].reEstimate).toBeCloseTo(1_500_000, 0);
-    expect(r.months[0].lower).toBeCloseTo(1_500_000 * Math.exp(-1.6449 * 0.1), -2);
+    // Tek ayda model yayılımı ölçülemez: σ_model = 0,10 → σ = √(0,1² + 0,1²)
+    expect(r.sigma).toBeCloseTo(Math.SQRT2 * 0.1, 3);
+    expect(r.months[0].lower).toBeCloseTo(1_500_000 * Math.exp(-1.6449 * Math.SQRT2 * 0.1), -2);
     expect(r.ratio).toBeCloseTo(1.5, 2);
     expect(r.pValue!).toBeLessThan(0.001);
     // Ek kira: %10 × (alt tahmin − beyan); asgari kira beyanla zaten aşılmış

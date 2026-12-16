@@ -18,6 +18,8 @@ import { RuleCodes, splitCodes } from "@/components/domain/rule-codes";
 import { can } from "@/lib/auth/rbac";
 import { getRecentCaseActivity } from "@/server/queries/cases";
 import { CASE_EVENT_LABELS } from "@/domain/labels";
+import { getDataState } from "@/server/queries/setup-state";
+import { GettingStarted } from "@/components/domain/getting-started";
 
 export const metadata = { title: "Genel bakış" };
 
@@ -32,6 +34,17 @@ const EVENT_DOT: Record<string, string> = { karar: "bg-good", kiraci_yaniti: "bg
 
 export default async function PanelPage() {
   const user = await requirePermission("panel.gor");
+  // Yeni ortam: sözleşme yüklenmeden göstergeler anlamsız (hepsi sıfır); kurulum adımları gösterilir.
+  const state = await getDataState(user);
+  if (state.leases === 0 || state.declarations === 0)
+    return (
+      <>
+        <PageHeader title="Genel bakış" description="Veriler yüklendikçe göstergeler, risk puanları ve beyan takibi burada dolar." />
+        <div className="max-w-3xl">
+          <GettingStarted state={state} canImport={can(user.role, "sozlesme.yonet")} canUsers={can(user.role, "kullanici.yonet")} />
+        </div>
+      </>
+    );
   const { ids } = await getSelectedMallIds(user);
   const malls = await getUserMalls(user);
   const canAudit = can(user.role, "denetim.gor");

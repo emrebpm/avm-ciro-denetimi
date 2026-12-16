@@ -188,13 +188,16 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           <span className="sr-only sm:hidden">Ara</span>
         </button>
         <div className="flex items-center gap-2 border-l border-white/15 pl-3">
-          <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-semibold">
-            {initials(props.user.name)}
-          </span>
-          <span className="hidden leading-tight xl:block">
-            <span className="block text-[13px] font-semibold">{props.user.name}</span>
-            <span className="block text-[11px] text-nav-ink">{props.user.role}</span>
-          </span>
+          <Link href="/hesap" title="Hesabım ve şifre" className="flex items-center gap-2 rounded-[6px] py-0.5 pr-1 hover:bg-white/10">
+            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-semibold">
+              {initials(props.user.name)}
+            </span>
+            <span className="hidden leading-tight xl:block">
+              <span className="block text-[13px] font-semibold">{props.user.name}</span>
+              <span className="block text-[11px] text-nav-ink">{props.user.role}</span>
+            </span>
+            <span className="sr-only xl:hidden">Hesabım</span>
+          </Link>
           <form action={logout}>
             <button type="submit" className="flex size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white" title="Çıkış yap">
               <LogOut className="size-4" strokeWidth={1.75} aria-hidden />

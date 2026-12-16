@@ -7,6 +7,8 @@ import { audit } from "@/server/audit";
 import { latestRun } from "@/server/queries/common";
 import { addDays, monthEnd, todayIstanbul } from "@/lib/dates";
 import { formatMonth } from "@/lib/format";
+import { loadReconciliation } from "./reconciliation";
+import type { AnyDb } from "./analysis";
 
 /*
  * Vaka işlemlerinin işlem (transaction) içindeki ortak adımları. Tekil ekran işlemleri ve toplu
@@ -78,4 +80,27 @@ export async function requestDocumentsTx(tx: Tx, user: AuthUser, c: Pick<CaseRow
   await tx.insert(caseEvents).values({ caseId: c.id, mallId: c.mallId, tenantId: c.tenantId, kind: "belge_talebi", body: req.message, data: { items: req.items, dueDate, requestId: dr.id }, createdBy: user.id });
   await audit(tx, user, { action: "vaka.belge_iste", entity: "cases", entityId: c.id, mallId: c.mallId, after: { items: req.items, dueDate } });
   return dr.id;
+}
+
+/**
+ * Vakanın belgeli farkı: belge mutabakatının ay ay yeniden hesapladığı fark (Z + ÖKC dışı + banka ya da bağımsız kaynak)
+ * ile Z raporu toplamının beyanı aştığı tutarın büyüğü. Model tahmini (risk skoru) belgeli fark değildir ve buraya girmez.
+ */
+export async function documentedGap(tx: Tx, c: { unitId: number; month: string; monthTo: string | null }) {
+  const to = c.monthTo ?? c.month;
+  const rec = await loadReconciliation(tx as unknown as AnyDb, c.unitId, { from: c.month, to, lastDataDate: addDays(todayIstanbul(), -1) });
+  const months = rec?.result.months ?? [];
+  const reconGap = Math.round(months.reduce((s, m) => s + m.gap, 0) * 100) / 100;
+  const zDeclared = months.filter((m) => m.zNet != null && m.declared != null);
+  const zGap = Math.round(zDeclared.reduce((s, m) => s + Math.max(0, (m.zNet ?? 0) - (m.declared ?? 0)), 0) * 100) / 100;
+  const sources = [...new Set(months.filter((m) => m.gap > 0).map((m) => m.auditedSource).filter(Boolean))] as string[];
+  const gap = Math.max(reconGap, zGap);
+  return {
+    gap,
+    reconGap,
+    zGap,
+    basis: gap === 0 ? null : reconGap >= zGap ? `Belge mutabakatı: ${sources.join(", ") || "yeniden hesaplama"}` : "Z raporu toplamı − beyan",
+    declared: Math.round(months.reduce((s, m) => s + (m.declared ?? 0), 0) * 100) / 100,
+    byMonth: months.map((m) => ({ month: m.month, gap: m.gap, zNet: m.zNet, declared: m.declared, source: m.auditedSource })),
+  };
 }

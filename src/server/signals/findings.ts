@@ -51,7 +51,8 @@ export const findingsProvider: SignalProvider = async (
           where c.unit_id = f.unit_id and f.month between (c.month - interval '2 months')::date and (coalesce(c.month_to, c.month) + interval '2 months')::date
           order by abs(c.month - f.month), c.id desc limit 1
         ) c on true
-        where f.run_id = ${run.id} and not f.suppressed and ${mallIn("f.mall_id", mallIds)} and f.month between ${from} and ${to}`,
+        where f.run_id = ${run.id} and not f.suppressed and ${mallIn("f.mall_id", mallIds)} and f.month between ${from} and ${to}
+          and f.rule_code <> 'R50'`, // R50 omnikanal sağlayıcısından (OMN-1) güncel veriyle gelir; karnede iki kez sayılmaz
   );
   return list.map((f): ControlSignal => {
     const closed = f.case_status === "kapandi";

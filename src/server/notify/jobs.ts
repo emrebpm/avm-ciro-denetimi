@@ -148,7 +148,7 @@ export async function runReminders(today = todayIstanbul()): Promise<JobSummary>
       for (const p of people) {
         if (p.tenantId !== d.tenantId || !p.phone || !p.consent || (p.channel !== "whatsapp" && p.channel !== "sms")) continue;
         if (!can(p.role as Role, "beyan.gir")) continue;
-        if (p.unitIds?.length && !p.unitIds.includes(d.unitId)) continue;
+        if (p.role === "kiraci_magaza" && !(p.unitIds ?? []).includes(d.unitId)) continue;
         const to: Recipient = { id: p.id, phone: p.phone, channel: p.channel };
         const id = await withScope(scope, (tx) =>
           open(tx, { orgId, mallId: d.mallId, tenantId: d.tenantId, userId: p.id, kind: "beyan_hatirlatma", channel: to.channel, recipient: p.phone!, body: text, dedupeKey: `beyan:${d.leaseId}:${d.month}:${d.stage}:${p.id}` }),

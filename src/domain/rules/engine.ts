@@ -449,7 +449,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
     });
   }
 
-  /* R31–R34: Saha testleri ve belge mutabakatı (sonuçlar kendi ekranlarında üretilir, burada risk skoruna katılır) */
+  /* R31–R34 ve R50: Saha testleri, belge mutabakatı ve omnikanal (sonuçlar kendi ekranlarında üretilir, burada risk skoruna katılır) */
   for (const e of ctx.external ?? []) {
     const rule = byCode.get(e.ruleCode);
     if (!rule || !rule.enabled) continue;

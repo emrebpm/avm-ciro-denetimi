@@ -56,9 +56,10 @@ export default async function PanelPage() {
   const canRent = can(user.role, "kira.gor");
   const missingDecl = d.kpi.expected - d.kpi.declared;
   const queueLoss = d.certainQueue.reduce((s, q) => s + q.rent_loss, 0);
+  const queueUnits = new Set(d.certainQueue.map((q) => q.unit_id)).size;
   const todo = [
     canAudit && d.certainQueue.length
-      ? { key: "kesin", label: "Vakası açılmamış kesin bulgu", n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
+      ? { key: "kesin", label: `Vakası açılmamış kesin bulgu · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay`, n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi (mağaza-ay başına bir kez)", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
       : null,
     missingDecl > 0 ? { key: "eksik", label: `${formatMonth(d.month)} beyanı gelmeyen mağaza`, n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
     d.pending && d.pending.corrections > 0 ? { key: "duzeltme", label: "Onay bekleyen düzeltme talebi", n: d.pending.corrections, amount: null, amountLabel: "", href: "/beyanlar?sekme=duzeltme", cta: "İncele", alarm: false } : null,
@@ -210,22 +211,20 @@ export default async function PanelPage() {
           {canAudit && d.certainQueue.length ? (
             <Card>
               <div id="kesin-bulgular" className="scroll-mt-16" />
-              <CardHeader title="Vakası açılmamış kesin bulgular" description="Tüm aylar · son analiz" />
-              <ul className="divide-y divide-line">
-                {d.certainQueue.map((q, i) => (
-                  <li key={`${q.unit_id}-${q.month}-${q.rule_code}-${i}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
-                    <span className="code mt-0.5 rounded-[4px] border border-critical px-1 text-[11.5px] text-critical">{q.rule_code}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="text-[13px] font-medium text-ink">
-                        {q.brand} <span className="code text-[11.5px] text-ink-3">{q.unit_code}</span> · {formatMonth(q.month)}
-                      </span>
-                      <span className="block text-[12.5px] text-ink-3">{q.message}</span>
-                    </span>
-                    <span className="num text-[12.5px] text-ink-2">{formatTL(q.rent_loss)}</span>
-                    <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">Vaka aç</LinkButton>
-                  </li>
-                ))}
-              </ul>
+              <CardHeader
+                title="Vakası açılmamış kesin bulgular"
+                description={`Tüm aylar · son analiz · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay · toplam etki ${formatTL(queueLoss)}`}
+              />
+              <CertainList items={d.certainQueue.slice(0, 5)} />
+              {d.certainQueue.length > 5 ? (
+                <details className="group border-t border-line">
+                  <summary className="cursor-pointer list-none px-4 py-2.5 text-[12.5px] font-medium text-brand-600 hover:bg-surface-2 sm:px-5">
+                    <span className="group-open:hidden">Tümünü göster ({d.certainQueue.length - 5} mağaza-ay daha)</span>
+                    <span className="hidden group-open:inline">Kısalt</span>
+                  </summary>
+                  <CertainList items={d.certainQueue.slice(5)} />
+                </details>
+              ) : null}
             </Card>
           ) : null}
           <Card>
@@ -366,5 +365,39 @@ export default async function PanelPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+type CertainRow = { unit_id: number; brand: string; unit_code: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number };
+
+/** Kesin bulgu kuyruğu: mağaza-ay başına tek satır, kurallar kod olarak yan yana. */
+function CertainList({ items }: { items: CertainRow[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {items.map((q) => (
+        <li key={`${q.unit_id}-${q.month}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
+          <span className="mt-0.5 flex flex-wrap gap-1">
+            {q.rule_codes.map((c) => (
+              <span key={c} className="code rounded-[3px] border border-critical px-1 text-[11.5px] text-critical">
+                {c}
+              </span>
+            ))}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="text-[13px] font-medium text-ink">
+              {q.brand} <span className="code text-[11.5px] text-ink-3">{q.unit_code}</span> · {formatMonth(q.month)}
+            </span>
+            <span className="block text-[12.5px] text-ink-3">
+              {q.message}
+              {q.finding_count > 1 ? ` · +${q.finding_count - 1} bulgu daha` : ""}
+            </span>
+          </span>
+          <span className="num text-[12.5px] text-ink-2">{formatTL(q.rent_loss)}</span>
+          <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">
+            Vaka aç
+          </LinkButton>
+        </li>
+      ))}
+    </ul>
   );
 }

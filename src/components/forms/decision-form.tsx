@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import type { ReactNode } from "react";
+import { useKeepForm } from "./use-keep-form";
 import { AlertOctagon, CheckCircle2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import type { FormState } from "./action-form";
@@ -14,7 +15,10 @@ export function DecisionForm({
   approveValue = "onaylandi",
   rejectValue = "reddedildi",
   notePlaceholder = "Not (ret için zorunlu)",
+  extra,
 }: {
+  /** Onaydan önce gösterilen ek alan (ör. teyit kutusu). */
+  extra?: ReactNode;
   action: (s: FormState, f: FormData) => Promise<FormState>;
   hidden: Record<string, string | number>;
   approveLabel?: string;
@@ -23,7 +27,7 @@ export function DecisionForm({
   rejectValue?: string;
   notePlaceholder?: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const { state, onSubmit, pending, ref } = useKeepForm(action, {} as FormState);
   if (state.ok) {
     return (
       <p role="status" className="flex items-center gap-1.5 text-[13px] text-good">
@@ -32,10 +36,11 @@ export function DecisionForm({
     );
   }
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form ref={ref} onSubmit={onSubmit} aria-busy={pending} className="flex flex-wrap items-center gap-2">
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
+      {extra ? <div className="w-full">{extra}</div> : null}
       <input
         name="note"
         placeholder={notePlaceholder}

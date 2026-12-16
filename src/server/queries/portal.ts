@@ -185,7 +185,9 @@ export async function getIngestBatches(user: AuthUser) {
   return withScope(user.scope, (tx) =>
     rows<{ id: number; file_name: string | null; status: string; row_count: number; valid_count: number; error_count: number; errors: { row: number; field?: string; message: string }[]; created_at: Date; decided_at: Date | null }>(
       tx,
-      sql`select id, file_name, status::text, row_count, valid_count, error_count, errors, created_at, decided_at from ingest_batches where source = 'excel' order by id desc limit 15`,
+      // Mağaza kullanıcısı kiracının diğer mağazalarına ait toplu yüklemeleri görmez: yalnız kendi yüklediklerini.
+      sql`select id, file_name, status::text, row_count, valid_count, error_count, errors, created_at, decided_at from ingest_batches
+          where source = 'excel' ${user.role === "kiraci_magaza" ? sql`and created_by = ${user.id}` : sql``} order by id desc limit 15`,
     ),
   );
 }

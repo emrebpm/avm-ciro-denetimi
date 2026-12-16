@@ -92,6 +92,13 @@
       "when": 1797550000000,
       "tag": "0014_saha_kanitlari",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797560000000,
+      "tag": "0015_tahakkuk_defteri",
+      "breakpoints": true
     }
   ]
 }

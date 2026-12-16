@@ -13,6 +13,7 @@ import { MODEL_VERSION } from "@/domain/forecast/models";
 import { buildPanel, modelSummary, rollingPanelForecasts } from "@/domain/forecast/regression";
 import { computeStatTests } from "./stat-tests";
 import { reconciliationFindings } from "./reconciliation";
+import { omnichannelFindings } from "./omnichannel";
 import type {
   ActivityRow,
   AnalysisInput,
@@ -361,7 +362,7 @@ async function loadRegressionExtras(db: AnyDb, orgId: number) {
 
 /**
  * Saha testleri ve belge mutabakatından risk skoruna giren bulgular:
- * R31 gizli müşteride kesin bulgu, R32 tam gün gözlemine göre düşük beyan, R33/R34 belge mutabakatı.
+ * R31 gizli müşteride kesin bulgu, R32 tam gün gözlemine göre düşük beyan, R33/R34 belge mutabakatı, R50 omnikanal.
  */
 async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMonth: string; toMonth: string; lastDataDate: string }) {
   const out = new Map<number, Map<string, ExternalFinding[]>>();
@@ -391,5 +392,7 @@ async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMo
   }
   const rec = await reconciliationFindings(db, mallIds, { from: opts.fromMonth, to: opts.toMonth, lastDataDate: opts.lastDataDate });
   for (const [unitId, byMonth] of rec) for (const [month, list] of byMonth) for (const f of list) add(unitId, month, f);
+  // R50: omnikanal mutabakatında beyan dışında kalan, sözleşmeye göre ciroya dahil kanal satışı.
+  for (const o of await omnichannelFindings(db, mallIds, opts.fromMonth, opts.toMonth)) add(o.unitId, o.month, o.finding);
   return out;
 }

@@ -24,7 +24,7 @@ import { runAndStoreAnalysis, type AnyDb } from "../../src/server/services/analy
 import { CATEGORIES, DEMO_PASSWORD, MALLS, TENANTS, type CategorySpec, type Scenario } from "./catalog";
 import { buildCalendar, type CalendarEvent } from "./calendar";
 import { DEMO_DATA_VERSION } from "./version";
-import { seedExtras } from "./ekler";
+import { seedChannelSales, seedExtras } from "./ekler";
 import { seedAuditTests, seedObservations } from "./denetim-testleri";
 
 
@@ -685,6 +685,10 @@ async function main() {
   console.log("• Saha testleri ve belge mutabakatı örnekleri oluşturuluyor…");
   const auditTests = await seedAuditTests(sqlc, TODAY);
   if (auditTests) console.log(`  ${auditTests.ziyaret} gizli müşteri ziyareti, ${auditTests.gorusme} görüşme, ${auditTests.belge} belge, ${auditTests.banka} banka satırı`);
+
+  // Omnikanal dökümü analizden önce girilir: R50 (beyan dışında kalan kanal satışı) denetim masasına ve risk skoruna girsin.
+  const channelRows = await seedChannelSales(sqlc, TODAY);
+  if (channelRows) console.log(`  ${channelRows.toLocaleString("tr-TR")} omnikanal satış satırı`);
 
   console.log("• Tahmin, kural ve risk analizi çalıştırılıyor…");
   const db = drizzle(sqlc, { schema, casing: "snake_case" }) as unknown as AnyDb;

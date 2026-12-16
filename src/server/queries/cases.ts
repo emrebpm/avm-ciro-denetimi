@@ -4,6 +4,7 @@ import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import type { RiskExplanation } from "@/db/schema";
 import { latestRun, mallIn, one, rows } from "./common";
+import { documentedGap } from "@/server/services/cases";
 
 export type CaseRow = {
   id: number;
@@ -67,9 +68,9 @@ export async function getCase(user: AuthUser, id: number) {
       sql`select e.id, e.kind, e.body, e.data, e.created_at, u.name as author, u.role::text as author_role
           from case_events e left join users u on u.id = e.created_by where e.case_id = ${id} order by e.created_at, e.id`,
     );
-    const docs = await rows<{ id: number; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null }>(
+    const docs = await rows<{ id: number; items: string[]; message: string; due_date: string; status: string; response_text: string | null; responded_at: Date | null; item_files: Record<string, number[]> | null }>(
       tx,
-      sql`select id, items, message, due_date::text, status, response_text, responded_at from document_requests where case_id = ${id} order by created_at`,
+      sql`select id, items, message, due_date::text, status, response_text, responded_at, item_files from document_requests where case_id = ${id} order by created_at`,
     );
     const run = await latestRun(tx, user.orgId);
     const risk = run
@@ -86,11 +87,30 @@ export async function getCase(user: AuthUser, id: number) {
       sql`select kind::text, count(*)::int as n, sum(net_total)::float8 as net, sum(card_total)::float8 as card from evidence
           where unit_id = ${c.unit_id} and business_date between ${c.month} and (${c.month_to}::date + interval '1 month - 1 day') group by kind`,
     );
-    const accrual = await one<{ id: number; status: string; additional_rent: number; turnover: number }>(
+    const accrualList = await rows<{ id: number; status: string; kind: string; period_start: string; period_end: string; additional_rent: number; turnover: number; origin: string | null; note: string | null }>(
       tx,
-      sql`select id, status::text, additional_rent::float8, turnover::float8 from accruals where case_id = ${id} limit 1`,
+      sql`select id, status::text, kind::text, period_start::text, period_end::text, additional_rent::float8, turnover::float8, origin, note from accruals where case_id = ${id} order by period_start, id`,
     );
-    return { c, events, docs, risk, evidence: evidenceRows, accrual };
+    const live = accrualList.filter((a) => a.status !== "iptal");
+    const accrual = live.length
+      ? { id: live[0].id, status: live.some((a) => a.status === "taslak") ? "taslak" : live[0].status, additional_rent: live.reduce((t, a) => t + a.additional_rent, 0), turnover: live.reduce((t, a) => t + a.turnover, 0) }
+      : null;
+    // Telefon saha formu: vakaya bağlı ya da vaka döneminde aynı mağazada alınan kayıtlar zaman çizelgesine girer.
+    const field = await rows<{ id: number; kind: string; captured_at: string; note: string | null; photo_count: number; distance_m: number | null; case_id: number | null; checklist: Record<string, string>; author: string | null }>(
+      tx,
+      sql`select f.id, f.kind, f.captured_at::text, f.note, f.photo_count, f.distance_m, f.case_id, f.checklist, u.name as author
+          from field_evidence f left join users u on u.id = f.created_by
+          where f.case_id = ${id} or (f.unit_id = ${c.unit_id} and f.case_id is null and (f.captured_at at time zone 'Europe/Istanbul')::date between ${c.month} and (${c.month_to}::date + interval '2 month'))
+          order by f.captured_at`,
+    );
+    const documented = await documentedGap(tx, { unitId: c.unit_id, month: c.month, monthTo: c.month_to });
+    // Belge mutabakatına yüklenen muhasebe, banka ve franchise belgeleri (bulgunun dayanağı vakada görünür).
+    const auditDocs = await rows<{ id: number; kind: string; period_start: string; period_end: string; amount: number; vat_included: boolean; file_name: string | null; file_id: number | null; counterparty: string | null }>(
+      tx,
+      sql`select id, kind, period_start::text, period_end::text, amount::float8, vat_included, file_name, file_id, counterparty from audit_documents
+          where unit_id = ${c.unit_id} and period_start <= (${c.month_to}::date + interval '1 month - 1 day') and period_end >= ${c.month} order by period_start, kind`,
+    );
+    return { c, events, docs, risk, evidence: evidenceRows, accrual, accruals: accrualList, field, documented, auditDocs };
   });
 }
 

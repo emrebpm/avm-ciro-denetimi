@@ -128,7 +128,21 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
                         })}
                       </tbody>
                     </table>
-                    {c.status === "beklemede" && canDecide ? <DecisionForm action={decideCorrection} hidden={{ id: c.id }} /> : null}
+                    {c.status === "beklemede" ? <CorrectionContext c={c} /> : null}
+                    {c.status === "beklemede" && canDecide ? (
+                      <DecisionForm
+                        action={decideCorrection}
+                        hidden={{ id: c.id }}
+                        extra={
+                          Number(c.requested.net ?? c.current.net) < Number(c.current.net) ? (
+                            <label className="flex items-start gap-2 text-[12.5px] text-ink-2">
+                              <input type="checkbox" name="teyitAzalis" className="mt-0.5" />
+                              <span>Ciroyu azaltan düzeltme: dayanak belgeyi ve dönemin Z raporu toplamını kontrol ettim.</span>
+                            </label>
+                          ) : null
+                        }
+                      />
+                    ) : null}
                     {c.status === "beklemede" && !canDecide ? <p className="text-[12px] text-ink-3">Onay yetkisi finans rolündedir.</p> : null}
                   </div>
                 </li>
@@ -138,5 +152,38 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
         </Card>
       )}
     </>
+  );
+}
+
+/** Düzeltme onayının bağlamı: Z ve POS toplamı, açık vaka ve tahakkuk durumu (onaydan önce görülür). */
+function CorrectionContext({ c }: { c: import("@/server/queries/sales").CorrectionRow }) {
+  const newNet = Number(c.requested.net ?? c.current.net);
+  const curNet = Number(c.current.net);
+  const belowZ = c.z_net != null && newNet < c.z_net - Math.max(500, c.z_net * 0.005);
+  const decreasing = newNet < curNet;
+  return (
+    <div className="space-y-1 rounded-[3px] border border-line bg-surface-2 px-3 py-2 text-[12.5px]">
+      <p className="text-ink-2">
+        Z raporu toplamı (KDV hariç): <span className="num font-medium text-ink">{c.z_net != null ? formatTL(c.z_net, 0) : "yok"}</span>
+        {c.z_net != null ? <span className="text-ink-3"> · {c.z_days} gün</span> : null}
+        {" · "}Banka POS (KDV dahil): <span className="num font-medium text-ink">{c.pos_card != null ? formatTL(c.pos_card, 0) : "yok"}</span>
+      </p>
+      {belowZ ? <p className="font-medium text-critical">İstenen net ciro Z raporu toplamının {formatTL((c.z_net ?? 0) - newNet, 0)} altında: onaylanırsa analiz bu beyanı kesin bulgu (R02) sayar.</p> : null}
+      {decreasing && !c.attachment_name ? <p className="font-medium text-critical">Ciroyu azaltan talepte dayanak belge yok: onaylanamaz.</p> : null}
+      {c.open_case_id ? (
+        <p className="font-medium text-warn">
+          Bu dönem için açık vaka var:{" "}
+          <a href={`/vakalar/${c.open_case_id}`} className="underline underline-offset-2">
+            vaka #{c.open_case_id}
+          </a>
+          . Kararı vakayla birlikte verin.
+        </p>
+      ) : null}
+      {c.accrual_status && c.accrual_status !== "taslak" ? (
+        <p className="text-ink-2">Tahakkuk {c.accrual_status === "aktarildi" ? "ERP'ye aktarılmış" : "onaylı"}: onayda fark, artı ya da eksi düzeltme kaydı olarak finans onayına gider.</p>
+      ) : c.accrual_status === "taslak" ? (
+        <p className="text-ink-3">Tahakkuk taslak: onayda yeni tutarla yeniden hesaplanır.</p>
+      ) : null}
+    </div>
   );
 }

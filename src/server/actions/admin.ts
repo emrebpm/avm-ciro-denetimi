@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { rules, users } from "@/db/schema";
-import { withScope } from "@/db/scoped";
+import { withScope, type Tx } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { formatNumber } from "@/lib/format";
@@ -80,19 +80,55 @@ export async function createUser(_p: AdminState, formData: FormData): Promise<Ad
   const v = parsed.data;
   const tenantRole = isTenantRole(v.role as Role);
   if (tenantRole && !v.tenantId) return { error: "Kiracı rolü için kiracı seçin" };
-  const mallIds = v.mallId && v.mallId !== "tum" ? [Number(v.mallId)] : null;
+  const storeRole = v.role === "kiraci_magaza";
+  const unitIds = storeRole ? formData.getAll("unitIds").map((x) => toId(x)).filter((x): x is number => !!x) : [];
+  if (storeRole && !unitIds.length) return { error: "Mağaza kullanıcısına en az bir mağaza atayın" };
+  let mallIds = v.mallId && v.mallId !== "tum" ? [Number(v.mallId)] : null;
   if (mallIds && !admin.mallIds.includes(mallIds[0])) return { error: "AVM yetkisi yok" };
   const password = `Gc-${randomBytes(6).toString("base64url")}!`;
   return withScope(admin.scope, async (tx) => {
     const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, v.email)).limit(1);
     if (exists) return { error: "Bu e-posta ile kullanıcı var" };
+    if (storeRole) {
+      const check = await tenantUnits(tx, v.tenantId!, unitIds, admin.mallIds);
+      if ("error" in check) return check;
+      mallIds = check.mallIds;
+    }
     const [u] = await tx
       .insert(users)
-      .values({ orgId: admin.orgId, email: v.email, name: v.name, title: v.title || null, role: v.role, tenantId: tenantRole ? v.tenantId! : null, mallIds, passwordHash: await bcrypt.hash(password, 10) })
+      .values({ orgId: admin.orgId, email: v.email, name: v.name, title: v.title || null, role: v.role, tenantId: tenantRole ? v.tenantId! : null, mallIds, unitIds: storeRole ? unitIds : null, passwordHash: await bcrypt.hash(password, 10) })
       .returning({ id: users.id });
-    await audit(tx, admin, { action: "kullanici.olustur", entity: "users", entityId: u.id, after: { email: v.email, role: v.role, tenantId: v.tenantId ?? null, mallIds } });
+    await audit(tx, admin, { action: "kullanici.olustur", entity: "users", entityId: u.id, after: { email: v.email, role: v.role, tenantId: v.tenantId ?? null, mallIds, unitIds: storeRole ? unitIds : null } });
     revalidatePath("/yonetim/kullanicilar");
     return { ok: true, password, message: `${v.email} oluşturuldu. Kullanıcı ilk girişte geçici şifreyi Hesabım sayfasından değiştirmeli.` };
+  });
+}
+
+/** Seçilen birimlerin kiracının yetkili AVM'lerdeki sözleşmeli mağazaları olduğunu doğrular; mağazaların AVM'lerini döndürür. */
+async function tenantUnits(tx: Tx, tenantId: number, unitIds: number[], allowedMalls: number[]): Promise<{ mallIds: number[] } | { error: string }> {
+  const ok = await tx.execute(sql`select distinct l.unit_id, l.mall_id from leases l
+    where l.tenant_id = ${tenantId} and l.unit_id = any(${unitIds}::int[]) and l.mall_id = any(${allowedMalls}::int[])`);
+  const found = new Set(ok.map((r) => Number(r.unit_id)));
+  if (unitIds.some((id) => !found.has(id))) return { error: "Seçilen mağazalardan biri bu kiracıya ait değil ya da AVM yetkiniz dışında" };
+  return { mallIds: [...new Set(ok.map((r) => Number(r.mall_id)))] };
+}
+
+/** Mevcut mağaza kullanıcısının mağaza atamasını değiştirir; açık oturumları kapanır ki yeni kapsam hemen geçerli olsun. */
+export async function setUserUnits(_p: AdminState, formData: FormData): Promise<AdminState> {
+  const admin = await requirePermission("kullanici.yonet");
+  const id = toId(formData.get("id")) ?? 0;
+  const unitIds = formData.getAll("unitIds").map((x) => toId(x)).filter((x): x is number => !!x);
+  if (!unitIds.length) return { error: "En az bir mağaza seçin" };
+  return withScope(admin.scope, async (tx) => {
+    const [u] = await tx.select({ id: users.id, role: users.role, tenantId: users.tenantId, unitIds: users.unitIds, email: users.email }).from(users).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).limit(1);
+    if (!u || u.role !== "kiraci_magaza" || !u.tenantId) return { error: "Yalnız mağaza kullanıcısına mağaza atanır" };
+    const check = await tenantUnits(tx, u.tenantId, unitIds, admin.mallIds);
+    if ("error" in check) return check;
+    await tx.update(users).set({ unitIds, mallIds: check.mallIds }).where(eq(users.id, id));
+    await tx.execute(sql`delete from sessions where user_id = ${id}`);
+    await audit(tx, admin, { action: "kullanici.magaza_ata", entity: "users", entityId: id, before: { unitIds: u.unitIds }, after: { email: u.email, unitIds } });
+    revalidatePath("/yonetim/kullanicilar");
+    return { ok: true, message: `${u.email}: ${unitIds.length} mağaza atandı` };
   });
 }
 

@@ -78,6 +78,8 @@ export async function requestCorrection(_p: PortalState, formData: FormData): Pr
     const requested: Record<string, number> = {};
     for (const k of Object.keys(next)) if (Math.abs(next[k] - cur[k]) >= 0.005) requested[k] = next[k];
     if (!Object.keys(requested).length) return { error: "Değişiklik yok" };
+    // Ciroyu azaltan düzeltme kira matrahını düşürür: dayanak belge (Z raporu, mali hafıza, fatura) zorunludur.
+    if (requested.net != null && requested.net < cur.net && !file) return { error: "Ciroyu azaltan düzeltme için dayanak belge ekleyin (Z raporu, mali hafıza raporu ya da iade faturası)." };
     const stored = file ? await storeFile(tx, { mallId: d.mallId, tenantId: d.tenantId, unitId: d.unitId, userId: user.id }, file) : null;
     const [c] = await tx
       .insert(correctionRequests)

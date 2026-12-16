@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
-import { latestRun, one, rows } from "./common";
+import { latestRun, mallIn, one, rows } from "./common";
 
 export async function getRules(user: AuthUser) {
   return withScope(user.scope, async (tx) => {
@@ -63,13 +63,20 @@ export async function getModelValidation(user: AuthUser) {
 
 export async function getUsers(user: AuthUser) {
   return withScope(user.scope, async (tx) => {
-    const list = await rows<{ id: number; name: string; email: string; title: string | null; role: string; tenant: string | null; mall_ids: number[] | null; is_active: boolean; last_login_at: Date | null; mfa_enabled: boolean }>(
+    const list = await rows<{ id: number; name: string; email: string; title: string | null; role: string; tenant_id: number | null; tenant: string | null; mall_ids: number[] | null; unit_ids: number[] | null; is_active: boolean; last_login_at: Date | null; mfa_enabled: boolean }>(
       tx,
-      sql`select u.id, u.name, u.email, u.title, u.role::text, t.legal_name as tenant, u.mall_ids, u.is_active, u.last_login_at, u.mfa_enabled
+      sql`select u.id, u.name, u.email, u.title, u.role::text, u.tenant_id, t.legal_name as tenant, u.mall_ids, u.unit_ids, u.is_active, u.last_login_at, u.mfa_enabled
           from users u left join tenants t on t.id = u.tenant_id where u.org_id = ${user.orgId} order by u.is_active desc, u.role, u.name`,
     );
     const tenants = await rows<{ id: number; name: string }>(tx, sql`select id, legal_name as name from tenants where org_id = ${user.orgId} order by 2`);
-    return { list, tenants };
+    // Mağaza ataması için: kiracının yetkili AVM'lerdeki güncel sözleşmeli birimleri.
+    const units = await rows<{ id: number; tenant_id: number; label: string }>(
+      tx,
+      sql`select distinct on (u.id) u.id, l.tenant_id, (m.name || ' · ' || u.code || ' · ' || b.name) as label
+          from leases l join units u on u.id = l.unit_id join malls m on m.id = l.mall_id join brands b on b.id = l.brand_id
+          where ${mallIn("l.mall_id", user.mallIds)} order by u.id, l.start_date desc`,
+    );
+    return { list, tenants, units };
   });
 }
 

@@ -75,8 +75,8 @@ export const caseStatusEnum = pgEnum("vaka_durumu", [
 ]);
 export const caseDecisionEnum = pgEnum("vaka_karari", ["dogrulandi", "kismen_dogrulandi", "dogrulanmadi"]);
 export const caseOriginEnum = pgEnum("vaka_kaynagi", ["risk_skoru", "rastgele_orneklem", "manuel"]);
-export const accrualKindEnum = pgEnum("tahakkuk_turu", ["aylik", "yil_sonu", "denetim_farki"]);
-export const accrualStatusEnum = pgEnum("tahakkuk_durumu", ["taslak", "onaylandi", "aktarildi"]);
+export const accrualKindEnum = pgEnum("tahakkuk_turu", ["aylik", "yil_sonu", "denetim_farki", "duzeltme"]);
+export const accrualStatusEnum = pgEnum("tahakkuk_durumu", ["taslak", "onaylandi", "aktarildi", "iptal"]);
 export const ingestSourceEnum = pgEnum("alim_kaynagi", ["excel", "api_okc", "api_pos", "belge_yukleme"]);
 export const ingestStatusEnum = pgEnum("alim_durumu", ["onizleme", "onaylandi", "reddedildi", "hatali", "islendi"]);
 export const correctionStatusEnum = pgEnum("duzeltme_durumu", ["beklemede", "onaylandi", "reddedildi"]);
@@ -319,6 +319,8 @@ export const declarations = pgTable(
     isCurrent: boolean("is_current").notNull().default(true),
     isLate: boolean("is_late").notNull().default(false),
     submittedAt: ts("submitted_at").notNull().defaultNow(),
+    /** İlk gönderim anı: düzeltme sürümlerinde de değişmez (zamanında beyan göstergesi, göç 0015). */
+    firstSubmittedAt: ts("first_submitted_at"),
     submittedBy: integer("submitted_by"),
     batchId: integer("batch_id"),
     note: text("note"),
@@ -651,8 +653,11 @@ export const documentRequests = pgTable("document_requests", {
   items: jsonb("items").$type<string[]>().notNull(),
   message: text("message").notNull(),
   dueDate: day("due_date").notNull(),
-  status: text("status").notNull().default("beklemede"), // beklemede | yanitlandi
+  status: text("status").notNull().default("beklemede"), // beklemede | kismen | yanitlandi | kapandi
   responseText: text("response_text"),
+  /** Kalem → yüklenen dosya kimlikleri (göç 0015). */
+  itemFiles: jsonb("item_files").$type<Record<string, number[]>>(),
+  closedAt: ts("closed_at"),
   respondedAt: ts("responded_at"),
   respondedBy: integer("responded_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
@@ -709,8 +714,21 @@ export const accruals = pgTable(
     approvedBy: integer("approved_by"),
     approvedAt: ts("approved_at"),
     exportedAt: ts("exported_at"),
+    // Tahakkuk defteri (göç 0015)
+    /** beyan | duzeltme | vaka | mutabakat | ters_kayit | yil_sonu | yeniden_hesap (boş: eski kayıt). */
+    origin: text("origin"),
+    /** Ters kayıt ve beyan düzeltmesi farkının bağlı olduğu özgün tahakkuk. */
+    refAccrualId: integer("ref_accrual_id"),
+    note: text("note"),
+    createdAt: ts("created_at").defaultNow(),
+    cancelledBy: integer("cancelled_by"),
+    cancelledAt: ts("cancelled_at"),
+    erpBatchId: integer("erp_batch_id"),
   },
-  (t) => [uniqueIndex("accruals_uq").on(t.leaseId, t.kind, t.periodStart, t.caseId)],
+  (t) => [
+    uniqueIndex("accruals_donem_uq").on(t.leaseId, t.kind, t.periodStart).where(sql`${t.kind} in ('aylik', 'yil_sonu')`),
+    index("accruals_lease_period_idx").on(t.leaseId, t.periodStart),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -1192,4 +1210,38 @@ export const fieldEvidencePhotos = pgTable(
     receivedAt: ts("received_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("field_evidence_photos_uq").on(t.evidenceId, t.sha256)],
+);
+
+/* ------------------------------------------------------------------ */
+/* ERP partisi (göç 0015)                                              */
+/* ------------------------------------------------------------------ */
+
+/** İndirme anında sabitlenen ERP dosyası: satırlar, tutar ve SHA-256 özeti; durum adımları ve alıcı işlem numarası. */
+export const erpBatches = pgTable(
+  "erp_batches",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull(),
+    mallId: integer("mall_id").notNull(),
+    ref: text("ref").notNull(),
+    kind: text("kind").notNull(),
+    period: text("period"),
+    accrualIds: integer("accrual_ids").array().notNull(),
+    rowCount: integer("row_count").notNull(),
+    total: numeric("total", { precision: 16, scale: 2, mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    content: text("content").notNull(),
+    /** hazir | iletildi | kabul | kismi | ret | iptal */
+    status: text("status").notNull().default("hazir"),
+    receiverRef: text("receiver_ref"),
+    rejectedIds: integer("rejected_ids").array(),
+    note: text("note"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    sentBy: integer("sent_by"),
+    sentAt: ts("sent_at"),
+    decidedBy: integer("decided_by"),
+    decidedAt: ts("decided_at"),
+  },
+  (t) => [uniqueIndex("erp_batches_ref_idx").on(t.ref)],
 );

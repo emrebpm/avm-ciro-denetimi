@@ -10,20 +10,20 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { CreateUserForm } from "@/components/forms/create-user-form";
+import { CreateUserForm, UserUnitsForm } from "@/components/forms/create-user-form";
 import { ResetPasswordButton } from "@/components/forms/reset-password-button";
 
 export const metadata = { title: "Kullanıcılar" };
 
 export default async function UsersPage() {
   const user = await requirePermission("kullanici.yonet");
-  const { list, tenants } = await getUsers(user);
+  const { list, tenants, units } = await getUsers(user);
   const malls = await getUserMalls(user);
   const mallName = new Map(malls.map((m) => [m.id, m.name]));
   return (
     <>
       <PageHeader title="Kullanıcılar" />
-      <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+      <div className="grid gap-4 2xl:grid-cols-[1fr_360px]">
         <Card>
           <TableWrap>
             <Table>
@@ -49,9 +49,12 @@ export default async function UsersPage() {
                     <TD>
                       <Badge tone={u.role.startsWith("kiraci") || u.role === "dis_denetci" ? "neutral" : "brand"}>{ROLE_LABELS[u.role as Role]}</Badge>
                     </TD>
-                    <TD className="text-[12.5px] text-ink-2">{u.tenant ?? (u.mall_ids?.length ? u.mall_ids.map((i) => mallName.get(i) ?? i).join(", ") : "Tüm AVM'ler")}</TD>
+                    <TD className="min-w-[200px] text-[12.5px] text-ink-2">
+                      {u.tenant ?? (u.mall_ids?.length ? u.mall_ids.map((i) => mallName.get(i) ?? i).join(", ") : "Tüm AVM'ler")}
+                      {u.role === "kiraci_magaza" && u.tenant_id ? <UserUnitsForm id={u.id} units={units.filter((x) => x.tenant_id === u.tenant_id)} selected={u.unit_ids ?? []} /> : null}
+                    </TD>
                     <TD className="whitespace-nowrap text-ink-2">{formatDateTime(u.last_login_at)}</TD>
-                    <TD className="text-right">
+                    <TD className="whitespace-nowrap text-right">
                       {u.id !== user.id ? (
                         <div className="flex items-center justify-end gap-1">
                           {u.is_active ? <ResetPasswordButton id={u.id} /> : null}
@@ -71,11 +74,12 @@ export default async function UsersPage() {
             </Table>
           </TableWrap>
         </Card>
-        <div className="space-y-4">
+        {/* 1366 px ve altında form tablonun üstünde, güvenlik notuyla yan yana; tablo tam genişlikte kalır. */}
+        <div className="order-first grid content-start gap-4 md:grid-cols-2 2xl:order-none 2xl:grid-cols-1">
           <Card>
             <CardHeader title="Yeni kullanıcı" />
             <CardBody>
-              <CreateUserForm tenants={tenants} malls={malls.map((m) => ({ id: m.id, name: m.name }))} />
+              <CreateUserForm tenants={tenants} units={units} malls={malls.map((m) => ({ id: m.id, name: m.name }))} />
             </CardBody>
           </Card>
           <Callout title="Güvenlik">

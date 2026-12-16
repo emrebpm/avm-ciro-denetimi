@@ -1,4 +1,5 @@
 import "server-only";
+import { syncAfterDeclaration } from "./accruals";
 import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -409,6 +410,10 @@ async function applyAll(tx: Tx, user: AuthUser, p: ParsedWorkbook, report: Impor
   }
   for (let i = 0; i < toInsert.length; i += 500) {
     await tx.insert(rawRecords).values(raws.slice(i, i + 500));
-    await tx.insert(declarations).values(toInsert.slice(i, i + 500));
+    await tx.insert(declarations).values(toInsert.slice(i, i + 500).map((d) => ({ ...d, firstSubmittedAt: d.submittedAt })));
   }
+  // Tahakkuk defteri: son üç kapanmış ayın beyanları taslak tahakkuk kurar. Daha eski dönemler genellikle önceki sistemde
+  // faturalanmıştır; gerekirse Ciro kirası ekranındaki "Dönemi yeniden hesapla" ile kurulur.
+  const recent = addMonths(today, -3).slice(0, 7) + "-01";
+  for (const d of toInsert) if (d.periodStart >= recent || d.periodType === "yillik") await syncAfterDeclaration(tx, d.leaseId, d.periodType ?? "aylik", d.periodStart, "beyan");
 }

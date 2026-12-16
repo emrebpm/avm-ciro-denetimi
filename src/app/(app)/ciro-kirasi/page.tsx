@@ -1,10 +1,13 @@
 import Link from "next/link";
-import { Download } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
-import { getAccruals } from "@/server/queries/rent";
-import { approveAccruals, markExported } from "@/server/actions/rent";
+import { ACCRUAL_KINDS, getAccruals, getErpBatches, type AccrualKind } from "@/server/queries/rent";
+import { approveAccruals, prepareErpBatch, recalcMonth, rejectAccrual, reverseAccrualAction, updateErpBatch } from "@/server/actions/rent";
+import { billable } from "@/server/services/accruals";
+import { ERP_STATUS_LABELS } from "@/server/services/erp";
+import { ApproveBox, BatchStep, RowActions } from "@/components/forms/rent-forms";
+import { addMonths, todayIstanbul } from "@/lib/dates";
 import { formatDate, formatDateTime, formatMonth, formatTL, formatTLCompact } from "@/lib/format";
 import { param, type SearchParams } from "@/lib/utils";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
@@ -14,7 +17,6 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { LinkButton } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { ActionForm } from "@/components/forms/action-form";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
@@ -23,38 +25,34 @@ import { describePenalty } from "@/domain/penalty";
 
 export const metadata = { title: "Ciro kirası" };
 
-type Kind = "aylik" | "yil_sonu" | "denetim_farki";
+const KIND_LABEL: Record<AccrualKind, string> = { aylik: "aylık", yil_sonu: "yıl sonu", denetim_farki: "denetim farkları", duzeltme: "düzeltme ve ters kayıt" };
+const ORIGIN_LABEL: Record<string, string> = { beyan: "beyandan", duzeltme: "beyan düzeltmesi", vaka: "vaka kararı", mutabakat: "belge mutabakatı", ters_kayit: "ters kayıt", yil_sonu: "yıl sonu", yeniden_hesap: "yeniden hesap" };
 
 export default async function RentPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("kira.gor");
   const sp = await searchParams;
-  const kind = (["aylik", "yil_sonu", "denetim_farki"].includes(param(sp, "tur") ?? "") ? param(sp, "tur") : "aylik") as Kind;
+  const kind = (ACCRUAL_KINDS.includes((param(sp, "tur") ?? "") as AccrualKind) ? param(sp, "tur") : "aylik") as AccrualKind;
   const { ids } = await getSelectedMallIds(user);
-  const { months, month, list, totals, exports } = await getAccruals(user, ids, kind, param(sp, "ay"));
+  const { months, month, list, totals } = await getAccruals(user, ids, kind, param(sp, "ay"));
   const canApprove = can(user.role, "kira.onayla");
+  const canSeeCase = can(user.role, "denetim.gor") || canApprove;
+  const batches = canApprove ? await getErpBatches(user, ids, kind) : [];
   const overMin = list.filter((a) => a.additional_rent > 0).length;
   const missing = list.filter((a) => a.declaration_missing && a.status === "taslak");
   const openCaseDrafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing && a.open_case_id);
-  const scopeLabel = `${[...new Set(list.map((a) => a.mall))].join(", ") || "Seçili AVM'ler"} · ${kind === "aylik" && month ? formatMonth(month) : kind === "yil_sonu" ? "yıl sonu" : "denetim farkları"}`;
-  const erpHref = `/api/erp?tur=${kind}${month ? `&ay=${month}` : ""}`;
+  const scopeLabel = `${[...new Set(list.map((a) => a.mall))].join(", ") || "Seçili AVM'ler"} · ${kind === "aylik" && month ? formatMonth(month) : KIND_LABEL[kind]}`;
   const penalized = list.filter((a) => a.penalty && (a.penalty.amount == null || a.penalty.amount > 0));
   const penaltySum = penalized.reduce((s, a) => s + (a.penalty?.amount ?? 0), 0);
+  const yearlyRows = list.filter((a) => a.reconciliation === "yillik" && a.kind === "aylik" && !a.declaration_missing);
+  const carried = yearlyRows.reduce((s, a) => s + Math.max(0, a.turnover_rent - a.min_rent), 0);
+  const lastClosed = `${addMonths(todayIstanbul(), -1).slice(0, 7)}-01`;
+  const recalcMonths = [...new Set([lastClosed, ...months])].sort().reverse().slice(0, 13);
 
   return (
     <>
       <PageHeader
         title="Ciro kirası"
-        actions={
-          canApprove ? (
-            totals.approved > 0 ? (
-              <LinkButton href={erpHref} prefetch={false}>
-                <Download className="size-4" aria-hidden /> ERP dosyasını indir ({totals.approved})
-              </LinkButton>
-            ) : (
-              <span className="text-[12.5px] text-ink-3">Aktarılacak onaylı kayıt yok</span>
-            )
-          ) : null
-        }
+        description="Tahakkuk defteri: beyan, düzeltme, yıl sonu, vaka ve belge mutabakatı aynı kayda yazılır. Onaylı kayıt değişmez; fark ayrı satır olur."
       />
       <LinkTabs
         active={kind}
@@ -62,86 +60,126 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           { key: "aylik", label: "Aylık tahakkuk", href: "?tur=aylik" },
           { key: "yil_sonu", label: "Yıl sonu mutabakatı", href: "?tur=yil_sonu" },
           { key: "denetim_farki", label: "Denetim farkları", href: "?tur=denetim_farki" },
+          { key: "duzeltme", label: "Düzeltme ve ters kayıt", href: "?tur=duzeltme" },
         ]}
       />
       {kind === "aylik" ? (
-        <FilterBar>
-          <ParamSelect name="ay" label="Dönem" value={month ?? ""} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
-        </FilterBar>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <FilterBar>
+            <ParamSelect name="ay" label="Dönem" value={month ?? ""} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
+          </FilterBar>
+          {canApprove ? (
+            <details className="group relative">
+              <summary className="cursor-pointer list-none text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">Dönemi yeniden hesapla</summary>
+              <div className="absolute right-0 z-20 mt-2 w-[340px] rounded-[3px] border border-line bg-surface p-4 shadow-[var(--shadow-pop)]">
+                <ActionForm action={recalcMonth} submitLabel="Yeniden hesapla" resetOnSuccess={false}>
+                  <input type="hidden" name="mallIds" value={ids.join(",")} />
+                  <label className="block text-[12.5px] text-ink-3">
+                    Kapanmış ay
+                    <select name="month" defaultValue={month ?? lastClosed} className="mt-1 h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[13px] text-ink">
+                      {recalcMonths.map((m) => (
+                        <option key={m} value={m}>
+                          {formatMonth(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-[12px] text-ink-3">Beyanı gelen taslaklar güncellenir, eksikler &quot;beyan bekleniyor&quot; olarak açılır. Onaylı kayda dokunulmaz: fark düzeltme satırı olur. Aralık seçilirse yıl sonu kaydı da kurulur.</p>
+                </ActionForm>
+              </div>
+            </details>
+          ) : null}
+        </div>
       ) : null}
       <StatGrid className="mb-4" cols={kind === "aylik" ? 5 : 4}>
-        <Stat label="Toplam ödenecek kira" explain={<HowCalc topic="ciro_kirasi" />} value={formatTLCompact(totals.payable)} hint={`${list.length} sözleşme${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
-        <Stat label="Asgari kiranın üstündeki ciro kirası" value={formatTLCompact(totals.extra)} hint={`${overMin} sözleşmede eşik aşıldı`} />
+        <Stat label="Toplam ödenecek kira" explain={<HowCalc topic="ciro_kirasi" />} value={formatTLCompact(totals.payable)} hint={`${totals.contracts} sözleşme · ${list.length} satır${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
+        <Stat
+          label={kind === "aylik" ? "Asgari kiranın üstündeki ciro kirası" : "Faturalanacak fark (işaretli)"}
+          value={formatTLCompact(totals.extra)}
+          hint={kind === "aylik" ? `${overMin} sözleşmede eşik aşıldı${carried > 0 ? ` · yıl sonuna devreden ${formatTLCompact(carried)}` : ""}` : "Yıl sonunda önceki faturalar düşülmüştür"}
+        />
         <Stat label="Onay bekleyen" value={String(totals.draft)} hint={totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar"} />
-        <Stat label="Onaylı, aktarılmamış · ERP'ye aktarılan" value={`${totals.approved} · ${totals.exported}`} hint={kind === "denetim_farki" ? "Tahsilat bilgisi ERP'den gelmez" : undefined} />
+        <Stat label="Onaylı · partide · ERP'de" value={`${totals.approved} · ${totals.inBatch} · ${totals.exported}`} hint={totals.approved ? `${formatTL(totals.approvedSum + totals.approvedPenalty)} partiye alınmayı bekliyor` : "Tahsilat bilgisi ERP'den gelir"} />
         {kind === "aylik" ? (
-          <Stat
-            label="Geç beyan cezası"
-            value={formatTLCompact(penaltySum)}
-            hint={penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok"}
-          />
+          <Stat label="Geç beyan cezası" value={formatTLCompact(penaltySum)} hint={penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok"} />
         ) : null}
       </StatGrid>
       {kind === "yil_sonu" ? (
         <Callout className="mb-4" title="Yıl sonu mutabakatı">
-          Yıllık mutabakatlı sözleşmelerde ciro kirası yıllık toplam ciro üzerinden yeniden hesaplanır; yıl içinde aylık faturalanan tutar düşülerek fark tahakkuk edilir.
+          Yıllık mutabakatlı sözleşmede ciro kirası yıllık matrah üzerinden hesaplanır. &quot;Fark&quot; sütunu ödenecek yıllık kiradan yıl içinde faturalanan tutar düşülerek bulunur ve ERP dosyasına aynen yazılır; eksi tutar kiracıya alacaktır.
+        </Callout>
+      ) : null}
+      {kind === "duzeltme" ? (
+        <Callout className="mb-4" title="Düzeltme ve ters kayıt">
+          Onaylı ya da ERP&apos;ye aktarılmış kaydın sonradan değişen tutarı burada artı veya eksi satır olarak onaya gelir: beyan düzeltmesi, yeniden hesaplama ve ters kayıt. Her satır bağlı olduğu özgün tahakkuku gösterir.
         </Callout>
       ) : null}
       {missing.length ? (
         <Callout className="mb-4" tone="warn" title={`${missing.length} sözleşmede beyan bekleniyor`}>
-          {missing.map((a) => `${a.brand} ${a.unit_code}`).join(", ")}: asgari kira ({formatTL(missing.reduce((s, a) => s + a.min_rent, 0))}) tahakkuk listesinde; ciro kirası beyan gelince hesaplanır. Bu satırlar toplu onaya dahil edilmez.
+          {missing.map((a) => `${a.brand} ${a.unit_code}`).join(", ")}: asgari kira ({formatTL(missing.reduce((s, a) => s + a.min_rent, 0))}) listede; ciro kirası beyan gelince kendiliğinden hesaplanır.
         </Callout>
       ) : null}
       {totals.draft > 0 && canApprove ? (
         <Card className="mb-4 px-5 py-4">
-          <ActionForm action={approveAccruals} submitLabel={`${totals.draft} taslak tahakkuku onayla`}>
-            <input type="hidden" name="kind" value={kind} />
-            {month ? <input type="hidden" name="month" value={month} /> : null}
-            <input type="hidden" name="mallIds" value={ids.join(",")} />
-            <dl className="grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-4">
-              <div><dt className="text-ink-3">Kapsam</dt><dd className="font-medium">{scopeLabel}</dd></div>
-              <div><dt className="text-ink-3">Satır</dt><dd className="num font-medium">{totals.draft}</dd></div>
-              <div><dt className="text-ink-3">Ödenecek kira toplamı</dt><dd className="num font-medium">{formatTL(totals.draftSum)}</dd></div>
-              <div><dt className="text-ink-3">Hariç</dt><dd className="font-medium">{missing.length} beyan bekleyen</dd></div>
-            </dl>
-            {openCaseDrafts.length ? (
-              <label className="flex items-start gap-2 text-[13px]">
-                <input type="checkbox" name="acikVakaHaric" defaultChecked className="mt-0.5" />
-                <span>
-                  Açık vakası olan {openCaseDrafts.length} sözleşmeyi onaydan çıkar: {openCaseDrafts.map((a) => `${a.brand} ${a.unit_code} (vaka #${a.open_case_id})`).join(", ")}
-                </span>
-              </label>
-            ) : null}
-            <label className="flex items-start gap-2 text-[13px]">
-              <input type="checkbox" name="teyit" required className="mt-0.5" />
-              <span>Satır adedini ve toplamı kontrol ettim. Onaylanan tahakkuk değiştirilemez; düzeltme ters kayıtla yapılır ve işlem denetim izine yazılır.</span>
-            </label>
-          </ActionForm>
+          <ApproveBox
+            action={approveAccruals}
+            kind={kind}
+            month={kind === "aylik" ? month : null}
+            mallIds={ids.join(",")}
+            scopeLabel={scopeLabel}
+            totals={totals}
+            openCases={openCaseDrafts.map((a) => `${a.brand} ${a.unit_code}, vaka #${a.open_case_id}`)}
+            missing={missing.length}
+          />
         </Card>
       ) : null}
-      {totals.approved > 0 && canApprove ? (
-        <Card className="mb-4 px-5 py-4">
-          <ActionForm action={markExported} submitLabel="ERP'ye aktarıldı olarak işaretle">
-            <input type="hidden" name="kind" value={kind} />
-            {month ? <input type="hidden" name="month" value={month} /> : null}
-            <input type="hidden" name="mallIds" value={ids.join(",")} />
-            <input type="hidden" name="expected" value={totals.approved} />
-            <p className="text-[13px] text-ink-2">
-              {totals.approved} onaylı kayıt ({formatTL(totals.approvedSum)} faturalanacak) ERP&apos;ye aktarılmayı bekliyor. Önce{" "}
-              <a href={erpHref} className="underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">dosyayı indirip</a> ERP&apos;ye yükleyin; dosyayı indirmek kaydı değiştirmez.
-            </p>
-            <label className="flex items-start gap-2 text-[13px]">
-              <input type="checkbox" name="teyit" required className="mt-0.5" />
-              <span>Dosya ERP&apos;ye yüklendi ve kabul edildi.</span>
-            </label>
-          </ActionForm>
+      {canApprove && (totals.approved > 0 || batches.length) ? (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+            <div>
+              <p className="text-[13px] font-semibold">ERP partileri</p>
+              <p className="text-[12px] text-ink-3">Dosya hazırlanınca satırlar ve SHA-256 özeti sabitlenir; yeniden indirme aynı dosyayı verir. Adımlar: hazır → iletildi → kabul / kısmi / ret.</p>
+            </div>
+            {totals.approved > 0 ? (
+              <ActionForm action={prepareErpBatch} submitLabel={`ERP dosyasını hazırla (${totals.approved} satır · ${formatTL(totals.approvedSum + totals.approvedPenalty)})`} resetOnSuccess={false}>
+                <input type="hidden" name="kind" value={kind} />
+                {kind === "aylik" && month ? <input type="hidden" name="month" value={month} /> : null}
+                <input type="hidden" name="mallIds" value={ids.join(",")} />
+              </ActionForm>
+            ) : null}
+          </div>
+          {batches.length ? (
+            <ul className="divide-y divide-line text-[13px]">
+              {batches.map((b) => (
+                <li key={b.id} className="space-y-2 px-5 py-3">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="font-mono text-[12.5px]">{b.ref}</span>
+                    <Badge tone={b.status === "kabul" ? "good" : b.status === "ret" ? "critical" : b.status === "kismi" ? "warn" : b.status === "iptal" ? "neutral" : "brand"}>{ERP_STATUS_LABELS[b.status]}</Badge>
+                    <span className="text-ink-3">
+                      {b.mall} · {b.row_count} satır · {formatTL(b.total)} · {formatDateTime(b.created_at)}
+                      {b.created_by_name ? ` · ${b.created_by_name}` : ""}
+                    </span>
+                    <span className="font-mono text-[11.5px] text-ink-3" title={`SHA-256 ${b.sha256}`}>
+                      özet {b.sha256.slice(0, 8)}
+                    </span>
+                    {b.receiver_ref ? <span className="text-ink-2">ERP fiş no {b.receiver_ref}</span> : null}
+                    {b.rejected_ids?.length ? <span className="text-critical">Reddedilen: #{b.rejected_ids.join(", #")}</span> : null}
+                    <a href={`/api/erp?parti=${encodeURIComponent(b.ref)}`} className="ml-auto underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+                      Dosyayı indir
+                    </a>
+                  </div>
+                  <BatchStep action={updateErpBatch} id={b.id} status={b.status} sha={b.sha256} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </Card>
       ) : null}
       <Card>
         {list.length === 0 ? (
-          <EmptyState title="Bu dönemde tahakkuk yok" />
+          <EmptyState title={kind === "duzeltme" ? "Düzeltme ya da ters kayıt yok" : "Bu dönemde tahakkuk yok"} />
         ) : (
-          <TableWrap>
+          <TableWrap label="Tahakkuk listesi">
             <Table>
               <THead>
                 <tr>
@@ -151,46 +189,74 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                   <TH numeric>Asgari kira</TH>
                   <TH numeric>Ciro kirası</TH>
                   <TH numeric>Ödenecek</TH>
-                  <TH numeric>{kind === "aylik" ? "Asgari üstü" : "Fark tahakkuku"}</TH>
+                  {kind === "yil_sonu" ? <TH numeric>Faturalanan</TH> : null}
+                  <TH numeric>{kind === "aylik" ? "Asgari üstü" : "Faturalanacak"}</TH>
                   {kind === "aylik" ? <TH numeric>Geç beyan cezası</TH> : null}
                   <TH>Durum</TH>
+                  {canApprove ? <TH className="text-right">İşlem</TH> : null}
                 </tr>
               </THead>
               <tbody>
                 {list.map((a) => (
                   <TR key={a.id}>
-                    <TD className="min-w-[200px]">
+                    <TD className="min-w-[210px]">
                       <Link href={`/magazalar/${a.unit_id}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
                         {a.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">
-                        {a.mall} · {a.unit_code} · {a.contract_no}
+                        {a.mall} · {a.unit_code} · {a.contract_no} · #{a.id}
                         {a.case_id ? (
                           <>
                             {" · "}
-                            <Link href={`/vakalar/${a.case_id}`} className="text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
-                              vaka #{a.case_id}
-                            </Link>
+                            {canSeeCase ? (
+                              <Link href={`/vakalar/${a.case_id}`} className="text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+                                vaka #{a.case_id}
+                              </Link>
+                            ) : (
+                              `vaka #${a.case_id}`
+                            )}
                           </>
                         ) : null}
                       </p>
+                      {a.reconciliation === "yillik" && a.kind === "aylik" ? (
+                        <p className="mt-0.5 text-[11.5px] text-brand-600">
+                          Yıllık mutabakat · yıl sonuna devreden {formatTL(Math.max(0, a.turnover_rent - a.min_rent))}
+                        </p>
+                      ) : null}
+                      {a.ref_accrual_id || (a.origin && a.kind !== "aylik") ? (
+                        <p className="mt-0.5 text-[11.5px] text-ink-3">
+                          {a.origin ? `Kaynak: ${ORIGIN_LABEL[a.origin] ?? a.origin}` : ""}
+                          {a.ref_accrual_id ? ` · bağlı kayıt #${a.ref_accrual_id}` : ""}
+                        </p>
+                      ) : null}
+                      {a.note && a.kind !== "aylik" ? <p className="mt-0.5 max-w-[360px] text-[11.5px] text-ink-3">{a.note}</p> : null}
                     </TD>
                     {kind === "aylik" ? null : <TD className="whitespace-nowrap text-ink-2">{`${formatDate(a.period_start)} – ${formatDate(a.period_end)}`}</TD>}
                     <TD numeric className={a.declaration_missing ? "text-[12.5px] text-critical" : undefined}>{a.declaration_missing ? "Beyan yok" : formatTL(a.turnover)}</TD>
                     <TD numeric>{formatTL(a.min_rent)}</TD>
                     <TD numeric className={a.declaration_missing ? "text-[12.5px] text-ink-3" : undefined}>{a.declaration_missing ? "Beyan bekliyor" : formatTL(a.turnover_rent)}</TD>
                     <TD numeric className="font-medium">{formatTL(a.payable_rent)}</TD>
-                    <TD numeric className={a.additional_rent > 0 ? "font-semibold text-ink" : "text-ink-3"}>{formatTL(Math.max(0, a.additional_rent - a.already_invoiced))}</TD>
+                    {kind === "yil_sonu" ? <TD numeric className="text-ink-2">{formatTL(a.already_invoiced)}</TD> : null}
+                    <TD numeric className={billable(a) !== 0 ? `font-semibold ${billable(a) < 0 ? "text-good" : "text-ink"}` : "text-ink-3"}>{formatTL(billable(a))}</TD>
                     {kind === "aylik" ? <PenaltyCell p={a.penalty} /> : null}
                     <TD>
                       {a.declaration_missing && a.status === "taslak" ? (
                         <Badge tone="critical">Beyan bekleniyor</Badge>
                       ) : (
-                        <Badge tone={a.status === "taslak" ? "warn" : a.status === "onaylandi" ? "brand" : "good"}>{ACCRUAL_STATUS_LABELS[a.status as keyof typeof ACCRUAL_STATUS_LABELS]}</Badge>
+                        <Badge tone={a.status === "taslak" ? "warn" : a.status === "onaylandi" ? "brand" : "good"}>
+                          {a.status === "onaylandi" && a.erp_batch_id ? "Partide" : ACCRUAL_STATUS_LABELS[a.status as keyof typeof ACCRUAL_STATUS_LABELS]}
+                        </Badge>
                       )}
                       {a.open_case_id && a.status === "taslak" ? <p className="mt-0.5 text-[11.5px] text-warn">Açık vaka #{a.open_case_id}</p> : null}
                       {a.erp_ref ? <p className="mt-0.5 text-[11.5px] text-ink-3">{a.erp_ref}</p> : null}
                     </TD>
+                    {canApprove ? (
+                      <TD className="text-right">
+                        {a.declaration_missing || (a.status === "onaylandi" && a.erp_batch_id) ? null : (
+                          <RowActions id={a.id} status={a.status} kind={a.kind} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
+                        )}
+                      </TD>
+                    ) : null}
                   </TR>
                 ))}
               </tbody>
@@ -198,22 +264,6 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           </TableWrap>
         )}
       </Card>
-      {exports.length && canApprove ? (
-        <Card className="mt-4">
-          <div className="border-b border-line px-5 py-3 text-[13px] font-semibold">ERP aktarımları</div>
-          <ul className="divide-y divide-line text-[13px]">
-            {exports.map((e) => (
-              <li key={e.ref} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5">
-                <span className="font-mono text-[12.5px]">{e.ref}</span>
-                <span className="text-ink-3">{e.n} kayıt · {formatTL(e.total)} · {formatDateTime(e.exported_at)}</span>
-                <a href={`/api/erp?ref=${encodeURIComponent(e.ref)}`} className="ml-auto underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
-                  Dosyayı yeniden indir
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
     </>
   );
 }

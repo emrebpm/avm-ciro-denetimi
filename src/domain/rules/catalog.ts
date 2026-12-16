@@ -297,6 +297,19 @@ export const RULE_CATALOG: RuleDefinition[] = [
     params: {},
     paramLabels: {},
   },
+  {
+    code: "R50",
+    name: "Omnikanal satışı beyan dışında",
+    description:
+      "Sözleşmenin ciro tanımına göre ciroya dahil olan kanal satışı (e-ticaret, tıkla-al, pazar yeri, mağazadan gönderim) beyana eklenmemiş ya da izin verilmeyen iade beyandan düşülmüş.",
+    dataSources: "Kanal satış raporu (omnikanal), sözleşme ciro tanımı",
+    certainty: "kesin",
+    action: "Vaka aç",
+    phase: "MVP",
+    weight: 0.9,
+    params: {},
+    paramLabels: {},
+  },
 ];
 
 export const MVP_RULE_CODES = RULE_CATALOG.filter((r) => r.phase === "MVP").map((r) => r.code);

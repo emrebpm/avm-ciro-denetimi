@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { AlertOctagon, AlertTriangle, Camera, CheckCircle2, ImageUp, Loader2, ScanText } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/client";
@@ -56,6 +56,10 @@ export function EvidenceForm({
     return r;
   }, {});
   const formRef = useRef<HTMLFormElement>(null);
+  // Hata dönerse yazılan değerler korunur (React'in otomatik sıfırlaması yerine yalnız başarıda sıfırlanır).
+  useEffect(() => {
+    if (state.ok) formRef.current?.reset();
+  }, [state]);
   const fe = state.fieldErrors ?? {};
   const list = devices.filter((d) => (kind === "z_raporu" ? d.kind === "okc" : d.kind === "banka_pos"));
 
@@ -136,7 +140,16 @@ export function EvidenceForm({
 
   const warnings = photo.res?.result?.warnings ?? [];
   return (
-    <form ref={formRef} action={formAction} className="space-y-4" key={kind}>
+    <form
+      ref={formRef}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => formAction(fd));
+      }}
+      className="space-y-4"
+      key={kind}
+    >
       <input type="hidden" name="kind" value={kind} />
       <div className="inline-flex rounded-[var(--radius-control)] border border-line-strong p-0.5" role="radiogroup" aria-label={t("Belge türü")}>
         {(["z_raporu", "pos_gun_sonu"] as const).map((k) => (

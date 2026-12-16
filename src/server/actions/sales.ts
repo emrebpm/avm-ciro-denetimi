@@ -8,6 +8,8 @@ import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { round2 } from "@/domain/rent";
+import { formatTL } from "@/lib/format";
+import { syncAfterDeclaration } from "@/server/services/accruals";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -27,6 +29,7 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
   if (!parsed.success) return { error: "Geçersiz istek" };
   const { id, decision, note } = parsed.data;
   if (decision === "reddedildi" && !note) return { error: "Ret gerekçesi yazın." };
+  let syncNote = "";
   const res = await withScope(user.scope, async (tx) => {
     const [cr] = await tx.select().from(correctionRequests).where(eq(correctionRequests.id, id)).limit(1);
     if (!cr) return { error: "Talep bulunamadı" };
@@ -40,6 +43,9 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
       const legacy = r.net != null && r.gross == null && r.refunds == null && r.discounts == null;
       const net = r.net ?? old.net;
       const delta = net - old.net;
+      // Ciroyu azaltan düzeltme belgesiz onaylanmaz (kira matrahını düşürür).
+      if (delta < 0 && !cr.attachmentFileId && !cr.attachmentName) return { error: "Ciroyu azaltan düzeltme belgesiz onaylanamaz. Kiracıdan dayanak belge isteyin ya da talebi reddedin." };
+      if (delta < 0 && formData.get("teyitAzalis") !== "on") return { error: `Bu düzeltme net ciroyu ${formatTL(-delta)} azaltıyor. Belgeyi ve Z raporu toplamını kontrol ettiğinizi işaretleyin.` };
       const vatRatio = old.net > 0 ? old.vat / old.net : 0;
       await tx.update(declarations).set({ isCurrent: false }).where(eq(declarations.id, old.id));
       const { id: _omit, ...rest } = old;
@@ -60,14 +66,21 @@ export async function decideCorrection(_p: ActionState, formData: FormData): Pro
         source: "duzeltme",
         status: "gonderildi",
         submittedAt: new Date(),
+        // Zamanında beyan göstergesi ilk gönderime bakar; düzeltme bu tarihi değiştirmez.
+        firstSubmittedAt: old.firstSubmittedAt ?? old.submittedAt,
         submittedBy: user.id,
         note: `Düzeltme talebi #${id}`,
       });
+      // Tahakkuk defteri: taslak yeniden hesaplanır; onaylı / aktarılmış kayıtta fark düzeltme kaydı olur.
+      const sync = await syncAfterDeclaration(tx, old.leaseId, old.periodType, old.periodStart, "duzeltme");
+      const diff = sync.find((x) => x.action === "fark");
+      syncNote = diff ? ` Tahakkuk onaylıydı: ${formatTL(diff.delta ?? 0)} fark, düzeltme kaydı olarak finans onayına gönderildi.` : sync.some((x) => x.action === "guncellendi" || x.action === "olusturuldu") ? " Taslak tahakkuk yeni tutarla yeniden hesaplandı." : "";
     }
     await tx.update(correctionRequests).set({ status: decision, decidedBy: user.id, decidedAt: new Date(), decisionNote: note ?? null }).where(eq(correctionRequests.id, id));
     await audit(tx, user, { action: decision === "onaylandi" ? "duzeltme.onayla" : "duzeltme.reddet", entity: "correction_requests", entityId: id, mallId: cr.mallId, after: { requested: cr.requested }, reason: note ?? null });
-    return { ok: true, message: decision === "onaylandi" ? "Onaylandı; beyanın yeni sürümü oluşturuldu." : "Talep reddedildi." };
+    return { ok: true, message: decision === "onaylandi" ? `Onaylandı; beyanın yeni sürümü oluşturuldu.${syncNote}` : "Talep reddedildi." };
   });
   revalidatePath("/beyanlar");
+  revalidatePath("/ciro-kirasi");
   return res;
 }

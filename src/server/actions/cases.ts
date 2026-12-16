@@ -1,20 +1,21 @@
 "use server";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { isoDate } from "@/domain/ingest/schemas";
 import { toId } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { accruals, caseEvents, cases, evidence, leaseTerms } from "@/db/schema";
+import { accruals, caseEvents, cases, documentRequests, evidence, fieldEvidence } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
-import { calculateRent, round2 } from "@/domain/rent";
-import { addMonths, monthEnd, todayIstanbul } from "@/lib/dates";
+import { round2 } from "@/domain/rent";
+import { todayIstanbul } from "@/lib/dates";
 import { parseAmount } from "@/lib/number";
-import { formatTL } from "@/lib/format";
-import { openCaseTx, requestDocumentsTx } from "@/server/services/cases";
+import { formatMonth, formatTL } from "@/lib/format";
+import { documentedGap, openCaseTx, requestDocumentsTx } from "@/server/services/cases";
+import { auditDifferenceByMonth, reverseAccrual, writeAuditDifference } from "@/server/services/accruals";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -136,8 +137,10 @@ const decisionSchema = z.object({
 });
 
 /**
- * Vakayı karara bağlar. Doğrulanan ek ciro için sözleşmedeki kademeli orana göre
- * ek ciro kirası hesaplanır ve "denetim farkı" tahakkuku taslak olarak oluşturulur.
+ * Vakayı karara bağlar. Doğrulanan ek ciro sözleşme matrahı (iade/indirim tanımı) üzerinden aylara dağıtılır, her ayın
+ * kira farkı kademeli orana göre hesaplanır ve "denetim farkı" tahakkuku ay başına tek kayıt olarak yazılır: aynı ay için
+ * belge mutabakatından gelen taslak varsa vaka onu üstlenir, onaylı kayıt farkı karşılıyorsa yeni kayıt açılmaz.
+ * Belgeli farkı aşan ya da beyanın yarısını geçen tutar ikinci bir teyit ister.
  */
 export async function decideCase(_p: ActionState, formData: FormData): Promise<ActionState> {
   return guard(() => decideCaseImpl(formData));
@@ -158,54 +161,99 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
     const [c] = await tx.select().from(cases).where(eq(cases.id, caseId)).limit(1);
     if (!c) throw new UserError("Vaka bulunamadı");
     if (c.status === "kapandi") throw new UserError("Vaka zaten kapalı");
-    // Fark doğrulanacaksa kanıt aşaması gerekli: kiracı yanıtı ya da yerinde denetim kaydı.
+    const monthTo = c.monthTo ?? c.month;
+    // Fark doğrulanacaksa kanıt aşaması gerekli: kiracı yanıtı, yerinde denetim kaydı ya da vakaya bağlı saha formu.
     if (decision !== "dogrulanmadi") {
       const [ev] = await tx.select({ id: caseEvents.id }).from(caseEvents).where(and(eq(caseEvents.caseId, caseId), sql`${caseEvents.kind} in ('kiraci_yaniti', 'yerinde_denetim')`)).limit(1);
-      if (!ev) throw new UserError("Fark doğrulamak için önce kiracının belge yanıtı ya da yerinde denetim kaydı gerekli.");
+      const [fe] = ev ? [ev] : await tx.select({ id: fieldEvidence.id }).from(fieldEvidence).where(eq(fieldEvidence.caseId, caseId)).limit(1);
+      if (!ev && !fe) throw new UserError("Fark doğrulamak için önce kiracının belge yanıtı ya da yerinde denetim kaydı gerekli.");
     }
     let additionalRent = 0;
-    const monthTo = c.monthTo ?? c.month;
+    let doc: Awaited<ReturnType<typeof documentedGap>> | null = null;
+    const writes: Awaited<ReturnType<typeof writeAuditDifference>>[] = [];
     if (additionalTurnover > 0) {
-      // Çok aylı vakada doğrulanan ek ciro aylara beyan edilen ciro oranında dağıtılır; kira farkı ay ay hesaplanır.
-      const months: string[] = [];
-      for (let m = c.month; m <= monthTo; m = addMonths(m, 1)) months.push(m);
-      const declaredRows = await tx.execute(
-        sql`select period_start::text as m, net::float8 as v from declarations where is_current and period_type = 'aylik' and unit_id = ${c.unitId} and period_start between ${c.month} and ${monthTo}`,
-      );
-      const declared = new Map((declaredRows as unknown as { m: string; v: number }[]).map((r) => [r.m, Number(r.v)]));
-      const totalDeclared = months.reduce((a, m) => a + (declared.get(m) ?? 0), 0);
-      for (const m of months) {
-        const mEnd = monthEnd(m);
-        const [term] = await tx
-          .select()
-          .from(leaseTerms)
-          .where(and(eq(leaseTerms.leaseId, c.leaseId), sql`${leaseTerms.validFrom} <= ${mEnd}`, sql`(${leaseTerms.validTo} is null or ${leaseTerms.validTo} >= ${m})`))
-          .orderBy(desc(leaseTerms.validFrom))
-          .limit(1);
-        if (!term) continue;
-        const d = declared.get(m) ?? 0;
-        const share = totalDeclared > 0 ? d / totalDeclared : 1 / months.length;
-        const before = calculateRent(d, term.minRentMonthly, term.tiers);
-        const after = calculateRent(d + additionalTurnover * share, term.minRentMonthly, term.tiers);
-        additionalRent += after.payableRent - before.payableRent;
+      doc = await documentedGap(tx, { unitId: c.unitId, month: c.month, monthTo });
+      const limit = doc.gap * 1.05 + 1000;
+      const overDoc = additionalTurnover > limit;
+      const overHalf = doc.declared > 0 && additionalTurnover > doc.declared * 0.5;
+      if ((overDoc || overHalf) && formData.get("teyitAsim") !== "on") {
+        throw new UserError(
+          overDoc
+            ? `Girilen ${formatTL(additionalTurnover)}, belgeli farkı (${formatTL(doc.gap)}${doc.basis ? `, ${doc.basis}` : ", belge yok"}) aşıyor. Tutarı kontrol edin; doğruysa "Belgeli farkı aşan tutarı onaylıyorum" kutusunu işaretleyip dayanağı yazın.`
+            : `Girilen ${formatTL(additionalTurnover)}, dönemin beyanının (${formatTL(doc.declared)}) yarısını aşıyor. Tutarı kontrol edin; doğruysa teyit kutusunu işaretleyin.`,
+        );
+      }
+      const lease = { leaseId: c.leaseId, mallId: c.mallId, tenantId: c.tenantId, unitId: c.unitId };
+      for (const m of await auditDifferenceByMonth(tx, c.leaseId, c.month, monthTo, additionalTurnover)) {
+        if (m.rent <= 0) continue;
+        const w = await writeAuditDifference(tx, lease, m.month, m.rent, m.turnoverGap, { caseId, origin: "vaka", note: `Vaka #${caseId} kararı` });
+        writes.push(w);
+        additionalRent += m.rent;
       }
       additionalRent = round2(additionalRent);
-      if (additionalRent > 0)
-        await tx.insert(accruals).values({
-          mallId: c.mallId, tenantId: c.tenantId, leaseId: c.leaseId, unitId: c.unitId, kind: "denetim_farki",
-          periodStart: c.month, periodEnd: monthEnd(monthTo), turnover: additionalTurnover, minRent: 0,
-          turnoverRent: additionalRent, payableRent: additionalRent, additionalRent, status: "taslak", caseId,
-        });
     }
+    const sameHands = c.openedBy === user.id && additionalRent > 0;
     await tx.update(cases).set({ status: "kapandi", decision, decisionNote: note, additionalTurnover, additionalRent, closedAt: new Date() }).where(eq(cases.id, caseId));
+    // Karar bekleyen belge taleplerini kapatır: kiracının talepler listesinde "Bekleniyor" olarak kalmaz.
+    await tx.update(documentRequests).set({ status: "kapandi", closedAt: new Date() }).where(and(eq(documentRequests.caseId, caseId), sql`${documentRequests.status} in ('beklemede', 'kismen')`));
+    const accrualNote = writes.length
+      ? writes
+          .map((w) => (w.action === "kapsandi" ? `${formatMonth(w.month)}: mevcut tahakkuk #${w.coveredBy.join(", #")} karşılıyor` : w.action === "ek_fark" ? `${formatMonth(w.month)}: #${w.coveredBy.join(", #")} üstüne ${formatTL(w.amount)} ek` : `${formatMonth(w.month)}: ${formatTL(w.amount)}${w.action === "guncellendi" ? " (mutabakat taslağı vakaya bağlandı)" : ""}`))
+          .join("; ")
+      : null;
     await tx.insert(caseEvents).values({
       caseId, mallId: c.mallId, tenantId: c.tenantId, kind: "karar", body: basis ? `${note}\nDayanak: ${basis}` : note,
-      data: { decision, additionalTurnover, additionalRent, basis }, createdBy: user.id,
+      data: { decision, additionalTurnover, additionalRent, basis, belgeliFark: doc?.gap ?? null, belgeliDayanak: doc?.basis ?? null, tahakkuk: accrualNote, ayniKisi: sameHands, asimTeyidi: formData.get("teyitAsim") === "on" },
+      createdBy: user.id,
     });
-    await audit(tx, user, { action: "vaka.karar", entity: "cases", entityId: caseId, mallId: c.mallId, before: { status: c.status }, after: { decision, additionalTurnover, additionalRent, dayanak: basis } });
-    msg = additionalRent > 0 ? `Vaka kapandı. ${formatTL(additionalRent)} ek ciro kirası taslak tahakkuk olarak finans onayına gönderildi.` : "Vaka kapandı.";
+    await audit(tx, user, { action: "vaka.karar", entity: "cases", entityId: caseId, mallId: c.mallId, before: { status: c.status }, after: { decision, additionalTurnover, additionalRent, dayanak: basis, belgeliFark: doc?.gap ?? null, tahakkuk: accrualNote } });
+    const covered = writes.filter((w) => w.action === "kapsandi").length;
+    msg =
+      additionalRent > 0
+        ? `Vaka kapandı. ${formatTL(writes.reduce((s, w) => s + w.amount, 0))} ek ciro kirası taslak tahakkuk olarak finans onayına gönderildi${covered ? ` (${covered} ay mevcut tahakkukla karşılandı, ikinci kez yazılmadı)` : ""}.${sameHands ? " Vakayı açan ve karar veren aynı kişi: finans onayı ikinci kontroldür." : ""}`
+        : "Vaka kapandı.";
   });
   revalidatePath(`/vakalar/${caseId}`);
   revalidatePath("/ciro-kirasi");
   return { ok: true, message: msg };
+}
+
+const reopenSchema = z.object({ caseId: z.coerce.number().int().positive(), reason: z.string().trim().min(10, "Yeniden açma gerekçesi en az 10 karakter olmalı").max(1000) });
+
+/**
+ * Kapalı vakayı yeniden açar (hatalı karar). Vakanın taslak tahakkukları iptal edilir; onaylı ya da ERP'ye aktarılmış
+ * olanlar için ters kayıt taslağı açılır. Karar alanları temizlenir, eski karar zaman çizelgesinde kalır.
+ */
+export async function reopenCase(_p: ActionState, formData: FormData): Promise<ActionState> {
+  return guard(async () => {
+    const user = await requirePermission("vaka.yonet");
+    const parsed = reopenSchema.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+    const { caseId, reason } = parsed.data;
+    let msg = "";
+    await withScope(user.scope, async (tx) => {
+      const [c] = await tx.select().from(cases).where(eq(cases.id, caseId)).limit(1);
+      if (!c) throw new UserError("Vaka bulunamadı");
+      if (c.status !== "kapandi") throw new UserError("Vaka zaten açık");
+      const linked = await tx.select({ id: accruals.id, status: accruals.status, kind: accruals.kind }).from(accruals).where(and(eq(accruals.caseId, caseId), sql`${accruals.status} <> 'iptal'`, sql`coalesce(${accruals.origin}, '') <> 'ters_kayit'`));
+      let cancelled = 0;
+      let reversed = 0;
+      for (const a of linked) {
+        if (a.status === "taslak") {
+          await tx.update(accruals).set({ status: "iptal", cancelledBy: user.id, cancelledAt: new Date(), note: `Vaka #${caseId} yeniden açıldı: ${reason}` }).where(eq(accruals.id, a.id));
+          cancelled++;
+        } else {
+          const r = await reverseAccrual(tx, a.id, `Vaka #${caseId} yeniden açıldı: ${reason}`);
+          if ("id" in r) reversed++;
+        }
+      }
+      await tx.update(cases).set({ status: "karar", decision: null, decisionNote: null, additionalTurnover: null, additionalRent: null, closedAt: null }).where(eq(cases.id, caseId));
+      await tx.insert(caseEvents).values({ caseId, mallId: c.mallId, tenantId: c.tenantId, kind: "durum", body: `Vaka yeniden açıldı: ${reason}`, data: { iptal: cancelled, tersKayit: reversed, oncekiKarar: c.decision, oncekiEkKira: c.additionalRent }, createdBy: user.id });
+      await audit(tx, user, { action: "vaka.yeniden_ac", entity: "cases", entityId: caseId, mallId: c.mallId, before: { decision: c.decision, additionalRent: c.additionalRent }, after: { iptal: cancelled, tersKayit: reversed }, reason });
+      msg = `Vaka yeniden açıldı.${cancelled ? ` ${cancelled} taslak tahakkuk iptal edildi.` : ""}${reversed ? ` ${reversed} onaylı tahakkuk için ters kayıt finans onayına gönderildi.` : ""}`;
+    });
+    revalidatePath(`/vakalar/${caseId}`);
+    revalidatePath("/ciro-kirasi");
+    return { ok: true, message: msg };
+  });
 }

@@ -2,12 +2,15 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
-import { mallIn, one, rows } from "./common";
+import { mallIn, rows } from "./common";
 import { accrualPenalty, PENALTY_SELECT, type AccrualPenalty, type PenaltyCols } from "@/server/services/penalty";
+import { billable } from "@/server/services/accruals";
+import { listBatches } from "@/server/services/erp";
 
 export type AccrualRow = {
   id: number;
   unit_id: number;
+  lease_id: number;
   brand: string;
   unit_code: string;
   mall: string;
@@ -30,42 +33,72 @@ export type AccrualRow = {
   erp_ref: string | null;
   approved_by: string | null;
   approved_at: Date | null;
+  mall_id: number;
+  ref_accrual_id: number | null;
+  origin: string | null;
+  note: string | null;
+  erp_batch_id: number | null;
+  reconciliation: string;
 } & PenaltyCols & { penalty: AccrualPenalty | null };
 
-export async function getAccruals(user: AuthUser, mallIds: number[], kind: "aylik" | "yil_sonu" | "denetim_farki", month?: string, opts: { allMonths?: boolean } = {}) {
+export type AccrualKind = "aylik" | "yil_sonu" | "denetim_farki" | "duzeltme";
+export const ACCRUAL_KINDS: AccrualKind[] = ["aylik", "yil_sonu", "denetim_farki", "duzeltme"];
+
+export async function getAccruals(user: AuthUser, mallIds: number[], kind: AccrualKind, month?: string, opts: { allMonths?: boolean; ids?: number[] } = {}) {
   return withScope(user.scope, async (tx) => {
     const months = (await rows<{ m: string }>(tx, sql`select distinct period_start::text as m from accruals where kind = 'aylik' and ${mallIn("mall_id", mallIds)} order by 1 desc limit 24`)).map((r) => r.m);
     const m = kind === "aylik" && !opts.allMonths ? (month && months.includes(month) ? month : months[0]) : null;
     const raw = await rows<Omit<AccrualRow, "penalty">>(
       tx,
-      sql`select a.id, a.unit_id, b.name as brand, u.code as unit_code, ml.name as mall, l.contract_no, t.legal_name as tenant, t.tax_no, a.kind::text,
+      sql`select a.id, a.unit_id, a.lease_id, b.name as brand, u.code as unit_code, ml.name as mall, l.contract_no, t.legal_name as tenant, t.tax_no, a.kind::text,
                  a.period_start::text, a.period_end::text, a.turnover::float8, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8,
                  a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.declaration_missing, a.case_id,
                  (select c.id from cases c where c.unit_id = a.unit_id and c.status <> 'kapandi'
                     and a.period_start between c.month and coalesce(c.month_to, c.month) order by c.id limit 1) as open_case_id,
-                 a.erp_ref, us.name as approved_by, a.approved_at, ${PENALTY_SELECT}
+                 a.erp_ref, us.name as approved_by, a.approved_at, a.mall_id, a.ref_accrual_id, a.origin, a.note, a.erp_batch_id, l.reconciliation, ${PENALTY_SELECT}
           from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id join units u on u.id = a.unit_id
           join malls ml on ml.id = a.mall_id join tenants t on t.id = a.tenant_id left join users us on us.id = a.approved_by
-          where a.kind = ${kind} and ${mallIn("a.mall_id", mallIds)} ${m ? sql`and a.period_start = ${m}` : sql``}
+          where a.kind = ${kind} and a.status <> 'iptal' and ${mallIn("a.mall_id", mallIds)} ${m ? sql`and a.period_start = ${m}` : sql``}
+            ${opts.ids ? sql`and a.id = any(${sql.raw(`array[${opts.ids.map(Number).join(",") || 0}]::int[]`)})` : sql``}
           order by a.declaration_missing desc, a.additional_rent desc, b.name`,
     );
     const list: AccrualRow[] = raw.map((r) => ({ ...r, penalty: accrualPenalty(r) }));
-    const totals = await one<{ draft: number; draftSum: number; missing: number; approved: number; approvedSum: number; exported: number; extra: number; payable: number }>(
-      tx,
-      sql`select count(*) filter (where status = 'taslak' and not declaration_missing)::int as draft,
-                 coalesce(sum(payable_rent) filter (where status = 'taslak' and not declaration_missing),0)::float8 as "draftSum",
-                 count(*) filter (where declaration_missing and status = 'taslak')::int as missing,
-                 count(*) filter (where status = 'onaylandi')::int as approved,
-                 coalesce(sum(greatest(0, additional_rent - already_invoiced)) filter (where status = 'onaylandi'),0)::float8 as "approvedSum",
-                 count(*) filter (where status = 'aktarildi')::int as exported, coalesce(sum(additional_rent),0)::float8 as extra, coalesce(sum(payable_rent),0)::float8 as payable
-          from accruals where kind = ${kind} and ${mallIn("mall_id", mallIds)} ${m ? sql`and period_start = ${m}` : sql``}`,
-    );
+    // Toplamlar listeden hesaplanır: onay kutusu, ERP dosyası ve ekran aynı satır kümesini ve tek "faturalanacak" tanımını kullanır.
+    const sum = (xs: AccrualRow[], f: (a: AccrualRow) => number) => Math.round(xs.reduce((t, a) => t + f(a), 0) * 100) / 100;
+    const drafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing);
+    const draftsNoCase = drafts.filter((a) => !a.open_case_id);
+    const approvedRows = list.filter((a) => a.status === "onaylandi" && !a.erp_batch_id);
+    const pen = (a: AccrualRow) => a.penalty?.amount ?? 0;
+    const totals = {
+      draft: drafts.length,
+      draftSum: sum(drafts, (a) => a.payable_rent),
+      draftBillable: sum(drafts, billable),
+      draftPenalty: sum(drafts, pen),
+      draftNoCase: draftsNoCase.length,
+      draftNoCaseSum: sum(draftsNoCase, (a) => a.payable_rent),
+      draftNoCaseBillable: sum(draftsNoCase, billable),
+      draftNoCasePenalty: sum(draftsNoCase, pen),
+      missing: list.filter((a) => a.declaration_missing && a.status === "taslak").length,
+      approved: approvedRows.length,
+      approvedSum: sum(approvedRows, billable),
+      approvedPenalty: sum(approvedRows, pen),
+      inBatch: list.filter((a) => a.status === "onaylandi" && a.erp_batch_id).length,
+      exported: list.filter((a) => a.status === "aktarildi").length,
+      extra: sum(list, (a) => a.additional_rent),
+      payable: sum(list, (a) => a.payable_rent),
+      contracts: new Set(list.map((a) => a.lease_id)).size,
+    };
     const exports = await rows<{ ref: string; n: number; exported_at: string; total: number }>(
       tx,
       sql`select erp_ref as ref, count(*)::int as n, max(exported_at)::text as exported_at, coalesce(sum(payable_rent),0)::float8 as total
           from accruals where status = 'aktarildi' and erp_ref is not null and kind = ${kind} and ${mallIn("mall_id", mallIds)} ${m ? sql`and period_start = ${m}` : sql``}
           group by erp_ref order by max(exported_at) desc nulls last limit 10`,
     );
-    return { months, month: m, list, totals: totals!, exports };
+    return { months, month: m, list, totals, exports };
   });
+}
+
+/** Finans ekranındaki ERP partileri (seçili AVM'ler ve sekme türü). */
+export async function getErpBatches(user: AuthUser, mallIds: number[], kind: AccrualKind) {
+  return withScope(user.scope, (tx) => listBatches(tx, mallIds, kind));
 }

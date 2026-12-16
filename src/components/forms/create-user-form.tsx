@@ -3,7 +3,45 @@
 import { useActionState, useState } from "react";
 import { AlertOctagon } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
-import { createUser, type AdminState } from "@/server/actions/admin";
+import { createUser, setUserUnits, type AdminState } from "@/server/actions/admin";
+
+type UnitOpt = { id: number; tenant_id: number; label: string };
+
+/** Kiracının mağazalarını işaret kutularıyla seçtirir (mağaza kullanıcısı yalnız bunları görür). */
+function UnitPicker({ units, selected }: { units: UnitOpt[]; selected?: number[] }) {
+  if (!units.length) return <p className="text-[12.5px] text-warn">Bu kiracının yetkili AVM&apos;lerinizde sözleşmeli mağazası yok.</p>;
+  return (
+    <fieldset className="max-h-44 space-y-1 overflow-y-auto rounded-[var(--radius-control)] border border-line bg-surface-2 p-2">
+      <legend className="sr-only">Mağazalar</legend>
+      {units.map((u) => (
+        <label key={u.id} className="flex items-center gap-2 text-[12.5px]">
+          <input type="checkbox" name="unitIds" value={u.id} defaultChecked={selected ? selected.includes(u.id) : units.length === 1} className="size-3.5 accent-brand-600" />
+          {u.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Mevcut mağaza kullanıcısının mağaza atamasını değiştirme kutusu. */
+export function UserUnitsForm({ id, units, selected }: { id: number; units: UnitOpt[]; selected: number[] }) {
+  const [state, action, pending] = useActionState<AdminState, FormData>(setUserUnits, {});
+  return (
+    <details className="mt-1 text-[12.5px]">
+      <summary className="cursor-pointer text-brand-600 hover:underline">{selected.length ? `${selected.length} mağaza · değiştir` : "Mağaza atanmamış · ata"}</summary>
+      <form action={action} className="mt-2 w-72 space-y-2">
+        <input type="hidden" name="id" value={id} />
+        <UnitPicker units={units} selected={selected} />
+        <div className="flex items-center gap-2">
+          <button disabled={pending} className={buttonClass("secondary", "sm")}>
+            Kaydet
+          </button>
+          {state.error ? <span role="alert" className="text-critical">{state.error}</span> : state.ok ? <span className="text-good">{state.message}</span> : null}
+        </div>
+      </form>
+    </details>
+  );
+}
 
 const ROLES: [string, string][] = [
   ["avm_yonetimi", "AVM yönetimi"],
@@ -16,9 +54,10 @@ const ROLES: [string, string][] = [
   ["dis_denetci", "Dış denetçi (salt okunur)"],
 ];
 
-export function CreateUserForm({ tenants, malls }: { tenants: { id: number; name: string }[]; malls: { id: number; name: string }[] }) {
+export function CreateUserForm({ tenants, malls, units }: { tenants: { id: number; name: string }[]; malls: { id: number; name: string }[]; units: UnitOpt[] }) {
   const [state, action, pending] = useActionState<AdminState, FormData>(createUser, {});
   const [role, setRole] = useState("denetci");
+  const [tenantId, setTenantId] = useState<number | null>(tenants[0]?.id ?? null);
   const tenantRole = role.startsWith("kiraci") || role === "dis_denetci";
   const control = "h-9 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
   return (
@@ -55,16 +94,25 @@ export function CreateUserForm({ tenants, malls }: { tenants: { id: number; name
           </select>
         </label>
         {tenantRole ? (
-          <label className="block">
-            <span className="mb-1.5 block font-medium text-ink-2">Kiracı</span>
-            <select name="tenantId" className={control}>
-              {tenants.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <>
+            <label className="block">
+              <span className="mb-1.5 block font-medium text-ink-2">Kiracı</span>
+              <select name="tenantId" value={tenantId ?? ""} onChange={(e) => setTenantId(Number(e.target.value))} className={control}>
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {role === "kiraci_magaza" ? (
+              <div>
+                <span className="mb-1.5 block font-medium text-ink-2">Mağazalar</span>
+                <UnitPicker key={tenantId ?? 0} units={units.filter((u) => u.tenant_id === tenantId)} />
+                <p className="mt-1 text-[12px] text-ink-3">Mağaza kullanıcısı yalnız işaretlenen mağazaların beyan ve belgelerini görür.</p>
+              </div>
+            ) : null}
+          </>
         ) : (
           <label className="block">
             <span className="mb-1.5 block font-medium text-ink-2">AVM kapsamı</span>

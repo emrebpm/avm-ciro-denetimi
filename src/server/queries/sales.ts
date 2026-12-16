@@ -84,6 +84,12 @@ export type CorrectionRow = {
   requested_by: string | null;
   decided_at: Date | null;
   decision_note: string | null;
+  /** Onay bağlamı: dönemin Z ve POS toplamı, açık vaka, tahakkuk durumu. */
+  z_net: number | null;
+  z_days: number;
+  pos_card: number | null;
+  open_case_id: number | null;
+  accrual_status: string | null;
 };
 
 export async function getCorrections(user: AuthUser, mallIds: number[]) {
@@ -92,7 +98,12 @@ export async function getCorrections(user: AuthUser, mallIds: number[]) {
       tx,
       sql`select cr.id, cr.unit_id, b.name as brand, u.code as unit_code, m.name as mall, ds.period_type::text, cr.period_start::text, cr.requested,
                  jsonb_build_object('net', ds.net, 'gross', ds.gross, 'refunds', ds.refunds, 'discounts', ds.discounts, 'vat', ds.vat, 'receiptCount', ds.receipt_count, 'card', ds.card, 'cash', ds.cash, 'other', ds.other) as current,
-                 cr.reason, cr.attachment_name, cr.attachment_file_id, cr.status::text, cr.requested_at, us.name as requested_by, cr.decided_at, cr.decision_note
+                 cr.reason, cr.attachment_name, cr.attachment_file_id, cr.status::text, cr.requested_at, us.name as requested_by, cr.decided_at, cr.decision_note,
+                 (select sum(e.net_total)::float8 from evidence e where e.unit_id = cr.unit_id and e.kind = 'z_raporu' and e.business_date between ds.period_start and ds.period_end) as z_net,
+                 (select count(distinct e.business_date)::int from evidence e where e.unit_id = cr.unit_id and e.kind = 'z_raporu' and e.business_date between ds.period_start and ds.period_end) as z_days,
+                 (select sum(e.card_total)::float8 from evidence e where e.unit_id = cr.unit_id and e.kind = 'pos_gun_sonu' and e.business_date between ds.period_start and ds.period_end) as pos_card,
+                 (select c.id from cases c where c.unit_id = cr.unit_id and c.status <> 'kapandi' and ds.period_start <= coalesce(c.month_to, c.month) and ds.period_end >= c.month order by c.id limit 1) as open_case_id,
+                 (select a.status::text from accruals a where a.lease_id = ds.lease_id and a.kind = 'aylik' and a.period_start = ds.period_start limit 1) as accrual_status
           from correction_requests cr
           join declarations ds on ds.id = cr.declaration_id
           join units u on u.id = cr.unit_id join malls m on m.id = cr.mall_id

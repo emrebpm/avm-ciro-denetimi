@@ -3,50 +3,40 @@ import { sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { withScope } from "@/db/scoped";
-import { getSelectedMallIds } from "@/server/context";
-import { getAccruals, type AccrualRow } from "@/server/queries/rent";
-import { rows as q } from "@/server/queries/common";
+import { getAccruals, type AccrualKind } from "@/server/queries/rent";
+import { one, rows as q } from "@/server/queries/common";
+import { buildErpCsv } from "@/server/services/erp";
 
 /**
- * ERP aktarım dosyası (CSV, noktalı virgül ayraçlı, UTF-8 BOM). Yalnız okur, kaydın durumunu değiştirmez.
- *   ?tur=aylik&ay=2026-11-01  onaylı ve henüz aktarılmamış tahakkuklar
- *   ?ref=ERP-...              daha önce aktarılmış bir partinin dosyası (yeniden indirme)
- * "ERP'ye aktarıldı" durumu, kullanıcı dosyanın ERP'ye yüklendiğini onaylayınca yazılır (markExported).
+ * ERP dosyası (CSV, noktalı virgül ayraçlı, UTF-8 BOM). Yalnız okur.
+ *   ?parti=ERP-...  hazırlanmış partinin saklanan dosyası: her indirmede aynı baytlar (SHA-256 başlıkta)
+ *   ?ref=ERP-...    parti kaydı olmayan eski aktarımlar: kayıtlardan yeniden üretilir (özgün bayt saklanmamıştı)
+ * Parti, Ciro kirası ekranındaki "ERP dosyasını hazırla" ile oluşur (src/server/actions/rent.ts).
  */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !can(user.role, "kira.onayla")) return new Response("Yetkisiz", { status: 403 });
   const sp = req.nextUrl.searchParams;
-  const ref = sp.get("ref");
-  const kind = (["aylik", "yil_sonu", "denetim_farki"].includes(sp.get("tur") ?? "") ? sp.get("tur") : "aylik") as "aylik" | "yil_sonu" | "denetim_farki";
-  const month = sp.get("ay") ?? undefined;
-  const { ids } = await getSelectedMallIds(user);
-
-  let list: AccrualRow[];
-  if (ref) {
-    const refIds = await withScope(user.scope, (tx) => q<{ id: number; kind: string }>(tx, sql`select id, kind::text from accruals where erp_ref = ${ref}`));
-    if (!refIds.length) return new Response("Bu aktarım numarası bulunamadı", { status: 404 });
-    const k = refIds[0].kind as typeof kind;
-    const all = (await getAccruals(user, ids, k, undefined, { allMonths: true })).list;
-    const set = new Set(refIds.map((r) => r.id));
-    list = all.filter((a) => set.has(a.id));
-  } else {
-    list = (await getAccruals(user, ids, kind, month)).list.filter((a) => a.status === "onaylandi");
+  const parti = sp.get("parti");
+  if (parti) {
+    const b = await withScope(user.scope, (tx) => one<{ ref: string; content: string; sha256: string }>(tx, sql`select ref, content, sha256 from erp_batches where ref = ${parti}`));
+    if (!b) return new Response("Parti bulunamadı ya da yetkiniz yok", { status: 404 });
+    return new Response(b.content, {
+      headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${b.ref}.csv"`, "Cache-Control": "no-store", "X-Content-SHA256": b.sha256 },
+    });
   }
-  if (!list.length) return new Response("Aktarılacak onaylı tahakkuk yok", { status: 404 });
-
-  const header = ["belge_tarihi", "donem_bas", "donem_bit", "sozlesme_no", "vkn", "unvan", "avm", "birim", "tur", "matrah_ciro", "asgari_kira", "ciro_kirasi", "odenecek_kira", "ek_ciro_kirasi", "daha_once_faturalanan", "faturalanacak", "gec_beyan_gun", "gec_beyan_cezasi", "aktarim_no"];
-  const fmt = (n: number) => n.toFixed(2).replace(".", ",");
-  const esc = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
-  const lines = list.map((a) =>
-    [today, a.period_start, a.period_end, a.contract_no, a.tax_no, a.tenant, a.mall, a.unit_code, a.kind, fmt(a.turnover), fmt(a.min_rent), fmt(a.turnover_rent), fmt(a.payable_rent), fmt(a.additional_rent), fmt(a.already_invoiced), fmt(Math.max(0, a.additional_rent - a.already_invoiced)), a.penalty?.daysLate ?? 0, fmt(a.penalty?.amount ?? 0), a.erp_ref ?? ""]
-      .map((v) => esc(String(v)))
-      .join(";"),
-  );
-  const body = "﻿" + [header.join(";"), ...lines].join("\r\n");
-  const name = ref ? `erp-${ref}.csv` : `erp-ciro-kirasi-${kind}-${month ?? "tum"}.csv`;
+  const ref = sp.get("ref");
+  if (!ref) return new Response("Önce Ciro kirası ekranında ERP partisi hazırlayın", { status: 400 });
+  const refRows = await withScope(user.scope, (tx) => q<{ id: number; kind: string; mall_id: number }>(tx, sql`select id, kind::text, mall_id from accruals where erp_ref = ${ref}`));
+  if (!refRows.length) return new Response("Bu aktarım numarası bulunamadı", { status: 404 });
+  const kind = refRows[0].kind as AccrualKind;
+  // Eski aktarımın kapsamı ekrandaki AVM seçimine değil, kayıtların kendi AVM'lerine göre belirlenir.
+  const mallIds = [...new Set(refRows.map((r) => r.mall_id))].filter((m) => user.mallIds.includes(m));
+  const list = (await getAccruals(user, mallIds, kind, undefined, { allMonths: true, ids: refRows.map((r) => r.id) })).list;
+  if (!list.length) return new Response("Bu aktarım numarası bulunamadı", { status: 404 });
+  const docDate = list.map((a) => a.approved_at).filter(Boolean).map((d) => String(d).slice(0, 10)).sort().at(-1) ?? list[0].period_end;
+  const body = buildErpCsv(list, docDate, ref);
   return new Response(body, {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" },
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="erp-${ref}.csv"`, "Cache-Control": "no-store" },
   });
 }

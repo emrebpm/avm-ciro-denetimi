@@ -1,11 +1,12 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { accruals, auditDocuments, bankLines, fieldVisits, leases, tenantInterviews } from "@/db/schema";
+import { auditDocuments, bankLines, fieldVisits, leases, tenantInterviews } from "@/db/schema";
 import { withScope, type Tx } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
+import { writeAuditDifference } from "@/server/services/accruals";
 import { addDays, addMonths, monthEnd, todayIstanbul } from "@/lib/dates";
 import { parseAmount } from "@/lib/number";
 import { formatTL } from "@/lib/format";
@@ -459,39 +460,22 @@ export async function createReconAccruals(_s: AuditActionState, fd: FormData): P
       let updated = 0;
       let skipped = 0;
       let total = 0;
+      const lease = { leaseId: rec.unit.leaseId, mallId: rec.unit.mallId, tenantId: rec.unit.tenantId, unitId };
+      // Tek tahakkuk defteri: aynı ay için vaka kararı ya da onaylı kayıt farkı karşılıyorsa ikinci kayıt açılmaz.
       for (const m of rec.result.months.filter((x) => x.additionalRent > 0)) {
-        const values = {
-          turnover: m.additionalTurnover,
-          minRent: 0,
-          turnoverRent: m.additionalRent,
-          payableRent: m.additionalRent,
-          additionalRent: m.additionalRent,
-        };
-        const [existing] = await tx
-          .select({ id: accruals.id, status: accruals.status })
-          .from(accruals)
-          .where(and(eq(accruals.leaseId, rec.unit.leaseId), eq(accruals.kind, "denetim_farki"), eq(accruals.periodStart, m.month), isNull(accruals.caseId)))
-          .limit(1);
-        if (existing && existing.status !== "taslak") {
-          skipped++;
-          continue;
-        }
-        if (existing) {
-          await tx.update(accruals).set(values).where(eq(accruals.id, existing.id));
-          updated++;
-        } else {
-          await tx.insert(accruals).values({ mallId: rec.unit.mallId, tenantId: rec.unit.tenantId, leaseId: rec.unit.leaseId, unitId, kind: "denetim_farki", periodStart: m.month, periodEnd: monthEnd(m.month), status: "taslak", ...values });
-          created++;
-        }
-        total += m.additionalRent;
+        const w = await writeAuditDifference(tx, lease, m.month, m.additionalRent, m.additionalTurnover, { caseId: null, origin: "mutabakat", note: `Belge mutabakatı: ${m.auditedSource ?? "yeniden hesaplama"}` });
+        if (w.action === "kapsandi") skipped++;
+        else if (w.action === "guncellendi") updated++;
+        else created++;
+        total += w.amount;
       }
       await audit(tx, user, { action: "mutabakat.tahakkuk", entity: "accruals", entityId: rec.unit.leaseId, mallId: rec.unit.mallId, after: { birim: rec.unit.unitCode, dayanak: basis, yeni: created, guncellenen: updated, atlanan: skipped, toplam: Math.round(total * 100) / 100 } });
       return { created, updated, skipped, total };
     });
     revalidatePath(`/mutabakat/${unitId}`);
     revalidatePath("/ciro-kirasi");
-    if (!res.created && !res.updated) return { error: res.skipped ? "Bu aylar için tahakkuk zaten onaylanmış." : "Ek ciro kirası doğuran fark yok." };
-    return { ok: true, message: `${formatTL(res.total)} ek ciro kirası ${res.created + res.updated} ay için taslak tahakkuk olarak finans onayına gönderildi${res.skipped ? ` (${res.skipped} ay zaten onaylı)` : ""}.` };
+    if (!res.created && !res.updated) return { error: res.skipped ? "Bu ayların farkı mevcut tahakkuklarla (vaka kararı ya da onaylı kayıt) zaten karşılanıyor; ikinci kayıt açılmadı." : "Ek ciro kirası doğuran fark yok." };
+    return { ok: true, message: `${formatTL(res.total)} ek ciro kirası ${res.created + res.updated} ay için taslak tahakkuk olarak finans onayına gönderildi${res.skipped ? ` (${res.skipped} ay mevcut tahakkukla karşılandı)` : ""}.` };
   });
 }
 

@@ -7,6 +7,7 @@ import type { DeclarationInput, PosEodInput, ZReportInput } from "@/domain/inges
 import { PERIOD_LABELS, periodDueDate, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
+import { syncAfterDeclaration } from "./accruals";
 
 export type IngestContext = { tenantId: number; mallIds: number[]; userId: number | null; unitIds?: number[] | "*" };
 export type IngestResult = { ok: true; id: number; isLate?: boolean } | { ok: false; status: number; error: string };
@@ -95,11 +96,14 @@ export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: Decla
       status: "gonderildi",
       isLate,
       submittedAt: now,
+      firstSubmittedAt: now,
       submittedBy: ctx.userId,
       batchId: batchId ?? null,
       note: input.not ?? null,
     })
     .returning({ id: declarations.id });
+  // Tahakkuk defteri: aylık beyan o ayın taslak tahakkukunu kurar (ya da beyan bekleyen satırı günceller).
+  await syncAfterDeclaration(tx, lease.leaseId, type, start, "beyan");
   return { ok: true, id: row.id, isLate };
 }
 

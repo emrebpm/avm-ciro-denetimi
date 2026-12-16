@@ -46,8 +46,8 @@ export const EVIDENCE_KIND_LABELS: Record<string, string> = {
 };
 export const EVIDENCE_SOURCE_LABELS: Record<string, string> = { yukleme: "Yükleme", api: "API", ocr: "OCR", denetci: "Denetçi" };
 
-export const ACCRUAL_KIND_LABELS = { aylik: "Aylık", yil_sonu: "Yıl sonu mutabakatı", denetim_farki: "Denetim farkı" } as const;
-export const ACCRUAL_STATUS_LABELS = { taslak: "Taslak", onaylandi: "Onaylandı", aktarildi: "ERP'ye aktarıldı" } as const;
+export const ACCRUAL_KIND_LABELS = { aylik: "Aylık", yil_sonu: "Yıl sonu mutabakatı", denetim_farki: "Denetim farkı", duzeltme: "Düzeltme / ters kayıt" } as const;
+export const ACCRUAL_STATUS_LABELS = { taslak: "Taslak", onaylandi: "Onaylandı", aktarildi: "ERP'ye aktarıldı", iptal: "İptal" } as const;
 export const CORRECTION_STATUS_LABELS = { beklemede: "Onay bekliyor", onaylandi: "Onaylandı", reddedildi: "Reddedildi" } as const;
 
 export const LOCATION_LABELS: Record<string, string> = {

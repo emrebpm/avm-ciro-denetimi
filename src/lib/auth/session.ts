@@ -74,7 +74,8 @@ async function resolveScope(u: { id: number; orgId: number; role: Role; tenantId
       userId: u.id,
       mallIds,
       tenantIds: u.tenantId ? [u.tenantId] : [],
-      unitIds: u.role === "kiraci_magaza" && u.unitIds?.length ? u.unitIds : "*",
+      // Mağaza kullanıcısı yalnız atanmış mağazalarını görür; ataması boş hesap hiçbir mağazayı görmez (kiracının tümünü değil).
+      unitIds: u.role === "kiraci_magaza" ? (u.unitIds ?? []) : "*",
     };
     return { scope, mallIds };
   }

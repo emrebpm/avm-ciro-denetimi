@@ -18,11 +18,12 @@ import { can, type Permission, type Role } from "../src/lib/auth/rbac";
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const API_KEY = process.env.DEMO_API_KEY ?? "avm_demo_bereket_erp_2026_ornek";
 
-const PAGES: [string, Permission][] = [
+const PAGES: [string, Permission | Permission[]][] = [
   ["/panel", "panel.gor"],
   ["/denetim", "denetim.gor"],
   ["/vakalar", "denetim.gor"],
-  ["/vakalar/1", "denetim.gor"],
+  // Finans vakayı salt okunur görür (tahakkukun dayanağı); düzenleme denetim yetkisiyle.
+  ["/vakalar/1", ["denetim.gor", "kira.onayla"]],
   ["/magazalar", "magaza.gor"],
   ["/magazalar/1", "magaza.gor"],
   ["/magazalar/1?ay=2026-06-01", "magaza.gor"],
@@ -149,7 +150,7 @@ async function main() {
       tokens.push(createHash("sha256").update(token).digest("hex"));
       await sql`insert into sessions (id, user_id, expires_at) values (${tokens.at(-1)!}, ${u.id}, now() + interval '1 hour')`;
       const results: Result[] = [];
-      for (const [path, perm] of PAGES) results.push(await check(path, token, can(u.role, perm)));
+      for (const [path, perm] of PAGES) results.push(await check(path, token, (Array.isArray(perm) ? perm : [perm]).some((p) => can(u.role, p))));
       const bad = results.filter((r) => !r.ok);
       failed += bad.length;
       console.log(`${bad.length ? "✗" : "✓"} ${u.email} (${u.role}): ${results.length - bad.length}/${results.length}`);

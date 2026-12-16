@@ -5,7 +5,8 @@ import type { LegalItem } from "@/db/schema";
 import type { AuthUser } from "@/lib/auth/session";
 import { addMonths, diffDays, monthStart, todayIstanbul } from "@/lib/dates";
 import { formatMonth } from "@/lib/format";
-import { claimTotals, justifiedNotices, OPEN_STATUSES, parsePenaltyRate, type ClaimTotals, type LegalKind, type LegalStatus } from "@/domain/legal";
+import { claimTotals, justifiedNotices, OPEN_STATUSES, type ClaimTotals, type LegalKind, type LegalStatus } from "@/domain/legal";
+import { formatRate, latePenalty, PENALTY_BASIS_LABELS, termsOf, type PenaltyTerms } from "@/domain/penalty";
 import { mallIn, one, rows } from "./common";
 
 export type LeaseInfo = {
@@ -26,6 +27,14 @@ export type LeaseInfo = {
   declaration_due_day: number;
   late_penalty: string | null;
 };
+
+/** İhtar kaleminde cezanın sözleşmedeki dayanağı. */
+function penaltyText(t: PenaltyTerms, amount: number) {
+  if (t.method === "yok") return "sözleşmede ceza yok";
+  const daily = t.method === "gunluk_oran" || t.method === "gunluk_sabit" ? ", günlük" : "";
+  const how = t.method === "sabit" || t.method === "gunluk_sabit" ? `sabit ${t.amount?.toLocaleString("tr-TR")} TL${daily}` : `${PENALTY_BASIS_LABELS[t.basis].toLocaleLowerCase("tr-TR")} × ${formatRate(t.rate ?? 0)}${daily}`;
+  return amount > 0 ? `sözleşme cezası: ${how}` : `ceza yok (${how})`;
+}
 
 export type LegalCandidate = {
   key: string;
@@ -68,13 +77,36 @@ export async function legalCandidates(tx: Tx, mallIds: number[], today: string, 
 
   const last = monthStart(addMonths(today, -1));
   const from = addMonths(last, -11);
-  const declarations = await rows<LeaseInfo & { month: string; due: string; submitted: string | null; min_rent: number | null }>(
+  type DeclRow = LeaseInfo & {
+    month: string;
+    due: string;
+    submitted: string | null;
+    min_rent: number | null;
+    pen_method: string;
+    pen_basis: string;
+    pen_rate: number | null;
+    pen_amount: number | null;
+    pen_grace: number;
+    pen_cap: number | null;
+    acc_status: string | null;
+    acc_penalty: number | null;
+    acc_turnover_rent: number | null;
+    acc_payable: number | null;
+    acc_turnover: number | null;
+    acc_missing: boolean | null;
+  };
+  const declarations = await rows<DeclRow>(
     tx,
     sql`with ay as (select generate_series(${from}::date, ${last}::date, interval '1 month')::date as month)
         select ${leaseCols}, ay.month::text, (ay.month + interval '1 month' + (l.declaration_due_day - 1) * interval '1 day')::date::text as due,
-               (d.submitted_at at time zone 'Europe/Istanbul')::date::text as submitted, lt.min_rent_monthly::float8 as min_rent
+               (coalesce(d.first_submitted_at, d.submitted_at) at time zone 'Europe/Istanbul')::date::text as submitted, lt.min_rent_monthly::float8 as min_rent,
+               l.late_penalty_method as pen_method, l.late_penalty_basis as pen_basis, l.late_penalty_rate::float8 as pen_rate,
+               l.late_penalty_amount::float8 as pen_amount, l.late_penalty_grace_days as pen_grace, l.late_penalty_cap::float8 as pen_cap,
+               a.status::text as acc_status, a.late_penalty::float8 as acc_penalty, a.turnover_rent::float8 as acc_turnover_rent,
+               a.payable_rent::float8 as acc_payable, a.turnover::float8 as acc_turnover, a.declaration_missing as acc_missing
         from leases l cross join ay ${leaseJoins}
         left join declarations d on d.lease_id = l.id and d.period_type = 'aylik' and d.period_start = ay.month and d.is_current
+        left join accruals a on a.lease_id = l.id and a.kind = 'aylik' and a.period_start = ay.month
         left join lateral (
           select min_rent_monthly from lease_terms x
           where x.lease_id = l.id and x.valid_from <= (ay.month + interval '1 month - 1 day')::date and (x.valid_to is null or x.valid_to >= ay.month)
@@ -104,31 +136,49 @@ export async function legalCandidates(tx: Tx, mallIds: number[], today: string, 
   // Açık ödeme dosyasındaki faturalar yeniden aday olmaz; dosyadan sonra vadesi geçenler yeni (ikinci) ihtara konu olabilir.
   const covered = new Set(open.filter((f) => f.kind === "odeme_ihtari").flatMap((f) => f.items.map((i) => `${f.lease_id}|${i.period}`)));
   for (const [lid, all] of group(unpaid)) {
-    const list = all.filter((r) => !covered.has(`${lid}|${r.period_start}`));
+    // Aday listesinde yalnız vadesi 30 günü geçmiş faturalar; sözleşmeden elle açılan dosyada vadesi geçen tüm faturalar.
+    const list = all.filter((r) => !covered.has(`${lid}|${r.period_start}`) && (leaseId || diffDays(today, r.due_date) >= 30));
     if (!list.length) continue;
     const oldest = Math.max(...list.map((r) => diffDays(today, r.due_date)));
-    if (oldest < 30 && !leaseId) continue;
     const items: LegalItem[] = list.map((r) => ({ label: `${formatMonth(r.period_start)} kira faturası${r.invoice_no ? ` (${r.invoice_no})` : ""}`, period: r.period_start, due: r.due_date, amount: Math.round(r.open_amount * 100) / 100, kind: "kira" }));
     const amount = items.reduce((a, i) => a + i.amount, 0);
     const again = list.length < all.length ? "; önceki ihtar dışındaki faturalar (ikinci ihtar, TBK 352/2)" : "";
     out.push({ key: `odeme-${lid}`, kind: "odeme_ihtari", lease: list[0], caseId: null, items, amount, reason: `${list.length} fatura, en eskisi ${oldest} gündür ödenmedi${again}`, turnoverGap: null });
   }
 
+  // Geç beyan cezası sözleşmedeki ceza maddesinden (yöntem, matrah, hoşgörü, üst sınır) hesaplanır; madde yoksa ceza istenmez.
+  // ERP ile faturalanmış (onaylı/aktarılmış tahakkukta dondurulmuş) ceza yeniden istenmez: ödenmezse kira faturası olarak ödeme ihtarına girer.
   for (const [lid, list] of group(declarations)) {
     if (hasOpen(lid, "beyan_ihtari")) continue;
-    const rate = parsePenaltyRate(list[0].late_penalty);
-    const items: LegalItem[] = list.map((r) => {
-      const late = r.submitted ? diffDays(r.submitted, r.due) : null;
-      return {
-        label: `${formatMonth(r.month)} beyanı ${late != null ? `${late} gün geç verildi` : "verilmedi"} (asgari kiranın %${(rate * 100).toLocaleString("tr-TR")}'i)`,
-        period: r.month,
-        due: null,
-        amount: Math.round((r.min_rent ?? 0) * rate * 100) / 100,
-        kind: "ceza",
-      };
-    });
-    const missing = list.filter((r) => !r.submitted).length;
-    if (!leaseId && missing === 0 && list.length < 2) continue;
+    const terms = termsOf(list[0]);
+    const items: LegalItem[] = [];
+    let missing = 0;
+    let billed = 0;
+    for (const r of list) {
+      const daysLate = diffDays(r.submitted ?? today, r.due);
+      const frozen = (r.acc_status === "onaylandi" || r.acc_status === "aktarildi") && (r.acc_penalty ?? 0) > 0;
+      if (frozen) {
+        billed++;
+        continue;
+      }
+      const declared = !!r.submitted && r.acc_missing === false;
+      const p = latePenalty(terms, {
+        daysLate,
+        minRent: r.min_rent ?? 0,
+        turnoverRent: declared ? r.acc_turnover_rent : null,
+        payableRent: declared ? r.acc_payable : null,
+        netTurnover: declared ? r.acc_turnover : null,
+      });
+      const amount = p.amount ?? 0;
+      // Verilmiş ama cezası olmayan (hoşgörü içinde ya da maddesiz) geç beyan ihtara girmez; verilmemiş beyan her zaman girer.
+      if (r.submitted && amount <= 0) continue;
+      if (!r.submitted) missing++;
+      const state = r.submitted ? `${daysLate} gün geç verildi` : `verilmedi (${Math.max(0, daysLate)} gün)`;
+      items.push({ label: `${formatMonth(r.month)} beyanı ${state} · ${p.amount == null ? "ceza matrahı beyan gelince hesaplanır" : penaltyText(terms, p.amount)}`, period: r.month, due: null, amount, kind: "ceza" });
+    }
+    if (!items.length) continue;
+    const late = items.length - missing;
+    if (!leaseId && missing === 0 && items.length < 2) continue;
     const amount = items.reduce((a, i) => a + i.amount, 0);
     out.push({
       key: `beyan-${lid}`,
@@ -137,7 +187,7 @@ export async function legalCandidates(tx: Tx, mallIds: number[], today: string, 
       caseId: null,
       items,
       amount,
-      reason: `${list.length - missing} geç, ${missing} verilmemiş beyan (son 12 ay)`,
+      reason: `${late} geç, ${missing} verilmemiş beyan (son 12 ay)${terms.method === "yok" ? " · sözleşmede ceza maddesi yok" : ""}${billed ? ` · ${billed} ayın cezası ERP'ye aktarıldı` : ""}`,
       turnoverGap: null,
     });
   }

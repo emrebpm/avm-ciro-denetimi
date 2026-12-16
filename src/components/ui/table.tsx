@@ -2,8 +2,13 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
-export function TableWrap({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("scroll-shadow overflow-x-auto", className)}>{children}</div>;
+/** Yatay kaydırılabilir tablo alanı: klavyeyle odaklanır ve ekran okuyucuya adıyla duyurulur (WCAG 2.1.1, 4.1.2). */
+export function TableWrap({ children, className, label = "Tablo" }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <div role="region" aria-label={label} tabIndex={0} className={cn("scroll-shadow overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500", className)}>
+      {children}
+    </div>
+  );
 }
 
 export function Table({ className, ...props }: ComponentProps<"table">) {

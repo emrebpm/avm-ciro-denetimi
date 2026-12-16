@@ -31,7 +31,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: Sea
         <Card>
           <CardHeader title="Belge gir" />
           <CardBody>
-            {devices.length ? <EvidenceForm action={submitEvidence} devices={devices} defaultDate={addDays(todayIstanbul(), -1)} /> : <p className="text-[13px] text-ink-3">Kayıtlı cihaz yok. AVM yönetimiyle iletişime geçin.</p>}
+            {devices.length ? <EvidenceForm action={submitEvidence} devices={devices} defaultDate={addDays(todayIstanbul(), -1)} maxDate={todayIstanbul()} /> : <p className="text-[13px] text-ink-3">Kayıtlı cihaz yok. AVM yönetimiyle iletişime geçin.</p>}
           </CardBody>
         </Card>
         <div className="space-y-4">

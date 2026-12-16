@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["exceljs"],
+  // Belge yükleme sınırı 5 MB (src/server/services/files.ts); form alanlarıyla birlikte sığsın.
+  experimental: { serverActions: { bodySizeLimit: "6mb" } },
   turbopack: {
     rules: {
       "*.css": {

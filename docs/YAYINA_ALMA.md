@@ -28,6 +28,17 @@ Servis değişkenleri:
 | `TZ` | `Europe/Istanbul` |
 | `PORT` | `3000` |
 
+İsteğe bağlı (yapay zekâ özellikleri; tanımlı değilse bu ekranlar demo moduyla çalışır):
+
+| Değişken | Değer |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Claude API anahtarı. "Soru sor" ekranı ve Z raporu fotoğrafından okuma bunu kullanır. |
+| `ASISTAN_MODEL` | Varsayılan `claude-opus-5-5`. Daha ucuz seçenek: `claude-haiku-5-5`. |
+| `OCR_MODEL` | Z raporu okuma modeli; boşsa `ASISTAN_MODEL`. |
+
+Modele kiracı rakamı gitmez: "Soru sor"da yalnız soru ve kategori/AVM adları, Z raporu okumada yalnız
+fotoğraf ve kiracının yazarkasa seri numaraları gönderilir. Fotoğraf okunduktan sonra serviste saklanmaz.
+
 `avm_app` rolünün şifresi ayrıca girilmez: tablo sahibinin şifresinden türetilir (`src/db/url.ts`).
 İstenirse `AVM_APP_PASSWORD` ile ayrı bir şifre verilebilir.
 

@@ -1,8 +1,8 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { GRAINS, METRICS, normalizePlan, PERIODS, QueryPlanSchema, type QueryPlan } from "@/domain/assistant/plan";
 import { formatMonth } from "@/lib/format";
+import { aiClient, aiEnabled, aiErrorText, fallbackParams, takeQuota } from "@/server/ai/common";
 
 /*
  * Soruyu sorgu planına çeviren Claude çağrısı. Modele yalnız soru, kategori ve AVM adları ile son kapanan
@@ -12,10 +12,8 @@ import { formatMonth } from "@/lib/format";
  */
 
 const MODEL = process.env.ASISTAN_MODEL?.trim() || "claude-opus-5-5";
-/** Sunucu tarafı yedek model (ret durumunda) yalnız bu modellerde var. */
-const FALLBACK_MODELS = /^claude-(opus-5|opus-5-5|sonnet-5-5|fable-5)/;
 
-export const assistantMode = (): "claude" | "demo" => (process.env.ANTHROPIC_API_KEY ? "claude" : "demo");
+export const assistantMode = (): "claude" | "demo" => (aiEnabled() ? "claude" : "demo");
 export const assistantModel = () => MODEL;
 
 const SYSTEM = `Bir AVM ciro denetimi uygulamasında kullanıcının Türkçe sorusunu sorgu planına çevirirsin.
@@ -39,7 +37,6 @@ Filtrelerde yalnız verilen listelerdeki adları kullan. Başlık kısa ve Türk
 Soru bu göstergelerle yanıtlanamıyorsa (kişisel bilgi, gelecek tahmini, tavsiye, veri dışı konu) unsupported alanına kısa Türkçe neden yaz; diğer alanları makul varsayılanlarla doldur.`;
 
 const cache = new Map<string, QueryPlan>();
-const usage = new Map<number, number[]>();
 const HOURLY_LIMIT = 40;
 
 export async function planWithClaude(
@@ -50,17 +47,14 @@ export async function planWithClaude(
   const hit = cache.get(key);
   if (hit) return { plan: hit };
 
-  const now = Date.now();
-  const recent = (usage.get(ctx.userId) ?? []).filter((t) => now - t < 3_600_000);
-  if (recent.length >= HOURLY_LIMIT) return { error: "Bir saatte en çok 40 soru sorulabilir. Biraz sonra yeniden deneyin." };
-  usage.set(ctx.userId, [...recent, now]);
+  if (!takeQuota(`soru:${ctx.userId}`, HOURLY_LIMIT)) return { error: "Bir saatte en çok 40 soru sorulabilir. Biraz sonra yeniden deneyin." };
 
-  const client = new Anthropic({ timeout: 30_000, maxRetries: 1 });
+  const client = aiClient();
   try {
     const res = await client.beta.messages.parse({
       model: MODEL,
       max_tokens: 4000,
-      ...(FALLBACK_MODELS.test(MODEL) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+      ...fallbackParams(MODEL),
       output_config: { effort: "low", format: betaZodOutputFormat(QueryPlanSchema) },
       system: SYSTEM,
       messages: [
@@ -77,9 +71,6 @@ export async function planWithClaude(
     cache.set(key, plan);
     return { plan };
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return { error: "Yapay zekâ anahtarı geçersiz. Yönetici ANTHROPIC_API_KEY değerini kontrol etmeli." };
-    if (e instanceof Anthropic.RateLimitError) return { error: "Yapay zekâ servisi şu an yoğun. Bir dakika sonra yeniden deneyin." };
-    if (e instanceof Anthropic.APIError) return { error: `Yapay zekâ servisine ulaşılamadı (${e.status ?? "bağlantı"}). Biraz sonra yeniden deneyin.` };
-    throw e;
+    return { error: aiErrorText(e) };
   }
 }

@@ -5,7 +5,9 @@ import { Check, X } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getLease } from "@/server/queries/leases";
-import { addLeaseTerm } from "@/server/actions/leases";
+import { addLeaseTerm, setLatePenalty } from "@/server/actions/leases";
+import { describePenalty, termsOf } from "@/domain/penalty";
+import { PenaltyFields } from "@/components/forms/penalty-fields";
 import { formatDate, formatPercent, formatTL } from "@/lib/format";
 import { addMonths, todayIstanbul } from "@/lib/dates";
 import { breakpoint } from "@/domain/rent";
@@ -59,10 +61,11 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
             <CardBody className="grid gap-x-8 gap-y-2.5 text-[13px] sm:grid-cols-2">
               <Info label="Süre" value={`${formatDate(l.start_date)} – ${formatDate(l.end_date)}`} />
               <Info label="Mutabakat" value={l.reconciliation === "yillik" ? "Yıllık (yıl sonu farkı)" : "Aylık"} />
-              <Info label="Beyan süresi" value={`Aylık: izleyen ayın ${l.declaration_due_day}. günü · 3 aylık: izleyen ay sonu · Yıllık (YMM): 30 Nisan`} />
+              <Info label="Beyan süresi" value={`Aylık: izleyen ayın ${l.declaration_due_day}. günü · 3 aylık: izleyen ay sonu · Yıllık (YMM): 30 Nisan`} wide />
               <Info label="Denetim hakkı" value={l.audit_right ? "Var" : "Yok"} />
               <Info label="Z / POS belge protokolü" value={l.document_protocol ? "Var" : "Yok"} />
-              <Info label="Geç beyan cezası" value={l.late_penalty ?? "—"} />
+              <Info label="Geç beyan cezası" value={describePenalty(termsOf(l))} wide />
+              {l.late_penalty ? <Info label="Ceza maddesi (metin)" value={l.late_penalty} wide /> : null}
             </CardBody>
             <div className="border-t border-line px-5 py-4">
               <p className="mb-2 text-[13px] font-medium text-ink-2">Ciro tanımı (kira matrahı)</p>
@@ -149,6 +152,16 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
           ) : null}
           {canEdit ? (
             <Card>
+              <CardHeader title="Geç beyan cezası" description="Sözleşmeye göre" />
+              <CardBody>
+                <ActionForm action={setLatePenalty} submitLabel="Ceza maddesini kaydet" resetOnSuccess={false}>
+                  <PenaltyFields leaseId={l.id} initial={termsOf(l)} text={l.late_penalty} minRent={current?.min_rent_monthly ?? 0} tiers={current?.tiers ?? []} avgMonthly={avgMonthly || null} />
+                </ActionForm>
+              </CardBody>
+            </Card>
+          ) : null}
+          {canEdit ? (
+            <Card>
               <CardHeader title="Yeni kira koşulu" />
               <CardBody>
                 <ActionForm action={addLeaseTerm} submitLabel="Koşulu kaydet">
@@ -185,10 +198,10 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
-    <div className="flex justify-between gap-3">
-      <span className="text-ink-3">{label}</span>
+    <div className={wide ? "flex justify-between gap-3 sm:col-span-2" : "flex justify-between gap-3"}>
+      <span className="shrink-0 text-ink-3">{label}</span>
       <span className="text-right text-ink">{value}</span>
     </div>
   );

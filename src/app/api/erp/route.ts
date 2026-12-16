@@ -35,12 +35,12 @@ export async function GET(req: NextRequest) {
   }
   if (!list.length) return new Response("Aktarılacak onaylı tahakkuk yok", { status: 404 });
 
-  const header = ["belge_tarihi", "donem_bas", "donem_bit", "sozlesme_no", "vkn", "unvan", "avm", "birim", "tur", "matrah_ciro", "asgari_kira", "ciro_kirasi", "odenecek_kira", "ek_ciro_kirasi", "daha_once_faturalanan", "faturalanacak", "aktarim_no"];
+  const header = ["belge_tarihi", "donem_bas", "donem_bit", "sozlesme_no", "vkn", "unvan", "avm", "birim", "tur", "matrah_ciro", "asgari_kira", "ciro_kirasi", "odenecek_kira", "ek_ciro_kirasi", "daha_once_faturalanan", "faturalanacak", "gec_beyan_gun", "gec_beyan_cezasi", "aktarim_no"];
   const fmt = (n: number) => n.toFixed(2).replace(".", ",");
   const esc = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
   const lines = list.map((a) =>
-    [today, a.period_start, a.period_end, a.contract_no, a.tax_no, a.tenant, a.mall, a.unit_code, a.kind, fmt(a.turnover), fmt(a.min_rent), fmt(a.turnover_rent), fmt(a.payable_rent), fmt(a.additional_rent), fmt(a.already_invoiced), fmt(Math.max(0, a.additional_rent - a.already_invoiced)), a.erp_ref ?? ""]
+    [today, a.period_start, a.period_end, a.contract_no, a.tax_no, a.tenant, a.mall, a.unit_code, a.kind, fmt(a.turnover), fmt(a.min_rent), fmt(a.turnover_rent), fmt(a.payable_rent), fmt(a.additional_rent), fmt(a.already_invoiced), fmt(Math.max(0, a.additional_rent - a.already_invoiced)), a.penalty?.daysLate ?? 0, fmt(a.penalty?.amount ?? 0), a.erp_ref ?? ""]
       .map((v) => esc(String(v)))
       .join(";"),
   );

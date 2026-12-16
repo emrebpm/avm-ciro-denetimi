@@ -197,7 +197,15 @@ export const leases = pgTable(
     declarationDueDay: smallint("declaration_due_day").notNull().default(10),
     auditRight: boolean("audit_right").notNull().default(true),
     documentProtocol: boolean("document_protocol").notNull().default(false), // Z/POS belge ek protokolü
+    /** Sözleşmedeki ceza maddesinin metni (bilgi). Hesap aşağıdaki yapılandırılmış alanlardan yapılır. */
     latePenalty: text("late_penalty"),
+    /** Geç beyan cezası: yok | oran | gunluk_oran | sabit | gunluk_sabit; matrah ve hesap src/domain/penalty.ts. */
+    latePenaltyMethod: text("late_penalty_method").notNull().default("yok"),
+    latePenaltyBasis: text("late_penalty_basis").notNull().default("asgari_kira"),
+    latePenaltyRate: numeric("late_penalty_rate", { precision: 9, scale: 6, mode: "number" }),
+    latePenaltyAmount: numeric("late_penalty_amount", { precision: 14, scale: 2, mode: "number" }),
+    latePenaltyGraceDays: smallint("late_penalty_grace_days").notNull().default(0),
+    latePenaltyCap: numeric("late_penalty_cap", { precision: 14, scale: 2, mode: "number" }),
     /** Muhasebe (e-Defter, mizan, KDV beyannamesi) ve banka kayıtlarına denetim erişimi maddesi. */
     recordsAccess: boolean("records_access").notNull().default(false),
     /** Franchise mağazası: franchise veren, royalty ve reklam fonu oranları (royalty faturasını isteme hakkı). */
@@ -691,6 +699,9 @@ export const accruals = pgTable(
     /** Beyan gelmedi: yalnız asgari kira tahakkuk eder, ciro kirası beyan bekler. */
     declarationMissing: boolean("declaration_missing").notNull().default(false),
     caseId: integer("case_id"),
+    /** Onayda dondurulan geç beyan cezası (taslakta boş; ekranda sözleşmeden hesaplanır). */
+    lateDays: smallint("late_days"),
+    latePenalty: numeric("late_penalty", { precision: 14, scale: 2, mode: "number" }),
     erpRef: text("erp_ref"),
     approvedBy: integer("approved_by"),
     approvedAt: ts("approved_at"),

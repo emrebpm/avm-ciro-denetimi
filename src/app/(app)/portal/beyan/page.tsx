@@ -12,6 +12,7 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/callout";
 import { DeclarationForm } from "@/components/forms/declaration-form";
 import { CorrectionDialog } from "@/components/forms/correction-dialog";
+import { describePenalty, termsOf } from "@/domain/penalty";
 
 export const metadata = { title: "Beyan gir" };
 
@@ -37,6 +38,9 @@ export default async function DeclarePage() {
     other: d.other,
     receipts: d.receipt_count,
   });
+  // Geç beyan cezası sözleşmeye göre değişir: aynıysa tek satır, farklıysa mağaza başına.
+  const penalties = [...new Map(units.map((u) => [u.unit_code, describePenalty(termsOf(u))])).entries()];
+  const samePenalty = new Set(penalties.map(([, d]) => d)).size === 1;
   return (
     <>
       <PageHeader title="Beyan gir" />
@@ -60,6 +64,12 @@ export default async function DeclarePage() {
                 due: formatDate(o.due),
               }))}
             />
+            {penalties.length ? (
+              <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-ink-3">
+                <span className="font-medium text-ink-2">Geç beyan cezası (sözleşmenize göre): </span>
+                {samePenalty ? penalties[0][1] : penalties.map(([code, d]) => `${code}: ${d}`).join(" · ")}
+              </p>
+            ) : null}
           </CardBody>
         </Card>
         <Card>

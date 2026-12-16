@@ -19,6 +19,7 @@ import { Callout, EmptyState } from "@/components/ui/callout";
 import { ActionForm } from "@/components/forms/action-form";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { HowCalc } from "@/components/ui/how-calc";
+import { describePenalty } from "@/domain/penalty";
 
 export const metadata = { title: "Ciro kirası" };
 
@@ -36,6 +37,8 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
   const openCaseDrafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing && a.open_case_id);
   const scopeLabel = `${[...new Set(list.map((a) => a.mall))].join(", ") || "Seçili AVM'ler"} · ${kind === "aylik" && month ? formatMonth(month) : kind === "yil_sonu" ? "yıl sonu" : "denetim farkları"}`;
   const erpHref = `/api/erp?tur=${kind}${month ? `&ay=${month}` : ""}`;
+  const penalized = list.filter((a) => a.penalty && (a.penalty.amount == null || a.penalty.amount > 0));
+  const penaltySum = penalized.reduce((s, a) => s + (a.penalty?.amount ?? 0), 0);
 
   return (
     <>
@@ -66,11 +69,18 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           <ParamSelect name="ay" label="Dönem" value={month ?? ""} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
         </FilterBar>
       ) : null}
-      <StatGrid className="mb-4">
+      <StatGrid className="mb-4" cols={kind === "aylik" ? 5 : 4}>
         <Stat label="Toplam ödenecek kira" explain={<HowCalc topic="ciro_kirasi" />} value={formatTLCompact(totals.payable)} hint={`${list.length} sözleşme${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
         <Stat label="Asgari kiranın üstündeki ciro kirası" value={formatTLCompact(totals.extra)} hint={`${overMin} sözleşmede eşik aşıldı`} />
         <Stat label="Onay bekleyen" value={String(totals.draft)} hint={totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar"} />
         <Stat label="Onaylı, aktarılmamış · ERP'ye aktarılan" value={`${totals.approved} · ${totals.exported}`} hint={kind === "denetim_farki" ? "Tahsilat bilgisi ERP'den gelmez" : undefined} />
+        {kind === "aylik" ? (
+          <Stat
+            label="Geç beyan cezası"
+            value={formatTLCompact(penaltySum)}
+            hint={penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok"}
+          />
+        ) : null}
       </StatGrid>
       {kind === "yil_sonu" ? (
         <Callout className="mb-4" title="Yıl sonu mutabakatı">
@@ -142,6 +152,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                   <TH numeric>Ciro kirası</TH>
                   <TH numeric>Ödenecek</TH>
                   <TH numeric>{kind === "aylik" ? "Asgari üstü" : "Fark tahakkuku"}</TH>
+                  {kind === "aylik" ? <TH numeric>Geç beyan cezası</TH> : null}
                   <TH>Durum</TH>
                 </tr>
               </THead>
@@ -170,6 +181,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                     <TD numeric className={a.declaration_missing ? "text-[12.5px] text-ink-3" : undefined}>{a.declaration_missing ? "Beyan bekliyor" : formatTL(a.turnover_rent)}</TD>
                     <TD numeric className="font-medium">{formatTL(a.payable_rent)}</TD>
                     <TD numeric className={a.additional_rent > 0 ? "font-semibold text-ink" : "text-ink-3"}>{formatTL(Math.max(0, a.additional_rent - a.already_invoiced))}</TD>
+                    {kind === "aylik" ? <PenaltyCell p={a.penalty} /> : null}
                     <TD>
                       {a.declaration_missing && a.status === "taslak" ? (
                         <Badge tone="critical">Beyan bekleniyor</Badge>
@@ -203,5 +215,20 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
         </Card>
       ) : null}
     </>
+  );
+}
+
+function PenaltyCell({ p }: { p: import("@/server/services/penalty").AccrualPenalty | null }) {
+  if (!p || p.terms.method === "yok") return <TD numeric className="text-ink-3" title="Sözleşmede geç beyan cezası yok">—</TD>;
+  const title = `${describePenalty(p.terms)} · son gün ${formatDate(p.due)}`;
+  if (p.daysLate === 0) return <TD numeric className="text-ink-3" title={title}>—</TD>;
+  return (
+    <TD numeric title={title}>
+      {p.amount == null ? <span className="text-[12.5px] text-ink-3">Beyan gelince</span> : p.amount > 0 ? <span className="font-medium text-serious">{formatTL(p.amount)}</span> : <span className="text-ink-3">₺0</span>}
+      <span className="block text-[11.5px] text-ink-3">
+        {p.daysLate} gün geç{p.amount === 0 ? " · hoşgörüde" : ""}
+        {p.capped ? " · üst sınır" : ""}
+      </span>
+    </TD>
   );
 }

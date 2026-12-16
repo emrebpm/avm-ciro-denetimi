@@ -36,6 +36,10 @@
   --color-action: #1f883d;
   --color-action-hover: #1c8139;
 
+  /* Düğme ve satır üzerine gelme zemini, seçili satır. */
+  --color-hover: #eff2f5;
+  --color-hover-soft: #f6f8fa;
+
   --color-nav: #24292f;
   --color-nav-2: #32383f;
   --color-nav-ink: #d1d9e0;
@@ -73,6 +77,124 @@
 
 :root {
   color-scheme: light;
+  /* Grafik renkleri (src/components/charts/theme.ts bu değişkenleri kullanır). */
+  --chart-1: #0969da;
+  --chart-2: #8c959f;
+  --chart-3: #1f2328;
+  --chart-4: #0d8f6f;
+  --chart-5: #c2410c;
+  --chart-6: #cf222e;
+  --chart-band: rgba(9, 105, 218, 0.1);
+  --chart-grid: #eaeef2;
+  --chart-axis: #d1d9e0;
+  --chart-text: #59636e;
+  --chart-surface: #ffffff;
+}
+
+/*
+ * Koyu tema. Tercih çerezde ("tema": acik | koyu | sistem); sunucu html'e data-theme yazar,
+ * "sistem" seçiliyse <head> içindeki küçük betik işletim sistemine bakıp yazar (ilk çizimden önce).
+ * Renk belirteçleri aynı adlarla yeniden tanımlanır; bileşenler belirteç kullandığı sürece ayrıca iş gerekmez.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #010409;
+  --color-surface: #0d1117;
+  --color-surface-2: #151b23;
+  --color-steel: #3d444d;
+  --color-ink: #f0f6fc;
+  --color-ink-2: #d1d7e0;
+  --color-ink-3: #9198a1;
+  --color-line: #2a313c;
+  --color-line-strong: #3d444d;
+
+  --color-brand-50: #121d2f;
+  --color-brand-100: #1b3157;
+  --color-brand-200: #1f4a8a;
+  --color-brand-500: #4493f8;
+  --color-brand-600: #4493f8;
+  --color-brand-700: #79c0ff;
+  --color-brand-800: #a5d6ff;
+  --color-brand-900: #cae8ff;
+
+  --color-action: #238636;
+  --color-action-hover: #29903b;
+  --color-hover: #262c36;
+  --color-hover-soft: #151b23;
+
+  --color-nav: #010409;
+  --color-nav-2: #151b23;
+  --color-nav-ink: #9198a1;
+
+  --color-alarm: #f85149;
+  --color-good: #3fb950;
+  --color-good-bg: rgba(46, 160, 67, 0.15);
+  --color-warn: #d29922;
+  --color-warn-bg: rgba(187, 128, 9, 0.15);
+  --color-serious: #db6d28;
+  --color-serious-bg: rgba(219, 109, 40, 0.15);
+  --color-critical: #f85149;
+  --color-critical-bg: rgba(248, 81, 73, 0.12);
+
+  --shadow-pop: 0 0 0 1px #3d444d, 0 8px 24px rgba(1, 4, 9, 0.85);
+
+  --chart-1: #4493f8;
+  --chart-2: #656c76;
+  --chart-3: #f0f6fc;
+  --chart-4: #2bb38f;
+  --chart-5: #f0883e;
+  --chart-6: #f85149;
+  --chart-band: rgba(68, 147, 248, 0.16);
+  --chart-grid: #21262d;
+  --chart-axis: #3d444d;
+  --chart-text: #9198a1;
+  --chart-surface: #0d1117;
+}
+
+/* Koyu temada üst çubuk sayfa zemininden ince bir çizgiyle ayrılır. */
+:root[data-theme="dark"] header[data-topbar] {
+  box-shadow: inset 0 -1px 0 #3d444d;
+}
+
+/*
+ * Sayfalarda doğrudan yazılmış açık renkler: koyu temada belirteç karşılıkları.
+ * Yeni kodda bu renkler yerine belirteç (bg-surface, bg-good-bg, hover:bg-hover…) kullanın.
+ */
+:root[data-theme="dark"] .bg-white,
+:root[data-theme="dark"] .bg-\[\#f6f8fa\] {
+  background-color: var(--color-surface);
+}
+:root[data-theme="dark"] .bg-\[\#eff2f5\],
+:root[data-theme="dark"] .bg-\[\#eef0f3\],
+:root[data-theme="dark"] .bg-\[\#d1d9e0\],
+:root[data-theme="dark"] .hover\:bg-\[\#eff2f5\]:hover,
+:root[data-theme="dark"] .hover\:bg-\[\#f6f8fa\]:hover {
+  background-color: var(--color-hover);
+}
+:root[data-theme="dark"] .bg-\[\#fff8c5\] {
+  background-color: var(--color-warn-bg);
+}
+:root[data-theme="dark"] .bg-\[\#dafbe1\] {
+  background-color: var(--color-good-bg);
+}
+:root[data-theme="dark"] .bg-\[\#ffebe9\] {
+  background-color: var(--color-critical-bg);
+}
+:root[data-theme="dark"] .bg-\[\#ddf4ff\] {
+  background-color: var(--color-brand-50);
+}
+:root[data-theme="dark"] .text-\[\#0b4a2f\],
+:root[data-theme="dark"] .text-\[\#0e1113\],
+:root[data-theme="dark"] .text-black {
+  color: var(--color-ink);
+}
+:root[data-theme="dark"] .border-\[\#cfe7da\],
+:root[data-theme="dark"] .border-\[\#b9c1c8\],
+:root[data-theme="dark"] .hover\:border-\[\#b7c0c9\]:hover {
+  border-color: var(--color-line-strong);
+}
+:root[data-theme="dark"] ::selection {
+  background: #1f4a8a;
 }
 
 html,

@@ -3,6 +3,7 @@ import { can, isTenantRole, ROLE_LABELS, type Permission } from "@/lib/auth/rbac
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
+import { Tx } from "@/components/ui/tx";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
 
@@ -73,7 +74,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const scope = tenant ? <span className="truncate text-[14px] font-semibold">{tenantMalls}</span> : <MallSwitcher malls={mallList} value={selected.value} variant="header" />;
   const drawerScope = tenant ? (
     <div>
-      <p className="text-[12px] text-ink-3">Kiracı olduğunuz AVM&apos;ler</p>
+      <p className="text-[12px] text-ink-3">
+        <Tx>Kiracı olduğunuz AVM&apos;ler</Tx>
+      </p>
       <p className="text-[14px] font-semibold">{tenantMalls}</p>
     </div>
   ) : (
@@ -82,10 +85,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen bg-surface">
-      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} />
+      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} />
       {shellUser.demo ? (
         <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
-          <strong className="font-semibold">Demo · kurgusal veri.</strong> Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00&apos;te sıfırlanır.
+          <strong className="font-semibold">
+            <Tx>Demo · kurgusal veri.</Tx>
+          </strong>{" "}
+          <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
         </p>
       ) : null}
       <div className="flex">

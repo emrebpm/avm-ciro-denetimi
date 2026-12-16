@@ -9,8 +9,8 @@ const base =
   "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border font-medium select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:text-current";
 const variants: Record<Variant, string> = {
   primary: "border-black/15 bg-action text-white shadow-[0_1px_0_rgba(31,35,40,0.1)] hover:bg-action-hover",
-  secondary: "border-line-strong bg-surface-2 text-ink shadow-[0_1px_0_rgba(31,35,40,0.04)] hover:border-[#b7c0c9] hover:bg-[#eff2f5]",
-  ghost: "border-transparent text-ink-2 hover:bg-[#eff2f5] hover:text-ink",
+  secondary: "border-line-strong bg-surface-2 text-ink shadow-[0_1px_0_rgba(31,35,40,0.04)] hover:border-line-strong hover:bg-hover",
+  ghost: "border-transparent text-ink-2 hover:bg-hover hover:text-ink",
   danger: "border-line-strong bg-surface-2 text-critical hover:border-black/15 hover:bg-[#a40e26] hover:text-white",
 };
 const sizes: Record<Size, string> = {

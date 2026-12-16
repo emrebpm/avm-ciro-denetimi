@@ -12,7 +12,6 @@ import {
   imputeFootfall,
   intervalFromResiduals,
   peerForecasts,
-  seasonalForecast,
   trafficForecast,
   type ModelKey,
 } from "@/domain/forecast/models";
@@ -147,15 +146,10 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
         sameMonthLastYear: addMonths(month, -12),
       });
 
-      // Mevsimsel model (anahtar adı "regression" olarak korunur)
+      // Çok değişkenli regresyon (sabit etkili log-log panel; src/domain/forecast/regression.ts)
       const own = agg.get(u.unitId);
-      const regression = seasonalForecast({
-        lastYear: own?.get(addMonths(month, -12))?.net,
-        recent: [1, 2, 3].map((k) => own?.get(addMonths(month, -k))?.net),
-        recentLastYear: [13, 14, 15].map((k) => own?.get(addMonths(month, -k))?.net),
-        openShare,
-        openShareLastYear: openShareOf(u.unitId, addMonths(month, -12)),
-      });
+      const reg = input.regression?.get(u.unitId)?.get(month);
+      const regression = reg ? reg.expected : null;
       const peerValue = peer.has(u.unitId) ? peer.get(u.unitId)! * openShare * (days.length / daysInMonth(month)) : null;
 
       const errs = pastErrors.get(u.unitId) ?? { peer: [], traffic: [], regression: [] };
@@ -179,6 +173,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
           peer: peerValue == null ? null : round(peerValue),
           traffic: traffic == null ? null : round(traffic),
           regression: regression == null ? null : round(regression),
+          regressionLower: reg ? round(reg.lower) : null,
+          regressionUpper: reg ? round(reg.upper) : null,
           weights: { peer: round3(w.peer), traffic: round3(w.traffic), regression: round3(w.regression) },
           expected: round(expected),
           lower: round(lower),
@@ -258,6 +254,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
           refundRate: pooled.map((p) => p.refundRate),
           logProductivity: sameMonth.map((p) => p.logProd),
         },
+        regression: reg,
+        external: input.external?.get(u.unitId)?.get(month),
         netM2: u.netM2,
         lateCount: lc.late,
         correctionCount: lc.corrections,

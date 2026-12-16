@@ -154,6 +154,8 @@ export const tenants = pgTable("tenants", {
   taxOffice: text("tax_office").notNull(),
   tenantType: tenantTypeEnum("tenant_type").notNull().default("tuzel_kisi"),
   contactEmail: text("contact_email"),
+  /** Ortaklık grubu: aynı sahipli şirketlerin risk geçmişini birlikte izlemek için. */
+  ownerGroup: text("owner_group"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -196,6 +198,13 @@ export const leases = pgTable(
     auditRight: boolean("audit_right").notNull().default(true),
     documentProtocol: boolean("document_protocol").notNull().default(false), // Z/POS belge ek protokolü
     latePenalty: text("late_penalty"),
+    /** Muhasebe (e-Defter, mizan, KDV beyannamesi) ve banka kayıtlarına denetim erişimi maddesi. */
+    recordsAccess: boolean("records_access").notNull().default(false),
+    /** Franchise mağazası: franchise veren, royalty ve reklam fonu oranları (royalty faturasını isteme hakkı). */
+    isFranchise: boolean("is_franchise").notNull().default(false),
+    franchisor: text("franchisor"),
+    royaltyRate: doublePrecision("royalty_rate"),
+    adFundRate: doublePrecision("ad_fund_rate"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("leases_unit_idx").on(t.unitId), index("leases_tenant_idx").on(t.tenantId)],
@@ -494,6 +503,9 @@ export const forecastsMonthly = pgTable(
     peer: money("peer"),
     traffic: money("traffic"),
     regression: money("regression"),
+    /** Regresyon modelinin %95 tahmin (güven) aralığı. */
+    regressionLower: money("regression_lower"),
+    regressionUpper: money("regression_upper"),
     weights: jsonb("weights").$type<{ peer: number; traffic: number; regression: number }>().notNull(),
     expected: money("expected").notNull(),
     lower: money("lower").notNull(),
@@ -782,6 +794,156 @@ export const rentPayments = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("rent_payments_lease_idx").on(t.leaseId, t.dueDate), index("rent_payments_mall_idx").on(t.mallId, t.dueDate)],
+);
+
+/* ------------------------------------------------------------------ */
+/* İstatistiksel testler, saha testleri ve belge mutabakatı            */
+/* Bu tablolar yalnız AVM tarafına açıktır (RLS: app.tenant_ids = '*'). */
+/* ------------------------------------------------------------------ */
+
+/** Analiz çalıştırmasıyla üretilen istatistik test sonuçları (korelasyon, Benford, eğilim …). */
+export const testResults = pgTable(
+  "test_results",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: integer("run_id").notNull().references(() => analysisRuns.id),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull(),
+    testCode: text("test_code").notNull(),
+    periodStart: day("period_start").notNull(),
+    periodEnd: day("period_end").notNull(),
+    status: text("status").notNull(), // normal | izle | supheli | yetersiz_veri
+    score: doublePrecision("score").notNull().default(0),
+    metric: doublePrecision("metric"),
+    metrics: jsonb("metrics").$type<Record<string, unknown>>().notNull().default({}),
+    message: text("message").notNull(),
+  },
+  (t) => [index("test_results_run_unit_idx").on(t.runId, t.unitId), index("test_results_run_code_idx").on(t.runId, t.testCode, t.status)],
+);
+
+export type FieldFindingJson = { code: string; certainty: "kesin" | "guclu" | "zayif"; severity: number; title: string; message: string; gap?: number }[];
+
+/** Gizli müşteri ziyareti. */
+export const fieldVisits = pgTable(
+  "field_visits",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    leaseId: integer("lease_id").notNull(),
+    caseId: integer("case_id"),
+    visitDate: day("visit_date").notNull(),
+    visitTime: text("visit_time").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    findings: jsonb("findings").$type<FieldFindingJson>().notNull().default([]),
+    score: doublePrecision("score").notNull().default(0),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("field_visits_unit_idx").on(t.unitId, t.visitDate)],
+);
+
+/** Kiracı görüşmesi (hazır soru listesi). */
+export const tenantInterviews = pgTable(
+  "tenant_interviews",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    leaseId: integer("lease_id").notNull(),
+    caseId: integer("case_id"),
+    interviewDate: day("interview_date").notNull(),
+    interviewee: text("interviewee").notNull(),
+    intervieweeTitle: text("interviewee_title"),
+    answers: jsonb("answers").$type<Record<string, { answer: string; note?: string }>>().notNull(),
+    findings: jsonb("findings").$type<FieldFindingJson>().notNull().default([]),
+    score: doublePrecision("score").notNull().default(0),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("tenant_interviews_unit_idx").on(t.unitId, t.interviewDate)],
+);
+
+/** Tam gün satış gözlemi ve geçmiş beyanların yeniden tahmini. */
+export const salesObservations = pgTable(
+  "sales_observations",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    leaseId: integer("lease_id").notNull(),
+    caseId: integer("case_id"),
+    observationDate: day("observation_date").notNull(),
+    startTime: text("start_time").notNull(),
+    endTime: text("end_time").notNull(),
+    fullDay: boolean("full_day").notNull().default(true),
+    coverage: doublePrecision("coverage").notNull().default(1),
+    observedGross: money("observed_gross").notNull(), // KDV dahil
+    vatRate: doublePrecision("vat_rate").notNull(),
+    observedNet: money("observed_net").notNull(),
+    receiptCount: integer("receipt_count"),
+    customerCount: integer("customer_count"),
+    note: text("note"),
+    result: jsonb("result").$type<Record<string, unknown>>().notNull().default({}),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("sales_observations_unit_idx").on(t.unitId, t.observationDate)],
+);
+
+/** Belge mutabakatı kayıtları: muhasebe, vergi, franchise, alış, satış kanalı ve operasyon belgeleri. */
+export const auditDocuments = pgTable(
+  "audit_documents",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull().references(() => units.id),
+    leaseId: integer("lease_id").notNull(),
+    caseId: integer("case_id"),
+    kind: text("kind").notNull(),
+    periodStart: day("period_start").notNull(),
+    periodEnd: day("period_end").notNull(),
+    amount: money("amount").notNull(),
+    rate: doublePrecision("rate"),
+    vatIncluded: boolean("vat_included").notNull().default(false),
+    outsideOkc: boolean("outside_okc").notNull().default(false),
+    counterparty: text("counterparty"),
+    note: text("note"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    fileName: text("file_name"),
+    fileId: integer("file_id"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("audit_documents_unit_idx").on(t.unitId, t.periodStart)],
+);
+
+/** Banka ekstresi satırları (POS tahsilatı, nakit yatırma, komisyon). */
+export const bankLines = pgTable(
+  "bank_lines",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    documentId: integer("document_id").notNull().references(() => auditDocuments.id),
+    bank: text("bank"),
+    txnDate: day("txn_date").notNull(),
+    valueDate: day("value_date").notNull(),
+    kind: text("kind").notNull(), // pos | nakit | komisyon | diger
+    amount: money("amount").notNull(),
+    commission: money("commission").notNull().default(0),
+    terminalId: text("terminal_id"),
+    merchantTaxNo: text("merchant_tax_no"),
+    description: text("description").notNull().default(""),
+  },
+  (t) => [index("bank_lines_unit_date_idx").on(t.unitId, t.txnDate)],
 );
 
 /* ------------------------------------------------------------------ */

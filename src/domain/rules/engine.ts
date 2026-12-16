@@ -8,7 +8,7 @@ import { formatDate, formatNumber, formatPercent, formatPeriod, formatTL } from 
 import { rentLoss } from "@/domain/rent";
 import type { RentTier } from "@/db/schema";
 import { clamp, median, modifiedZ } from "@/domain/stats";
-import type { ActivityRow, Certainty, Closure, DeclRow, FindingOut, MallDayRow, PosRow, RuleConfig, ZRow } from "@/domain/analytics/types";
+import type { ActivityRow, Certainty, Closure, DeclRow, ExternalFinding, FindingOut, MallDayRow, PosRow, RuleConfig, ZRow } from "@/domain/analytics/types";
 
 /** Bu ay biten bir 3 aylık veya yıllık dönem beyanının aylık beyanlarla kıyası. */
 export type PeriodCheck = {
@@ -40,6 +40,10 @@ export type UnitMonthContext = {
   activityMedianKwh: number;
   closures: Closure[];
   forecast?: { expected: number; lower: number; upper: number };
+  /** Regresyon modelinin beklenen değeri ve %95 tahmin aralığı. */
+  regression?: { expected: number; lower: number; upper: number };
+  /** Saha testleri ve belge mutabakatından gelen bulgular (R31–R34). */
+  external?: ExternalFinding[];
   peers: { cashShare: number[]; refundRate: number[]; logProductivity: number[] };
   netM2: number;
   lateCount: number; // son 6 ayda geç verilen beyan
@@ -425,6 +429,31 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
         details: { donem: p.type, baslangic: p.start, bitis: p.end, donemBeyani: r2(p.declared), aylikToplam: r2(p.monthlySum), fark: r2(p.declared - p.monthlySum) },
       });
     }
+  }
+
+  /* R30: Beyan regresyon modelinin %95 güven aralığının altında */
+  const r30 = active("R30");
+  if (r30 && ctx.decl && ctx.regression && ctx.regression.lower > 0 && totalNet < ctx.regression.lower) {
+    const g = ctx.regression;
+    const closedDays = ctx.days.filter((d) => closedOn(d, ctx.closures)).length;
+    const suppressed = closedDays >= (r30.params.kapaliGunBastirma ?? 5);
+    emit("R30", {
+      severity: clamp(0.4 + ((g.lower - totalNet) / g.lower) * 4, 0.4, 1),
+      metric: totalNet / g.expected - 1,
+      threshold: g.lower,
+      gapAmount: g.expected - totalNet,
+      message: `Aylık beyan (${formatTL(totalNet)}) regresyon modelinin %95 güven aralığının altında; ziyaretçi, AYD endeksi, TÜFE, takvim ve havaya göre beklenen ${formatTL(g.expected)} (alt sınır ${formatTL(g.lower)}).`,
+      details: { beyan: r2(totalNet), beklenen: r2(g.expected), alt: r2(g.lower), ust: r2(g.upper) },
+      suppressed,
+      suppressionReason: suppressed ? "tadilat" : null,
+    });
+  }
+
+  /* R31–R34: Saha testleri ve belge mutabakatı (sonuçlar kendi ekranlarında üretilir, burada risk skoruna katılır) */
+  for (const e of ctx.external ?? []) {
+    const rule = byCode.get(e.ruleCode);
+    if (!rule || !rule.enabled) continue;
+    emit(e.ruleCode, { severity: e.severity, metric: null, threshold: null, gapAmount: e.gapAmount, message: e.message, details: e.details });
   }
 
   return out;

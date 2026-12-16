@@ -1,7 +1,8 @@
 /**
- * Tahmini ciro modelleri (MVP): emsal grup m² verimliliği, trafik zinciri ve mevsimsel model.
- * Kiracı aylık beyan verdiği için modeller aylık çalışır. Log-log regresyon günlük veri ister;
- * yalnız günlük otomatik kaynak (ÖKC/POS API) bağlanan mağazalarda kullanılmak üzere saklanır.
+ * Tahmini ciro modelleri: emsal grup m² verimliliği, trafik zinciri ve çok değişkenli regresyon
+ * (mağaza sabit etkili log-log panel modeli: src/domain/forecast/regression.ts).
+ * Kiracı aylık beyan verdiği için modeller aylık çalışır. Aşağıdaki mevsimsel model ve günlük
+ * özellikli regresyon yardımcıları önceki sürümden kalmıştır; topluluk tahmininde kullanılmaz.
  * Modeller birbirini denetler; geriye dönük hatalarına göre ters orantılı ağırlıklarla birleştirilir.
  * Tüm modeller "kayan başlangıçlı" çalışır: bir ayın tahmini yalnız o aydan önceki veriyle üretilir.
  */
@@ -9,7 +10,7 @@ import { addDays, dayOfWeek, parseISO } from "@/lib/dates";
 import { clamp, dot, mean, median, ols, quantile } from "@/domain/stats";
 import type { CalendarFlags } from "@/domain/analytics/types";
 
-export const MODEL_VERSION = "mvp-2.0 (emsal + trafik + mevsimsel)";
+export const MODEL_VERSION = "mvp-3.0 (emsal + trafik + sabit etkili log-log regresyon)";
 
 /* ---------------- Mevsimsel model ---------------- */
 

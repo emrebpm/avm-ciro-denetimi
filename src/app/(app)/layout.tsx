@@ -13,6 +13,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
       { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
+      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
     ],
   },
   {

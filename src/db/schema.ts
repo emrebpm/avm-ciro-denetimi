@@ -757,3 +757,29 @@ export const apiKeys = pgTable("api_keys", {
   lastUsedAt: ts("last_used_at"),
   revokedAt: ts("revoked_at"),
 });
+
+/* ------------------------------------------------------------------ */
+/* Kiracı karnesi: kira faturası ve tahsilat (ERP)                     */
+/* ------------------------------------------------------------------ */
+
+/** Aylık kira faturası ve tahsilatı. Ödeme gecikmesi karnedeki disiplin dayanağını ve hukuki takibi besler. */
+export const rentPayments = pgTable(
+  "rent_payments",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    accrualId: integer("accrual_id"),
+    periodStart: day("period_start").notNull(),
+    invoiceNo: text("invoice_no"),
+    dueDate: day("due_date").notNull(),
+    amount: money("amount").notNull(),
+    paidAmount: money("paid_amount").notNull().default(0),
+    paidAt: day("paid_at"),
+    source: text("source").notNull().default("erp"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("rent_payments_lease_idx").on(t.leaseId, t.dueDate), index("rent_payments_mall_idx").on(t.mallId, t.dueDate)],
+);

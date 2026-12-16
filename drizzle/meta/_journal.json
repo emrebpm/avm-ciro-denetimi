@@ -43,13 +43,6 @@
       "when": 1797470000000,
       "tag": "0006_kiraci_karnesi",
       "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1797480000000,
-      "tag": "0007_istatistik_saha_mutabakat",
-      "breakpoints": true
     }
   ]
 }

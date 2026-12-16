@@ -50,6 +50,13 @@
       "when": 1797480000000,
       "tag": "0007_omnikanal",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0009_denetim_plani",
+      "breakpoints": true
     }
   ]
 }

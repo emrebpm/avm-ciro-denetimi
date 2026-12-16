@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FileDown } from "lucide-react";
+import { Tx } from "@/components/ui/tx";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
 import { getScorecard } from "@/server/queries/scorecard";
@@ -51,6 +53,16 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
             <Link href={`/sozlesmeler/${lease.lease_id}`} className="text-[13px] font-medium text-brand-500 hover:underline">
               Sözleşme
             </Link>
+            {/* Yeni sekmede tam sayfa yükleme: kâğıt görünümü uygulama kabuğu ve koyu tema olmadan açılır. */}
+            <a
+              href={`/kiraci-karnesi/${lease.lease_id}/pdf?yazdir=1`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line bg-surface px-3 text-[13px] font-medium text-ink hover:border-line-strong hover:bg-hover"
+            >
+              <FileDown className="size-4" aria-hidden />
+              <Tx>PDF (tek sayfa)</Tx>
+            </a>
           </>
         }
       />

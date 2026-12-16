@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { tx } from "@/components/ui/tx-node";
 import { GRADE_LABEL, GRADE_TONE, type Grade, type Scorecard, type Tone } from "@/domain/scorecard";
 
 /**
@@ -19,7 +20,7 @@ export function ToneMark({ tone, label, className }: { tone: Tone; label?: React
       <span aria-hidden className="text-[11px] leading-none" style={{ color: TONE_COLOR[tone] }}>
         {TONE_SHAPE[tone]}
       </span>
-      {label === undefined ? <span className="sr-only">{TONE_LABEL[tone]}</span> : label}
+      {label === undefined ? <span className="sr-only">{tx(TONE_LABEL[tone])}</span> : label}
     </span>
   );
 }
@@ -34,7 +35,7 @@ export function GradeBadge({ grade, size = "sm" }: { grade: Grade; size?: "sm" |
           {grade}
         </span>
         <span className="text-[14px] font-semibold" style={{ color: TONE_COLOR[tone] }}>
-          {GRADE_LABEL[grade]}
+          {tx(GRADE_LABEL[grade])}
         </span>
       </span>
     );
@@ -46,7 +47,7 @@ export function GradeBadge({ grade, size = "sm" }: { grade: Grade; size?: "sm" |
       style={{ borderColor: TONE_COLOR[tone], color: TONE_COLOR[tone], background: TONE_BG[tone] }}
     >
       {grade}
-      <span className="sr-only"> ({GRADE_LABEL[grade]})</span>
+      <span className="sr-only"> ({tx(GRADE_LABEL[grade])})</span>
     </span>
   );
 }
@@ -88,7 +89,7 @@ export function ToneLegend() {
   return (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-3">
       {(["good", "warn", "serious", "critical", "neutral"] as Tone[]).map((t) => (
-        <ToneMark key={t} tone={t} label={TONE_LABEL[t]} />
+        <ToneMark key={t} tone={t} label={tx(TONE_LABEL[t])} />
       ))}
     </p>
   );

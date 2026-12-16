@@ -4,6 +4,8 @@ import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { isPresentationMode } from "@/lib/presentation";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
+import { SetupBanner } from "@/components/layout/setup-banner";
+import { getDataState } from "@/server/queries/setup-state";
 import { Tx } from "@/components/ui/tx";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
@@ -14,6 +16,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
       { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
       { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
+      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
       { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
     ],
@@ -40,6 +43,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
     items: [
       { href: "/yonetim/kurallar", label: "Kurallar ve eşikler", icon: "SlidersHorizontal", perm: "kural.gor" },
       { href: "/yonetim/analiz", label: "Model doğrulama", icon: "Activity", perm: "kural.gor" },
+      { href: "/yonetim/veri-aktarimi", label: "Veri aktarımı", icon: "Upload", perm: "sozlesme.yonet" },
       { href: "/yonetim/kullanicilar", label: "Kullanıcılar", icon: "Users", perm: "kullanici.yonet" },
       { href: "/yonetim/denetim-izi", label: "Denetim izi", icon: "ScrollText", perm: "denetim_izi.gor" },
     ],
@@ -72,6 +76,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
   const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true" };
+  // Yeni (pilot) ortam: sözleşme yüklenene kadar AVM ekranlarında yönlendirme şeridi.
+  const empty = !tenant && !shellUser.demo && (await getDataState(user)).leases === 0;
   const mallList = malls.map((m) => ({ id: m.id, name: m.name, city: m.city }));
   const tenantMalls = malls.map((m) => m.name).join(", ");
   const scope = tenant ? <span className="truncate text-[14px] font-semibold">{tenantMalls}</span> : <MallSwitcher malls={mallList} value={selected.value} variant="header" />;
@@ -101,6 +107,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
         </p>
       ) : null}
+      {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
         <main className="min-w-0 flex-1 px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-5">

@@ -6,6 +6,7 @@ import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
 import { isPresentationMode } from "@/lib/presentation";
 import { LoginPanel } from "./login-form";
+import { needsSetup } from "@/server/services/organization";
 
 export const metadata = { title: "Giriş" };
 
@@ -30,6 +31,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   // Sunum modunda demo hesapları ve şifre gösterilmez; yalnız "kurgusal veri" ibaresi kalır.
   const presenting = demo && (await isPresentationMode());
   const hints = demo && !presenting;
+  // Gerçek müşteri ortamı ilk açıldığında henüz kullanıcı yoktur: kurulum ekranına yönlendirilir.
+  const setup = !demo && Boolean(process.env.KURULUM_ANAHTARI) && (await needsSetup());
 
   return (
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0c22] text-white">
@@ -73,7 +76,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         </nav>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-10">
+        {setup ? (
+          <a href="/kurulum" className="w-full max-w-[420px] rounded-[14px] border border-white/20 bg-white/[0.08] px-5 py-3 text-[14px] text-white backdrop-blur hover:bg-white/[0.14]">
+            <strong className="font-semibold">Platform henüz kurulmadı.</strong> İlk yönetici hesabını oluşturmak için kurulum ekranına gidin →
+          </a>
+        ) : null}
         <LoginPanel donus={param(sp, "donus")} demoAccounts={hints ? DEMO : []} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 

@@ -45,6 +45,11 @@ dağıtım günlüğüne (Deploy Logs) bir kez yazılır.
 
 HTTPS sertifikasını Railway kendisi alır ve yeniler. Web sitesi bağlantısı için: `docs/BPM_WEB_SITESI.md`.
 
+## Müşteri pilot ortamı
+
+Müşterinin kendi verisiyle denemesi için ayrı servis ve boş veritabanı, `pilot` dalından yayınlanır:
+`docs/PILOT_ORTAMI.md`.
+
 ## Demo verisini sıfırlamak
 
 Veritabanını boşaltıp servisi yeniden başlatmak yeterlidir: açılışta demo verisi yeniden yüklenir.

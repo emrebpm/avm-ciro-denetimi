@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { tx } from "./tx-node";
 import { riskLevel, RISK_LEVEL_LABELS, type RiskLevel } from "@/domain/risk";
 
 export type Tone = "neutral" | "brand" | "good" | "warn" | "serious" | "critical";
@@ -14,8 +15,8 @@ const tones: Record<Tone, string> = {
 };
 
 /** Durum etiketi: ince renkli çerçeve ve yazı. (İkon parametresi eski çağrılar için kabul edilir, gösterilmez.) */
-export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string; icon?: ReactNode }) {
-  return <span className={cn("inline-flex items-center rounded-full border px-[7px] text-[12px] leading-[18px] font-medium whitespace-nowrap", tones[tone], className)}>{children}</span>;
+export function Badge({ tone = "neutral", children, className, title }: { tone?: Tone; children: ReactNode; className?: string; title?: string; icon?: ReactNode }) {
+  return <span title={title} className={cn("inline-flex items-center rounded-[3px] border px-[6px] text-[12px] leading-[18px] font-medium whitespace-nowrap", tones[tone], className)}>{children}</span>;
 }
 
 export const RISK_COLOR: Record<RiskLevel, string> = { kritik: "#cf222e", yuksek: "#bc4c00", orta: "#bf8700", dusuk: "#8c959f" };
@@ -25,9 +26,9 @@ const RISK_TONE: Record<RiskLevel, Tone> = { kritik: "critical", yuksek: "seriou
 export function RiskBadge({ probability }: { probability: number }) {
   const level = riskLevel(probability);
   if (level === "kritik") {
-    return <span className="inline-flex items-center rounded-full border border-critical bg-critical px-[7px] text-[12px] leading-[18px] font-medium whitespace-nowrap text-white">{RISK_LEVEL_LABELS[level]}</span>;
+    return <span className="inline-flex items-center rounded-[3px] border border-critical bg-critical px-[6px] text-[12px] leading-[18px] font-medium whitespace-nowrap text-white">{tx(RISK_LEVEL_LABELS[level])}</span>;
   }
-  return <Badge tone={RISK_TONE[level]}>{RISK_LEVEL_LABELS[level]}</Badge>;
+  return <Badge tone={RISK_TONE[level]}>{tx(RISK_LEVEL_LABELS[level])}</Badge>;
 }
 
 const certaintyLabel = { kesin: "Kesin", guclu: "Güçlü", zayif: "Zayıf" } as const;
@@ -37,7 +38,7 @@ const certaintyTone: Record<keyof typeof certaintyLabel, Tone> = { kesin: "criti
 export function CertaintyBadge({ certainty }: { certainty: "kesin" | "guclu" | "zayif" }) {
   return (
     <Badge tone={certaintyTone[certainty]} className="w-[52px] shrink-0 justify-center px-0">
-      {certaintyLabel[certainty]}
+      {tx(certaintyLabel[certainty])}
     </Badge>
   );
 }

@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { tx } from "./tx-node";
 
 export const controlClass =
   "h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[14px] text-ink placeholder:text-[#818b98] focus:border-brand-500 focus:shadow-[inset_0_0_0_1px_var(--color-brand-500)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
@@ -38,10 +39,10 @@ export function Field({
   return (
     <div className={cn("space-y-1.5", className)}>
       <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink">
-        {label}
+        {tx(label)}
       </label>
       {children}
-      {error ? <p className="text-[12px] text-critical">{error}</p> : hint ? <p className="text-[12px] text-ink-3">{hint}</p> : null}
+      {error ? <p className="text-[12px] text-critical">{error}</p> : hint ? <p className="text-[12px] text-ink-3">{tx(hint)}</p> : null}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 /**
- * Grafik belirteçleri. Ana seri mavi, kıyas serisi gri (bağlam rengi), beklenen değer koyu kesikli.
+ * Grafik belirteçleri. Ana seri BPM laciverti ailesinden (açık temada #3b3bb3), kıyas serisi gri (bağlam rengi), beklenen değer koyu kesikli.
  * Renkli seriler (mavi, yeşil-mavi, pas) renk körlüğü doğrulamasından birlikte geçer
  * (dataviz validate_palette, tüm çiftler, açık zemin).
+ * Değerler CSS değişkenidir (globals.css): açık ve koyu temada ayrı tanımlanır, SVG öznitelikleri doğrudan kullanır.
  */
-export const SERIES = ["#0969da", "#8c959f", "#1f2328", "#0d8f6f", "#c2410c", "#1f2328", "#0969da", "#cf222e"] as const;
-export const INK = { primary: "#1f2328", secondary: "#59636e", grid: "#eaeef2", axis: "#d1d9e0", surface: "#ffffff" };
-export const BAND = "rgba(9, 105, 218, 0.10)";
+export const SERIES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-3)", "var(--chart-1)", "var(--chart-6)"] as const;
+export const INK = { primary: "var(--chart-3)", secondary: "var(--chart-text)", grid: "var(--chart-grid)", axis: "var(--chart-axis)", surface: "var(--chart-surface)" };
+export const BAND = "var(--chart-band)";
 export const STATUS = { good: "#1a7f37", warning: "#bf8700", serious: "#bc4c00", critical: "#cf222e" };

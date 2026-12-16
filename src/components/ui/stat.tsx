@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
+import { tx } from "./tx-node";
 
 /** Özet göstergeler: tek çerçevede, ince çizgilerle ayrılmış hücreler. */
-export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4; className?: string }) {
-  const grid = { 2: "grid-cols-2", 3: "grid-cols-2 md:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4" }[cols];
+export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4 | 5; className?: string }) {
+  const grid = { 2: "grid-cols-2", 3: "grid-cols-2 md:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4", 5: "grid-cols-2 md:grid-cols-3 xl:grid-cols-5" }[cols];
   return (
     <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface", className)}>
       <div className={cn("-mt-px -ml-px grid", grid)}>{children}</div>
@@ -21,6 +22,7 @@ export function Stat({
   upIsGood = true,
   hint,
   tone,
+  explain,
 }: {
   label: string;
   value: ReactNode;
@@ -28,6 +30,8 @@ export function Stat({
   deltaLabel?: string;
   upIsGood?: boolean;
   hint?: ReactNode;
+  /** "Bu rakam nasıl hesaplandı?" açıklaması (HowCalc); etiketin yanında gösterilir. */
+  explain?: ReactNode;
   /** Eski çağrılarla uyum için kabul edilir; göstergelerde ikon kullanılmaz. */
   icon?: ReactNode;
   tone?: "alarm";
@@ -36,7 +40,10 @@ export function Stat({
   const good = hasDelta && (delta! >= 0) === upIsGood;
   return (
     <div className="border-t border-l border-line px-4 py-3">
-      <p className="text-[12px] text-ink-3">{label}</p>
+      <p className="flex items-center gap-1 text-[12px] text-ink-3">
+        {tx(label)}
+        {explain}
+      </p>
       <p className={cn("num mt-0.5 text-[20px] leading-tight font-semibold", tone === "alarm" ? "text-critical" : "text-ink")}>{value}</p>
       {hasDelta || deltaLabel || hint ? (
         <p className="mt-0.5 text-[12px] leading-snug text-ink-3">
@@ -45,8 +52,8 @@ export function Stat({
               {delta! >= 0 ? "▲" : "▼"} {formatPercent(delta!, 1, true)}
             </span>
           ) : null}
-          {deltaLabel ? <span>{deltaLabel}</span> : null}
-          {hint ? <span>{hint}</span> : null}
+          {deltaLabel ? <span>{tx(deltaLabel)}</span> : null}
+          {hint ? <span>{tx(hint)}</span> : null}
         </p>
       ) : null}
     </div>

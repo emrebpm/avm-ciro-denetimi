@@ -757,3 +757,62 @@ export const apiKeys = pgTable("api_keys", {
   lastUsedAt: ts("last_used_at"),
   revokedAt: ts("revoked_at"),
 });
+
+/* ------------------------------------------------------------------ */
+/* Kiracı karnesi: kira faturası ve tahsilat (ERP)                     */
+/* ------------------------------------------------------------------ */
+
+/** Aylık kira faturası ve tahsilatı. Ödeme gecikmesi karnedeki disiplin dayanağını ve hukuki takibi besler. */
+export const rentPayments = pgTable(
+  "rent_payments",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    accrualId: integer("accrual_id"),
+    periodStart: day("period_start").notNull(),
+    invoiceNo: text("invoice_no"),
+    dueDate: day("due_date").notNull(),
+    amount: money("amount").notNull(),
+    paidAmount: money("paid_amount").notNull().default(0),
+    paidAt: day("paid_at"),
+    source: text("source").notNull().default("erp"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("rent_payments_lease_idx").on(t.leaseId, t.dueDate), index("rent_payments_mall_idx").on(t.mallId, t.dueDate)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Omnikanal satış                                                     */
+/* ------------------------------------------------------------------ */
+
+export const omniChannelEnum = pgEnum("omni_kanal", ["tikla_al", "magazadan_gonderim", "magazada_siparis", "qr_siparis", "paket_servis", "online_iade_magazada", "online_genel"]);
+
+/**
+ * Kanal bazında aylık satış dökümü (e-ticaret altyapısı, platform raporu ya da kiracı dökümü).
+ * `inDeclaration`: tutar kiracının aylık beyanına dahil mi (iade kanalında: beyandan düşülmüş mü).
+ */
+export const channelSales = pgTable(
+  "channel_sales",
+  {
+    id: serial("id").primaryKey(),
+    mallId: integer("mall_id").notNull(),
+    tenantId: integer("tenant_id").notNull(),
+    unitId: integer("unit_id").notNull(),
+    leaseId: integer("lease_id").notNull().references(() => leases.id),
+    month: day("month").notNull(),
+    channel: omniChannelEnum("channel").notNull(),
+    orderCount: integer("order_count").notNull().default(0),
+    gross: money("gross").notNull().default(0),
+    refunds: money("refunds").notNull().default(0),
+    net: money("net").notNull(),
+    inDeclaration: boolean("in_declaration").notNull(),
+    source: text("source").notNull(), // eticaret_api | platform_raporu | kiraci_dokumu | denetci
+    note: text("note"),
+    createdBy: integer("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("channel_sales_uq").on(t.unitId, t.month, t.channel, t.source), index("channel_sales_mall_month_idx").on(t.mallId, t.month)],
+);

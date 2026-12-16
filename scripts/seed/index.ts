@@ -22,6 +22,7 @@ import { runAndStoreAnalysis, type AnyDb } from "../../src/server/services/analy
 import { CATEGORIES, DEMO_PASSWORD, MALLS, TENANTS, type CategorySpec, type Scenario } from "./catalog";
 import { buildCalendar, type CalendarEvent } from "./calendar";
 import { DEMO_DATA_VERSION } from "./version";
+import { seedExtras } from "./ekler";
 
 const TODAY = process.env.DEMO_TODAY ?? "2026-12-16";
 const START = "2025-01-01";
@@ -979,6 +980,10 @@ async function main() {
   await audit({ at: "2026-12-01T10:15:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.yukle", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ dosya: "modakuzey_kasim_2026.xlsx", gecerli: 2, hata: 0 }) });
   await audit({ at: "2026-12-01T10:17:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.onayla", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ islenen: modaNov.length, reddedilen: 0 }) });
   await audit({ at: `${TODAY}T06:00:42+03:00`, user_id: null, user_email: "sistem", role: "sistem", action: "analiz.calistir", entity: "analysis_runs", entity_id: String(result.runId), after: J(result.stats) });
+
+  /* ---------------- Ek modüller: kiracı karnesi, omnikanal, hukuki takip … ---------------- */
+  await seedExtras(sqlc, TODAY);
+
   await sqlc`insert into demo_meta ${sqlc({ version: DEMO_DATA_VERSION } as never)}`;
 
   await sqlc.end();

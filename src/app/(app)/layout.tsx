@@ -5,6 +5,7 @@ import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/lay
 import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
 import { getDataState } from "@/server/queries/setup-state";
+import { Tx } from "@/components/ui/tx";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
 
@@ -15,6 +16,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
       { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
       { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
+      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
     ],
   },
   {
@@ -23,6 +25,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
       { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
       { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
+      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
     ],
   },
@@ -77,7 +80,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const scope = tenant ? <span className="truncate text-[14px] font-semibold">{tenantMalls}</span> : <MallSwitcher malls={mallList} value={selected.value} variant="header" />;
   const drawerScope = tenant ? (
     <div>
-      <p className="text-[12px] text-ink-3">Kiracı olduğunuz AVM&apos;ler</p>
+      <p className="text-[12px] text-ink-3">
+        <Tx>Kiracı olduğunuz AVM&apos;ler</Tx>
+      </p>
       <p className="text-[14px] font-semibold">{tenantMalls}</p>
     </div>
   ) : (
@@ -86,10 +91,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen bg-surface">
-      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} />
+      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} />
       {shellUser.demo ? (
         <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
-          <strong className="font-semibold">Demo · kurgusal veri.</strong> Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00&apos;te sıfırlanır.
+          <strong className="font-semibold">
+            <Tx>Demo · kurgusal veri.</Tx>
+          </strong>{" "}
+          <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
         </p>
       ) : null}
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}

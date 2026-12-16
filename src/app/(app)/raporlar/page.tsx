@@ -49,7 +49,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         {formatPeriod(r.from, r.to)} aylık beyanları{r.ongoing ? " · dönem devam ediyor, son beyan edilen aya kadar" : ""} · karşılaştırma: {formatPeriod(r.ly.from, r.ly.to)}
       </p>
 
-      <StatGrid>
+      <StatGrid cols={5}>
         <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel={`nominal, karşılaştırılabilir ${r.coverage.lflUnits} mağaza`} />
         <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint="Kategori TÜFE'siyle arındırılmış, satırlarla aynı yöntem" />
         <Stat

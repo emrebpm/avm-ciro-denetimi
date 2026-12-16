@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { tx } from "./tx-node";
 
 /** Bağlantı tabanlı sekmeler (durum URL'de tutulur, paylaşılabilir). */
 export function LinkTabs({ items, active }: { items: { key: string; label: string; href: string; count?: number }[]; active: string }) {
@@ -16,7 +17,7 @@ export function LinkTabs({ items, active }: { items: { key: string; label: strin
             t.key === active ? "border-[#fd8c73] font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong",
           )}
         >
-          {t.label}
+          {tx(t.label)}
           {t.count != null ? (
             <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] leading-[18px] font-medium text-ink">{t.count}</span>
           ) : null}
@@ -40,7 +41,7 @@ export function Segmented({ items, active }: { items: { key: string; label: stri
             t.key === active ? "border-line-strong bg-surface font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink",
           )}
         >
-          {t.label}
+          {tx(t.label)}
         </Link>
       ))}
     </div>

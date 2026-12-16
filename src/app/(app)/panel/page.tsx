@@ -20,6 +20,7 @@ import { getRecentCaseActivity } from "@/server/queries/cases";
 import { CASE_EVENT_LABELS } from "@/domain/labels";
 import { getDataState } from "@/server/queries/setup-state";
 import { GettingStarted } from "@/components/domain/getting-started";
+import { HowCalc } from "@/components/ui/how-calc";
 
 export const metadata = { title: "Genel bakış" };
 
@@ -91,7 +92,24 @@ export default async function PanelPage() {
       />
 
       <StatGrid>
-        <Stat label={`${formatMonth(d.month)} net ciro`} value={formatTLCompact(d.kpi.monthNet)} delta={d.kpi.monthYoy} deltaLabel="geçen yılın aynı ayına göre" />
+        <Stat
+          label={`${formatMonth(d.month)} net ciro`}
+          value={formatTLCompact(d.kpi.monthNet)}
+          delta={d.kpi.monthYoy}
+          deltaLabel="geçen yılın aynı ayına göre"
+          explain={
+            d.kpi.monthYoy != null ? (
+              <HowCalc
+                topic="yillik_degisim"
+                rows={[
+                  { label: "Bu dönem", value: formatTL(d.kpi.monthNet) },
+                  { label: "Geçen yılın aynı ayı", value: formatTL(d.kpi.monthNet / (1 + d.kpi.monthYoy)) },
+                  { label: "Değişim", value: formatPercent(d.kpi.monthYoy, 1, true), strong: true },
+                ]}
+              />
+            ) : undefined
+          }
+        />
         <Stat
           label={`${formatMonth(d.month)} aylık beyanları`}
           value={`${d.kpi.declared} / ${d.kpi.expected}`}
@@ -101,6 +119,16 @@ export default async function PanelPage() {
         <Stat
           label="Zamanında beyan oranı"
           value={formatPercent(d.kpi.onTimeShare)}
+          explain={
+            <HowCalc
+              topic="zamaninda_beyan"
+              rows={[
+                { label: "Zamanında verilen", value: String(d.kpi.onTime) },
+                { label: "Beklenen beyan", value: String(d.kpi.expected) },
+                { label: "Oran", value: formatPercent(d.kpi.onTimeShare), strong: true },
+              ]}
+            />
+          }
           tone={d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? "alarm" : undefined}
           hint={`${d.kpi.onTime} / ${d.kpi.expected} yükümlü mağaza · hedef %95${d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? " (altında)" : ""}`}
         />

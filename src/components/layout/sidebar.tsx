@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowRight,
@@ -13,27 +13,37 @@ import {
   FileText,
   FolderSearch,
   FolderUp,
+  Gauge,
   Home,
   Inbox,
+  Keyboard,
+  Languages,
   LayoutDashboard,
-  LogOut,
   Menu,
+  MessageSquareText,
+  Moon,
   PenLine,
   Plug,
   Receipt,
   ScrollText,
   Search,
   ShieldAlert,
+  Shuffle,
+  Signpost,
   SlidersHorizontal,
   Store,
+  Sun,
   Upload,
   Users,
   X,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { logout } from "@/app/giris/actions";
-import { LogoMark } from "./logo";
 import { BPM } from "@/lib/brand";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { applyTheme, currentThemePref, HELP_EVENT, TOUR_EVENT, UserMenu, useSetLocale } from "./user-menu";
+import { ShortcutHelp, useGlobalShortcuts } from "./shortcuts";
+import { Tour } from "./tour";
 
 const ICONS = {
   Activity,
@@ -43,14 +53,18 @@ const ICONS = {
   FileText,
   FolderSearch,
   FolderUp,
+  Gauge,
   Home,
   Inbox,
   LayoutDashboard,
+  MessageSquareText,
+  Mail,
   PenLine,
   Plug,
   Receipt,
   ScrollText,
   ShieldAlert,
+  Shuffle,
   SlidersHorizontal,
   Store,
   Upload,
@@ -69,23 +83,15 @@ function useActive() {
   return (href: string) => pathname === href || (href !== "/portal" && pathname.startsWith(`${href}/`));
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toLocaleUpperCase("tr");
-}
-
 /** Menü listesi: bölüm başlıkları ve bağlantılar. Masaüstünde kenar çubuğunda, mobilde çekmecede. */
 function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?: () => void }) {
   const isActive = useActive();
+  const t = useT();
   return (
-    <nav aria-label="Ana menü" className="space-y-3">
+    <nav aria-label={t("Ana menü")} data-tour="menu" className="space-y-3">
       {sections.map((s, i) => (
         <div key={i}>
-          {s.title ? <p className="mb-0.5 px-2 text-[12px] font-semibold text-ink-3">{s.title}</p> : null}
+          {s.title ? <p className="mb-0.5 px-2 text-[12px] font-semibold text-ink-3">{t(s.title)}</p> : null}
           <ul>
             {s.items.map((it) => {
               const Icon = ICONS[it.icon];
@@ -101,9 +107,9 @@ function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?
                       active ? "bg-[#818b981f] font-semibold" : "hover:bg-[#818b9814]",
                     )}
                   >
-                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-500" /> : null}
+                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-600" /> : null}
                     <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden />
-                    <span className="flex-1 truncate">{it.label}</span>
+                    <span className="flex-1 truncate">{t(it.label)}</span>
                     {it.badge ? <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
                   </Link>
                 </li>
@@ -117,12 +123,13 @@ function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?
 }
 
 function SidebarFooter({ user }: { user: ShellUser }) {
+  const t = useT();
   return (
     <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[12px] whitespace-nowrap text-ink-3">
       <a href={BPM.site} className="hover:text-brand-500 hover:underline">
         BPM Türkiye
       </a>
-      {user.demo ? <span title="Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır">Demo ortamı</span> : null}
+      {user.demo ? <span title={t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}>{t("Demo ortamı")}</span> : null}
     </div>
   );
 }
@@ -130,7 +137,7 @@ function SidebarFooter({ user }: { user: ShellUser }) {
 /** Masaüstü kenar çubuğu: üst çubuğun altında, sabit. */
 export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
   return (
-    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas lg:block">
+    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas xl:block">
       <div className="sticky top-12 flex h-[calc(100vh-48px)] flex-col">
         <div className="flex-1 overflow-y-auto px-4 py-3">
           <NavList sections={props.sections} />
@@ -142,9 +149,20 @@ export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
 }
 
 /** Üst çubuk: ürün adı, kapsam (AVM seçimi), arama (Ctrl K), kullanıcı. Mobilde menü çekmecesini açar. */
-export function Topbar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; drawerScope: ReactNode; user: ShellUser; canSearchStores: boolean }) {
+export function Topbar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; drawerScope: ReactNode; user: ShellUser; canSearchStores: boolean; tenant?: boolean; canAsk?: boolean }) {
+  const t = useT();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
+  const openHelp = useCallback(() => setHelp(true), []);
+  const openPalette = useCallback(() => setPalette(true), []);
+  const pages = props.sections.flatMap((s) => s.items);
+  useGlobalShortcuts({ hrefs: pages.map((p) => p.href), onHelp: openHelp, onSearch: openPalette });
+
+  useEffect(() => {
+    window.addEventListener(HELP_EVENT, openHelp);
+    return () => window.removeEventListener(HELP_EVENT, openHelp);
+  }, [openHelp]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -167,55 +185,43 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
   return (
     <>
       <header data-topbar className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 bg-nav px-3 text-white sm:px-4">
-        <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 lg:hidden" aria-label="Menüyü aç">
+        <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 xl:hidden" aria-label={t("Menüyü aç")}>
           <Menu className="size-4" strokeWidth={2} aria-hidden />
         </button>
         <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap hover:text-nav-ink">
-          <LogoMark className="size-5" />
-          <span className="hidden text-[14px] sm:inline">{props.productLabel}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/bpm-logo-white.png" alt="BPM Türkiye" width={47} height={20} className="h-5 w-auto" />
+          <span aria-hidden className="hidden h-4 w-px bg-white/30 sm:inline" />
+          <span className="hidden text-[14px] sm:inline">{t(props.productLabel)}</span>
         </Link>
         <span aria-hidden className="hidden text-white/30 md:inline">/</span>
-        <div className="hidden min-w-0 md:block">{props.scope}</div>
+        <div className="hidden min-w-0 md:block" data-tour="kapsam">
+          {props.scope}
+        </div>
         <div className="flex-1" />
         <button
           type="button"
           onClick={() => setPalette(true)}
+          data-tour="arama"
           className="flex h-8 items-center gap-2 rounded-[6px] border border-white/25 px-2 text-[13px] text-nav-ink hover:border-white/45 sm:w-60"
         >
           <Search className="size-4" strokeWidth={2} aria-hidden />
-          <span className="hidden flex-1 text-left sm:inline">Ara veya sayfaya git</span>
+          <span className="hidden flex-1 text-left sm:inline">{t("Ara veya sayfaya git")}</span>
           <kbd className="hidden rounded-[4px] border border-white/25 px-1 font-sans text-[11px] sm:inline">Ctrl K</kbd>
-          <span className="sr-only sm:hidden">Ara</span>
+          <span className="sr-only sm:hidden">{t("Ara")}</span>
         </button>
-        <div className="flex items-center gap-2 border-l border-white/15 pl-3">
-          <Link href="/hesap" title="Hesabım ve şifre" className="flex items-center gap-2 rounded-[6px] py-0.5 pr-1 hover:bg-white/10">
-            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-semibold">
-              {initials(props.user.name)}
-            </span>
-            <span className="hidden leading-tight xl:block">
-              <span className="block text-[13px] font-semibold">{props.user.name}</span>
-              <span className="block text-[11px] text-nav-ink">{props.user.role}</span>
-            </span>
-            <span className="sr-only xl:hidden">Hesabım</span>
-          </Link>
-          <form action={logout}>
-            <button type="submit" className="flex size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white" title="Çıkış yap">
-              <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
-              <span className="sr-only">Çıkış yap</span>
-            </button>
-          </form>
-        </div>
+        <UserMenu user={props.user} />
       </header>
 
       {drawer ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menü">
-          <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={() => setDrawer(false)} aria-label="Menüyü kapat" />
+        <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label={t("Menü")}>
+          <button type="button" className="absolute inset-0 bg-[#0d0d47]/40" onClick={() => setDrawer(false)} aria-label={t("Menüyü kapat")} />
           <div className="absolute inset-y-0 left-0 flex w-[288px] max-w-[85vw] flex-col bg-canvas shadow-[var(--shadow-pop)]">
             <div className="flex h-12 items-center justify-between border-b border-line px-4">
               <span className="flex items-center gap-2 text-[14px] font-semibold">
-                <LogoMark className="size-5" /> {props.productLabel}
+                <span className="rounded-[3px] bg-nav px-1 py-px text-[10px] font-bold tracking-wide text-white">BPM</span> {t(props.productLabel)}
               </span>
-              <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[6px] text-ink-3 hover:bg-[#818b9826]" aria-label="Menüyü kapat">
+              <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[6px] text-ink-3 hover:bg-[#818b9826]" aria-label={t("Menüyü kapat")}>
                 <X className="size-4" aria-hidden />
               </button>
             </div>
@@ -225,41 +231,59 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
             </div>
             <div className="border-t border-line px-4 py-2.5 text-[13px]">
               <p className="font-semibold">{props.user.name}</p>
-              <p className="text-[12px] text-ink-3">{props.user.role}</p>
+              <p className="text-[12px] text-ink-3">{t(props.user.role)}</p>
             </div>
             <SidebarFooter user={props.user} />
           </div>
         </div>
       ) : null}
 
-      {palette ? <CommandMenu sections={props.sections} canSearchStores={props.canSearchStores} onClose={() => setPalette(false)} /> : null}
+      {palette ? <CommandMenu sections={props.sections} canSearchStores={props.canSearchStores} canAsk={!!props.canAsk} onClose={() => setPalette(false)} /> : null}
+      {help ? <ShortcutHelp pages={pages.map((p) => ({ href: p.href, label: p.label }))} onClose={() => setHelp(false)} /> : null}
+      <Tour tenant={!!props.tenant} />
     </>
   );
 }
 
-type Cmd = { id: string; label: string; group: string; href: string; icon?: NavIcon };
+type Cmd = { id: string; label: string; group: string; href?: string; run?: () => void; icon?: NavIcon | "Moon" | "Sun" | "Languages" | "Keyboard" | "Signpost" | "Ask" };
+
+const CMD_ICONS = { Moon, Sun, Languages, Keyboard, Signpost, Ask: MessageSquareText };
 
 const fold = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i");
 
 /** Komut menüsü: sayfalar arasında klavyeyle gezinme ve mağaza araması. */
-function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSection[]; canSearchStores: boolean; onClose: () => void }) {
+function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections: NavSection[]; canSearchStores: boolean; canAsk: boolean; onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
+  const setLocale = useSetLocale();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const pages: Cmd[] = sections.flatMap((s) => s.items.map((i) => ({ id: i.href, label: i.label, group: s.title ?? "Sayfalar", href: i.href, icon: i.icon })));
+  const pages: Cmd[] = sections.flatMap((s) => s.items.map((i) => ({ id: i.href, label: t(i.label), group: t(s.title ?? "Sayfalar"), href: i.href, icon: i.icon })));
+  const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
+  const actions: Cmd[] = [
+    { id: "tema", label: dark ? t("Açık temaya geç") : t("Koyu temaya geç"), group: t("Tercihler"), icon: dark ? "Sun" : "Moon", run: () => applyTheme(currentThemePref() === "koyu" || dark ? "acik" : "koyu") },
+    { id: "dil", label: locale === "en" ? "Türkçe arayüz" : "English interface", group: t("Tercihler"), icon: "Languages", run: () => setLocale(locale === "en" ? "tr" : "en") },
+    { id: "kisayol", label: t("Klavye kısayolları"), group: t("Tercihler"), icon: "Keyboard", run: () => window.dispatchEvent(new Event(HELP_EVENT)) },
+    { id: "tur", label: t("Tanıtım turu"), group: t("Tercihler"), icon: "Signpost", run: () => window.dispatchEvent(new Event(TOUR_EVENT)) },
+  ];
   const fq = fold(q.trim());
+  const match = (c: Cmd) => !fq || fold(c.label).includes(fq);
   const results: Cmd[] = [
-    ...pages.filter((p) => !fq || fold(p.label).includes(fq)),
-    ...(canSearchStores && q.trim() ? [{ id: "store", label: `Mağazalarda ara: “${q.trim()}”`, group: "Mağaza araması", href: `/magazalar?q=${encodeURIComponent(q.trim())}` }] : []),
+    ...pages.filter(match),
+    ...(canAsk && q.trim().length > 6 ? [{ id: "ask", label: t("Asistana sor: “{q}”", { q: q.trim() }), group: t("Soru sor"), href: `/asistan?q=${encodeURIComponent(q.trim())}`, icon: "Ask" as const }] : []),
+    ...(canSearchStores && q.trim() ? [{ id: "store", label: t("Mağazalarda ara: “{q}”", { q: q.trim() }), group: t("Mağaza araması"), href: `/magazalar?q=${encodeURIComponent(q.trim())}` }] : []),
+    ...actions.filter(match),
   ];
   const active = Math.min(sel, Math.max(0, results.length - 1));
 
   const go = (c: Cmd | undefined) => {
     if (!c) return;
     onClose();
-    router.push(c.href);
+    if (c.run) c.run();
+    else if (c.href) router.push(c.href);
   };
 
   useEffect(() => {
@@ -268,8 +292,8 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
 
   let lastGroup = "";
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Komut menüsü">
-      <button type="button" className="absolute inset-0 bg-[#1f2328]/40" onClick={onClose} aria-label="Kapat" tabIndex={-1} />
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={t("Komut menüsü")}>
+      <button type="button" className="absolute inset-0 bg-[#0d0d47]/40" onClick={onClose} aria-label={t("Kapat")} tabIndex={-1} />
       <div className="relative mx-auto mt-[12vh] w-[calc(100%-24px)] max-w-[560px] overflow-hidden rounded-[6px] bg-surface shadow-[var(--shadow-pop)]">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 text-ink-3" aria-hidden />
@@ -292,7 +316,7 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
                 go(results[active]);
               } else if (e.key === "Escape") onClose();
             }}
-            placeholder={canSearchStores ? "Sayfa adı ya da mağaza, marka, birim kodu…" : "Sayfa adı…"}
+            placeholder={canSearchStores ? t("Sayfa adı ya da mağaza, marka, birim kodu…") : t("Sayfa adı…")}
             className="h-12 flex-1 bg-transparent text-[14px] text-ink placeholder:text-[#818b98] focus:outline-none focus-visible:outline-none"
             role="combobox"
             aria-expanded="true"
@@ -302,9 +326,9 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
           <kbd className="rounded-[4px] border border-line px-1.5 text-[10.5px] text-ink-3">Esc</kbd>
         </div>
         <ul ref={listRef} id="komut-listesi" role="listbox" className="max-h-[52vh] overflow-y-auto p-1.5">
-          {results.length === 0 ? <li className="px-3 py-6 text-center text-[13px] text-ink-3">Sonuç yok</li> : null}
+          {results.length === 0 ? <li className="px-3 py-6 text-center text-[13px] text-ink-3">{t("Sonuç yok")}</li> : null}
           {results.map((c, i) => {
-            const Icon = c.icon ? ICONS[c.icon] : Search;
+            const Icon = !c.icon ? Search : c.icon in CMD_ICONS ? CMD_ICONS[c.icon as keyof typeof CMD_ICONS] : ICONS[c.icon as NavIcon];
             const header = c.group !== lastGroup ? c.group : null;
             lastGroup = c.group;
             return (
@@ -330,13 +354,16 @@ function CommandMenu({ sections, canSearchStores, onClose }: { sections: NavSect
         </ul>
         <div className="flex items-center gap-4 border-t border-line bg-surface-2 px-4 py-2 text-[11.5px] text-ink-3">
           <span>
-            <kbd className="font-sans">↑↓</kbd> seç
+            <kbd className="font-sans">↑↓</kbd> {t("seç")}
           </span>
           <span>
-            <kbd className="font-sans">Enter</kbd> aç
+            <kbd className="font-sans">Enter</kbd> {t("aç")}
           </span>
           <span>
-            <kbd className="font-sans">Esc</kbd> kapat
+            <kbd className="font-sans">Esc</kbd> {t("kapat")}
+          </span>
+          <span className="ml-auto">
+            <kbd className="font-sans">?</kbd> {t("kısayollar")}
           </span>
         </div>
       </div>

@@ -7,8 +7,15 @@ import type { SignalProvider } from "./index";
 
 const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
 
-/** Kural motoru: son analiz çalıştırmasının bastırılmamış bulguları. R30 ve sonrası kodlar da buradan gelir. */
-export const findingsProvider: SignalProvider = async (tx, { orgId, mallIds, from, to }) => {
+/**
+ * Kural motoru: son analiz çalıştırmasının bastırılmamış bulguları. R30 ve sonrası kodlar da buradan gelir.
+ * Aynı mağazada bulgunun ayını (±2 ay) kapsayan bir vaka varsa sinyal vakaya bağlanır: kapanmış vakada
+ * şiddet düşürülür (karar verilmiş), açık vakada öneri vakanın sürdürülmesidir.
+ */
+export const findingsProvider: SignalProvider = async (
+  tx,
+  { orgId, mallIds, from, to },
+) => {
   const run = await latestRun(tx, orgId);
   if (!run) return [];
   const list = await rows<{
@@ -22,27 +29,46 @@ export const findingsProvider: SignalProvider = async (tx, { orgId, mallIds, fro
     severity: number;
     gap_amount: number | null;
     message: string;
+    case_id: number | null;
+    case_status: string | null;
+    decision: string | null;
   }>(
     tx,
-    sql`select mall_id, tenant_id, unit_id, lease_id, month::text, rule_code, certainty::text, severity, gap_amount::float8, message
-        from findings
-        where run_id = ${run.id} and not suppressed and ${mallIn("mall_id", mallIds)} and month between ${from} and ${to}`,
+    sql`select f.mall_id, f.tenant_id, f.unit_id, f.lease_id, f.month::text, f.rule_code, f.certainty::text, f.severity, f.gap_amount::float8, f.message,
+               c.id as case_id, c.status::text as case_status, c.decision::text as decision
+        from findings f
+        left join lateral (
+          select id, status, decision from cases c
+          where c.unit_id = f.unit_id and f.month between (c.month - interval '2 months')::date and (coalesce(c.month_to, c.month) + interval '2 months')::date
+          order by abs(c.month - f.month), c.id desc limit 1
+        ) c on true
+        where f.run_id = ${run.id} and not f.suppressed and ${mallIn("f.mall_id", mallIds)} and f.month between ${from} and ${to}`,
   );
-  return list.map((f) => ({
-    source: "kural",
-    code: f.rule_code,
-    title: RULE_NAMES.get(f.rule_code) ?? f.rule_code,
-    mallId: f.mall_id,
-    tenantId: f.tenant_id,
-    unitId: f.unit_id,
-    leaseId: f.lease_id,
-    periodStart: f.month,
-    periodEnd: f.month,
-    certainty: f.certainty,
-    severity: f.severity,
-    turnoverEffect: f.gap_amount,
-    rentEffect: null,
-    message: f.message,
-    href: `/magazalar/${f.unit_id}?ay=${f.month}`,
-  }));
+  return list.map((f): ControlSignal => {
+    const closed = f.case_status === "kapandi";
+    const verified = closed && f.decision !== "dogrulanmadi";
+    return {
+      source: "kural",
+      code: f.rule_code,
+      title: RULE_NAMES.get(f.rule_code) ?? f.rule_code,
+      mallId: f.mall_id,
+      tenantId: f.tenant_id,
+      unitId: f.unit_id,
+      leaseId: f.lease_id,
+      periodStart: f.month,
+      periodEnd: f.month,
+      certainty: f.certainty,
+      // Karara bağlanmış bulgu artık açık risk değildir; doğrulanan fark tahakkuk ve tahsilat takibine geçer.
+      severity: closed ? f.severity * 0.25 : f.severity,
+      turnoverEffect: closed ? null : f.gap_amount,
+      rentEffect: null,
+      message: f.case_id
+        ? `${f.message} (Vaka #${f.case_id}${closed ? `: ${verified ? "fark doğrulandı" : "fark doğrulanmadı"}` : " sürüyor"})`
+        : f.message,
+      href: f.case_id
+        ? `/vakalar/${f.case_id}`
+        : `/magazalar/${f.unit_id}?ay=${f.month}`,
+      action: closed ? "izle" : undefined,
+    };
+  });
 };

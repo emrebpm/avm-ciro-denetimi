@@ -10,6 +10,7 @@ import { AMOUNT_HINT, parseAmount } from "@/lib/number";
 import { PERIOD_LABELS, periodEnd, periodLabel, type PeriodType } from "@/domain/periods";
 import type { PortalState } from "@/server/actions/portal";
 import { CorrectionDialog, type CorrectionTarget } from "./correction-dialog";
+import { DeclarationCheck } from "./declaration-check";
 
 /** Seçilebilir dönemler: bitmiş son 24 ay, son 8 çeyrek, son 3 yıl (yeniden eskiye). */
 function periodOptions(type: PeriodType, today: string): string[] {
@@ -159,7 +160,7 @@ export function DeclarationForm({
                 title={`Son gün ${m.due}`}
                 onClick={() => pick(m.code, m.type, m.start)}
                 className={cn(
-                  "rounded-full border px-2.5 py-0.5",
+                  "rounded-[3px] border px-2 py-0.5",
                   active ? "border-brand-600 bg-brand-50 text-brand-700" : m.overdue ? "border-critical/40 text-critical hover:bg-critical-bg" : "border-line-strong hover:bg-surface-2",
                 )}
               >
@@ -170,18 +171,18 @@ export function DeclarationForm({
           })}
         </div>
       ) : (
-        <p className="flex items-center gap-1.5 text-[12.5px] text-ink-2">
-          <CheckCircle2 className="size-3.5 text-good" aria-hidden />
+        <p className="text-[12.5px] text-ink-2">
+          <CheckCircle2 className="mr-1.5 inline size-3.5 -translate-y-px text-good" aria-hidden />
           Verilmemiş beyan yok.
           {upcoming ? (
-            <span className="text-ink-3">
+            <span className="ml-1.5 text-ink-3">
               Sıradaki: {upcoming.label}, {formatDate(upcoming.opensOn)} tarihinde açılır, son gün {formatDate(upcoming.due)}.
             </span>
           ) : null}
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr]">
-        <label className="block text-[13px]">
+      <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr] xl:grid-cols-[0.8fr_1.2fr] 2xl:grid-cols-[1.4fr_1fr_1fr]">
+        <label className="block text-[13px] xl:col-span-2 2xl:col-span-1">
           <span className="mb-1.5 block font-medium text-ink-2">Mağaza</span>
           <select name="birimKodu" value={unit} onChange={(e) => pick(e.target.value, type)} className={control}>
             {units.map((u) => (
@@ -276,6 +277,7 @@ export function DeclarationForm({
               {calc.payOk ? "" : ` · fark ${formatTL(calc.paid - calc.gross, 2)}; tahsilat net + KDV'ye eşit olmalı (en çok %1 sapma)`}
             </p>
           </fieldset>
+          <DeclarationCheck type={type} start={start} net={calc.net} receipts={calc.n.fisAdedi} history={declared.filter((d) => d.code === unit)} />
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <button disabled={pending || calc.blocking} className={buttonClass("primary", "md")}>
               {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}

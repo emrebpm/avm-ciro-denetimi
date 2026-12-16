@@ -36,6 +36,20 @@
       "when": 1797450000000,
       "tag": "0004_inceleme_duzeltmeleri",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797470000000,
+      "tag": "0006_kiraci_karnesi",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797480000000,
+      "tag": "0007_omnikanal",
+      "breakpoints": true
     }
   ]
 }

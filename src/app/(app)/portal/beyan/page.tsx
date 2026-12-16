@@ -74,7 +74,7 @@ export default async function DeclarePage() {
                     <TH>Dönem</TH>
                     <TH className="hidden sm:table-cell">Mağaza</TH>
                     <TH numeric>Net</TH>
-                    <TH numeric className="hidden sm:table-cell">Fiş</TH>
+                    <TH numeric className="hidden sm:table-cell xl:hidden 2xl:table-cell">Fiş</TH>
                     <TH className="hidden sm:table-cell">Kaynak</TH>
                     <TH />
                   </tr>
@@ -93,7 +93,7 @@ export default async function DeclarePage() {
                       </TD>
                       <TD className="hidden sm:table-cell">{d.unit_code}</TD>
                       <TD numeric className="font-medium">{formatTL(d.net)}</TD>
-                      <TD numeric className="hidden sm:table-cell">{formatNumber(d.receipt_count)}</TD>
+                      <TD numeric className="hidden sm:table-cell xl:hidden 2xl:table-cell">{formatNumber(d.receipt_count)}</TD>
                       <TD className="hidden sm:table-cell">
                         <div className="flex flex-wrap gap-1">
                           <Badge>{SALES_SOURCE_LABELS[d.source as keyof typeof SALES_SOURCE_LABELS]}</Badge>

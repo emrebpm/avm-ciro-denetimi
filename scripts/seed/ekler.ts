@@ -1,0 +1,182 @@
+/**
+ * Ek modüllerin demo verisi: kira tahsilatı (kiracı karnesi) ve sonraki modüller.
+ *
+ * Demo seed'in sonunda çalışır. Her bölüm kendi tablosu boşsa çalışır, iki kez çalıştırmak bir şey değiştirmez.
+ * Bu dosyadaki demo verisi değişince scripts/seed/version.ts içindeki DEMO_DATA_VERSION artırılır.
+ * Veriler veritabanındaki tahakkuklardan ve sözleşmelerden türetilir; her çalıştırmada aynı sonuç oluşur.
+ */
+import type postgres from "postgres";
+import { addDays, addMonths, monthEnd } from "../../src/lib/dates";
+import { hashString, seededRandom } from "../../src/domain/risk";
+
+type Sql = postgres.Sql;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+async function isEmpty(sql: Sql, table: string) {
+  const [r] = await sql`select not exists (select 1 from ${sql(table)}) as empty`;
+  return Boolean(r.empty);
+}
+
+/** Ödeme alışkanlığı: marka adına göre demo profili. */
+type Profile = { from?: string; lateMin: number; lateMax: number; lateShare: number; unpaidFrom?: string; partial?: Record<string, number> };
+const PROFILES: Record<string, Profile> = {
+  // Düşük verimli mağaza: 2026 başından beri kira geç ödeniyor, Ekim'den beri ödenmiyor.
+  "Ev Sanat": { from: "2026-02-01", lateMin: 14, lateMax: 41, lateShare: 1, unpaidFrom: "2026-10-01", partial: { "2026-09-01": 0.5 } },
+  // Şahıs şirketi: yaz döneminden beri gecikmeli ödüyor, Kasım faturası açık.
+  "Elif Butik": { from: "2026-06-01", lateMin: 6, lateMax: 24, lateShare: 0.85, unpaidFrom: "2026-11-01" },
+  "Tatlı Köşe": { from: "2026-04-01", lateMin: 8, lateMax: 19, lateShare: 0.45 },
+  "Minik Adımlar": { from: "2026-07-01", lateMin: 3, lateMax: 12, lateShare: 0.5 },
+};
+
+/** Kira faturası ve tahsilat: her aylık tahakkuk için izleyen ayın 15'inde vadeli fatura. */
+export async function seedRentPayments(sql: Sql, today: string) {
+  if (!(await isEmpty(sql, "rent_payments"))) return 0;
+  const accruals = await sql<{ id: number; mall_id: number; tenant_id: number; unit_id: number; lease_id: number; period_start: string; payable_rent: number; brand: string }[]>`
+    select a.id, a.mall_id, a.tenant_id, a.unit_id, a.lease_id, a.period_start::text, a.payable_rent::float8 as payable_rent, b.name as brand
+    from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id
+    where a.kind = 'aylik' order by a.lease_id, a.period_start`;
+  const rows: Record<string, unknown>[] = [];
+  for (const a of accruals) {
+    const due = addDays(addMonths(a.period_start, 1), 14);
+    if (due > addDays(today, 20)) continue; // henüz faturalanmadı
+    const rnd = seededRandom(hashString(`odeme-${a.lease_id}-${a.period_start}`));
+    const p = PROFILES[a.brand];
+    const active = p && (!p.from || a.period_start >= p.from);
+    let paidAt: string | null;
+    let paid = a.payable_rent;
+    if (active && p.unpaidFrom && a.period_start >= p.unpaidFrom) {
+      paidAt = null;
+      paid = 0;
+    } else if (active && rnd() < p.lateShare) {
+      paidAt = addDays(due, Math.round(p.lateMin + rnd() * (p.lateMax - p.lateMin)));
+      if (p.partial?.[a.period_start]) {
+        paid = r2(a.payable_rent * p.partial[a.period_start]);
+      }
+    } else if (rnd() < 0.04) {
+      paidAt = addDays(due, 1 + Math.floor(rnd() * 8));
+    } else {
+      paidAt = addDays(due, -Math.floor(rnd() * 7));
+    }
+    // Vadesi bugünden sonra olan ya da bugün henüz ödenmemiş görünen faturalar açık kalır.
+    if (paidAt && paidAt >= today) {
+      paidAt = due >= today && rnd() < 0.85 ? addDays(today, -1 - Math.floor(rnd() * 3)) : null;
+      if (!paidAt) paid = 0;
+    }
+    rows.push({
+      mall_id: a.mall_id,
+      tenant_id: a.tenant_id,
+      unit_id: a.unit_id,
+      lease_id: a.lease_id,
+      accrual_id: a.id,
+      period_start: a.period_start,
+      invoice_no: `KF-${a.period_start.slice(0, 7).replace("-", "")}-${String(a.lease_id).padStart(4, "0")}`,
+      due_date: due,
+      amount: a.payable_rent,
+      paid_amount: paidAt ? paid : 0,
+      paid_at: paidAt,
+      source: "erp",
+    });
+  }
+  for (let i = 0; i < rows.length; i += 1000) await sql`insert into rent_payments ${sql(rows.slice(i, i + 1000) as never)}`;
+  // Yenileme kararı yaklaşan iki sözleşme (karnedeki "sözleşme bitişi" uyarısı için).
+  await sql`update leases l set end_date = ${monthEnd(addMonths(today, 5))} from brands b where b.id = l.brand_id and b.name = 'Tatlı Köşe'`;
+  await sql`update leases l set end_date = ${monthEnd(addMonths(today, 10))} from brands b, units u where b.id = l.brand_id and u.id = l.unit_id and b.name = 'Zümrüt' and u.code = 'D-008'`;
+  return rows.length;
+}
+
+type ChannelSpec = { channel: string; share: [number, number]; basket: number; source: string; inDecl: (month: string) => boolean };
+const always = () => true;
+const never = () => false;
+const giyimOnline = (extra: Partial<Record<string, (m: string) => boolean>> = {}): ChannelSpec[] => [
+  { channel: "tikla_al", share: [0.05, 0.08], basket: 1400, source: "eticaret_api", inDecl: extra.tikla_al ?? always },
+  { channel: "magazadan_gonderim", share: [0.02, 0.04], basket: 1300, source: "eticaret_api", inDecl: always },
+  { channel: "online_iade_magazada", share: [0.008, 0.015], basket: 1200, source: "eticaret_api", inDecl: always },
+  { channel: "online_genel", share: [0.12, 0.18], basket: 1100, source: "eticaret_api", inDecl: never },
+];
+
+/**
+ * Omnikanal demo senaryoları (marka|birim → kanallar):
+ *  - Vadi L-120: tıkla-al satışları beyana eklenmiyor; Eylül düzeltmeyle eklendi, Temmuz–Ağustos ve Ekim–Kasım eksik.
+ *  - Atlas Spor L-140: sözleşmede online satış hariç, ama mağazada iade edilen online siparişler beyandan düşülüyor.
+ *  - Pizza Fırını F-05: Ağustos 2026'dan beri paket servis platformu satışları beyan dışı.
+ *  - Dijital Dünya L-008: sözleşmede hariç olan mağazadan gönderim beyana eklenmiş (fazla beyan, kiracı lehine).
+ *  - Bereket Market: online market siparişleri mağaza stoğundan; sözleşmede açık hükümle dahil.
+ */
+const CHANNEL_SCENARIOS: Record<string, ChannelSpec[]> = {
+  "Vadi|L-120": giyimOnline({ tikla_al: (m) => m < "2026-07-01" || m === "2026-09-01" }),
+  "Vadi|D-115": giyimOnline(),
+  "Moda Kuzey|D-105": giyimOnline(),
+  "Nova|L-125": giyimOnline(),
+  "Urban Hat|L-130": giyimOnline(),
+  "Sahil Denim|L-135": giyimOnline(),
+  "Atlas Spor|L-140": [
+    { channel: "tikla_al", share: [0.04, 0.06], basket: 1900, source: "eticaret_api", inDecl: always },
+    { channel: "online_iade_magazada", share: [0.012, 0.02], basket: 1700, source: "eticaret_api", inDecl: always },
+  ],
+  "Dijital Dünya|L-008": [
+    { channel: "tikla_al", share: [0.08, 0.11], basket: 5200, source: "eticaret_api", inDecl: always },
+    { channel: "magazadan_gonderim", share: [0.05, 0.08], basket: 4800, source: "eticaret_api", inDecl: always },
+  ],
+  "Lale Kozmetik|D-012": [{ channel: "tikla_al", share: [0.03, 0.05], basket: 700, source: "eticaret_api", inDecl: always }],
+  "Pizza Fırını|F-05": [{ channel: "paket_servis", share: [0.24, 0.3], basket: 390, source: "platform_raporu", inDecl: (m) => m < "2026-08-01" }],
+  "Döner Ustası|DF-06": [{ channel: "paket_servis", share: [0.28, 0.33], basket: 340, source: "platform_raporu", inDecl: always }],
+  "Burger Atölyesi|F-11": [
+    { channel: "paket_servis", share: [0.2, 0.24], basket: 420, source: "platform_raporu", inDecl: always },
+    { channel: "qr_siparis", share: [0.1, 0.14], basket: 380, source: "eticaret_api", inDecl: always },
+  ],
+  "Kahve Durağı|F-07": [
+    { channel: "qr_siparis", share: [0.18, 0.22], basket: 210, source: "eticaret_api", inDecl: always },
+    { channel: "paket_servis", share: [0.06, 0.09], basket: 260, source: "platform_raporu", inDecl: always },
+  ],
+  "Bereket Market|B-01": [{ channel: "magazadan_gonderim", share: [0.09, 0.12], basket: 950, source: "eticaret_api", inDecl: always }],
+  "Bereket Market|DB-01": [{ channel: "magazadan_gonderim", share: [0.07, 0.1], basket: 900, source: "eticaret_api", inDecl: always }],
+};
+
+/** Omnikanal satış dökümü: son 12 kapanmış ay, beyanın payı olarak. */
+export async function seedChannelSales(sql: Sql, today: string) {
+  if (!(await isEmpty(sql, "channel_sales"))) return 0;
+  const last = addMonths(`${today.slice(0, 7)}-01`, -1);
+  const from = addMonths(last, -11);
+  const decls = await sql<{ lease_id: number; mall_id: number; tenant_id: number; unit_id: number; month: string; net: number; brand: string; code: string }[]>`
+    select d.lease_id, d.mall_id, d.tenant_id, d.unit_id, d.period_start::text as month, d.net::float8 as net, b.name as brand, u.code
+    from declarations d join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id join units u on u.id = d.unit_id
+    where d.is_current and d.period_type = 'aylik' and d.period_start between ${from} and ${last}`;
+  const rows: Record<string, unknown>[] = [];
+  for (const d of decls) {
+    const specs = CHANNEL_SCENARIOS[`${d.brand}|${d.code}`];
+    if (!specs) continue;
+    const rnd = seededRandom(hashString(`kanal-${d.unit_id}-${d.month}`));
+    for (const c of specs) {
+      // Vadi Eylül: onaylı düzeltmeyle eklenen tutar (42.000 TL) tıkla-al dökümüyle aynıdır.
+      const net = d.brand === "Vadi" && d.code === "L-120" && c.channel === "tikla_al" && d.month === "2026-09-01" ? 42000 : r2(d.net * (c.share[0] + rnd() * (c.share[1] - c.share[0])));
+      const refunds = c.channel === "online_iade_magazada" ? 0 : r2(net * 0.02 * rnd());
+      rows.push({
+        mall_id: d.mall_id,
+        tenant_id: d.tenant_id,
+        unit_id: d.unit_id,
+        lease_id: d.lease_id,
+        month: d.month,
+        channel: c.channel,
+        order_count: Math.max(1, Math.round(net / c.basket)),
+        gross: r2(net + refunds),
+        refunds,
+        net,
+        in_declaration: c.inDecl(d.month),
+        source: c.source,
+      });
+    }
+  }
+  for (let i = 0; i < rows.length; i += 1000) await sql`insert into channel_sales ${sql(rows.slice(i, i + 1000) as never)}`;
+  // Bereket Market sözleşmesi: online market siparişleri mağaza stoğundan hazırlandığı için açık hükümle ciroya dahil.
+  await sql`update leases l set turnover_definition = l.turnover_definition || ${JSON.stringify({ kanallar: { magazadan_gonderim: true, online_iade_magazada: true } })}::jsonb
+            from brands b where b.id = l.brand_id and b.name = 'Bereket Market'`;
+  return rows.length;
+}
+
+/** Tüm ek demo verisi. Her bölüm yalnız tablosu boşsa çalışır. */
+export async function seedExtras(sql: Sql, today: string) {
+  const payments = await seedRentPayments(sql, today);
+  if (payments) console.log(`  ${payments.toLocaleString("tr-TR")} kira faturası ve tahsilat kaydı`);
+  const channels = await seedChannelSales(sql, today);
+  if (channels) console.log(`  ${channels.toLocaleString("tr-TR")} omnikanal satış satırı`);
+}

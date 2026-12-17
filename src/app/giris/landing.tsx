@@ -1,75 +1,174 @@
 import type { ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Bot,
+  Braces,
+  CalendarCheck,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CreditCard,
+  Database,
+  FileSpreadsheet,
+  FileText,
+  Landmark,
+  ListChecks,
+  Lock,
+  Mail,
+  ReceiptText,
+  RotateCw,
+  ShieldCheck,
+  Tag,
+  TrendingUp,
+  User,
+  Users,
+  X,
+} from "lucide-react";
 import { getT } from "@/lib/i18n/server";
 import { BPM } from "@/lib/brand";
-import { AUTO_STEPS } from "@/domain/wizard/autopilot";
+import { cn } from "@/lib/utils";
 import { LangSwitch } from "./lang-switch";
+import { LoginDialog } from "./login-dialog";
+import { DemoStart } from "./demo-start";
 
 /**
- * Açılış sayfası: giriş ekranı, tanıtım e-postalarındaki bağlantıyla gelen AVM yönetimleri için ürün sayfası
- * düzenindedir. Giriş ve demo kartı en üstte kalır; altında AI ile denetim, beyandan tahakkuka akış,
- * güvenlik, sık sorulanlar ve görüşme talebi gelir. Ekran görüntüleri demo verisinden alınmıştır
- * (public/giris/acilis, tasarım değişince yeniden üretilmeli).
+ * Açılış sayfası (demo ortamı): tanıtım e-postalarındaki bağlantıyla gelen AVM yönetimleri için ürün sayfası.
+ * Düzen, Emre'nin seçtiği örnek sayfanın düzenidir (17.12.2026): koyu zemin, ortada başlık, demo rolü + düğme,
+ * geniş ürün ekranı, kaynak şeridi, ortalanmış bölüm başlıkları ve iki sütunlu kartlar, veri aktarımı bulutu,
+ * kiracı portalı, "dağınık dosyalar yerine tek platform", güvenlik kartları, son çağrı ve alt bilgi.
+ * Örneğin markası, metni, logoları ve yorumları kullanılmaz; logo şeridi yerine doğrulama kaynakları, fiyat
+ * karşılaştırması yerine tek platform, yorum duvarı yerine güvenlik kartları gelir.
  *
- * Metin dili: "denetim" kiracıyı suçlayan bir dil değil; "şeffaf ciro beyanı ve otomatik doğrulama".
- * Fiyat yok. Rakamlar üründen (kural kataloğu, istatistik testleri, otomatik koşu adımları).
+ * Giriş kartı sayfada değil, pencerede (LoginDialog) durur: "#giris" ve "#demo" bağlantıları açar.
+ * Metin dili: "şeffaf ciro beyanı ve otomatik doğrulama". Fiyat yok. Rakamlar üründen; örnek kartlar kurgusal.
+ * Ekran görüntüleri demo verisinden, koyu temayla alınır (public/giris/acilis, tasarım değişince yeniden çekilir).
  */
 
-const wrap = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
-const kicker = "flex items-center gap-2.5 text-[13px] font-semibold text-brand-600";
-const h2 = "mt-3 font-display text-[28px] leading-[1.12] font-semibold tracking-[-0.025em] text-ink sm:text-[34px]";
-const lead = "mt-4 text-[16px] leading-relaxed text-ink-2";
-const textLink = "inline-flex items-center gap-1.5 text-[14px] font-semibold text-brand-600 underline decoration-brand-200 underline-offset-[5px] hover:decoration-brand-600";
+type DemoAccount = { email: string; label: string; role: string };
 
-function Kicker({ n, children }: { n: string; children: ReactNode }) {
+const wide = "mx-auto w-full max-w-[1110px] px-5";
+const narrow = "mx-auto w-full max-w-[980px] px-5";
+const heading = "font-display font-semibold tracking-[-0.04em] text-[#f2f5f9]";
+/** Başlığın ikinci satırı: beyazdan griye hafif geçiş (örnek sayfanın yazı stili). */
+const fade = "bg-[linear-gradient(180deg,#ffffff_10%,#a9b3c4_100%)] bg-clip-text text-transparent";
+const fadeX = "bg-[linear-gradient(90deg,#f2f5f9_0%,#8e99ad_100%)] bg-clip-text text-transparent";
+const card = "rounded-[12px] border border-white/[0.07] bg-[linear-gradient(180deg,rgba(255,255,255,0.022),rgba(255,255,255,0.008))]";
+const cardTitle = "mt-5 text-[16px] font-medium tracking-[-0.01em] text-[#e6ebf2]";
+const cardText = "mt-2.5 text-[15px] leading-relaxed text-[#9aa4b5]";
+const bigTitle = "mt-10 font-display text-[24px] font-semibold tracking-[-0.03em] text-[#f2f5f9] sm:text-[28px] lg:pl-6";
+const bigText = "mt-3 max-w-[360px] text-[16px] leading-relaxed text-[#9aa4b5] lg:pl-6";
+const note = "mt-2.5 pl-1 text-[11.5px] text-[#4b5468]";
+const primaryBtn =
+  "inline-flex items-center justify-center rounded-[8px] bg-[#0e7c73] font-semibold whitespace-nowrap text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_0_0_1px_rgba(60,198,179,0.55),0_6px_24px_-6px_rgba(18,150,138,0.55)] transition-colors hover:bg-[#10897f]";
+
+/** Bölüm başı: ortalanmış iki satırlık başlık, kısa açıklama ve ince çerçeveli hap düğme. */
+function SectionHead({ id, first, second, lead, cta }: { id: string; first: string; second?: string; lead: string; cta: { href: string; label: string } }) {
   return (
-    <p className={kicker}>
-      <span className="tnum text-ink-4">{n}</span>
-      <span aria-hidden className="h-px w-6 bg-brand-600" />
-      {children}
-    </p>
+    <div id={id} className="scroll-mt-20 text-center">
+      <h2 className={cn(heading, "text-[32px] leading-[1.12] sm:text-[46px]")}>
+        {second ? (
+          <>
+            <span className="block">{first}</span>
+            <span className={cn("block", fade)}>{second}</span>
+          </>
+        ) : (
+          <span className={fadeX}>{first}</span>
+        )}
+      </h2>
+      <p className="mx-auto mt-5 max-w-[540px] text-[16px] leading-relaxed text-[#9aa4b5] sm:text-[17px]">{lead}</p>
+      <a href={cta.href} className="mt-6 inline-flex h-[38px] items-center gap-2 rounded-full border border-white/[0.13] bg-white/[0.035] pr-4 pl-[18px] text-[14px] text-[#d4dae4] transition-colors hover:border-white/25 hover:text-white">
+        {cta.label} <ChevronRight className="size-3.5" aria-hidden />
+      </a>
+    </div>
   );
 }
 
-/** Ürün ekranı: ince çerçeve, altında rapor tarzı açıklama (kurgusal veri ibaresiyle). */
-function Shot({ src, alt, caption, width, height, priority }: { src: string; alt: string; caption: string; width: number; height: number; priority?: boolean }) {
-  return (
-    <figure className="min-w-0">
-      <div className="overflow-hidden rounded-[8px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(15,27,51,0.06),0_18px_40px_-18px_rgba(15,27,51,0.28)]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} width={width} height={height} loading={priority ? "eager" : "lazy"} decoding="async" className="block h-auto w-full" />
-      </div>
-      <figcaption className="mt-3 text-[12.5px] leading-snug text-ink-3">{caption}</figcaption>
-    </figure>
-  );
+function Divider() {
+  return <div aria-hidden className="mx-auto mt-24 h-px w-full max-w-[860px] bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.09),transparent)] sm:mt-32" />;
 }
 
-function Bullets({ items }: { items: string[] }) {
-  return (
-    <ul className="mt-5 space-y-2.5">
-      {items.map((s) => (
-        <li key={s} className="flex gap-3 text-[14.5px] leading-snug text-ink-2">
-          <span aria-hidden className="mt-[7px] size-[7px] shrink-0 bg-brand-600" />
-          <span>{s}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** Sol sütunda örnek kartın (kesilerek biten) sağ kenarı. */
+const fadeRight = { maskImage: "linear-gradient(90deg,#000 72%,transparent 100%)", WebkitMaskImage: "linear-gradient(90deg,#000 72%,transparent 100%)" };
 
-export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { loginPanel: ReactNode; tileWall: ReactNode; hasDemo: boolean; presenting: boolean }) {
+export async function Landing({
+  loginPanel,
+  hasDemo,
+  presenting,
+  demoAccounts,
+  demoPassword,
+  donus,
+}: {
+  loginPanel: ReactNode;
+  hasDemo: boolean;
+  presenting: boolean;
+  demoAccounts: DemoAccount[];
+  demoPassword?: string;
+  donus?: string;
+}) {
   const t = await getT();
   const meetingHref = `mailto:${BPM.contact}?subject=${encodeURIComponent(t("AVM Ciro Denetimi görüşme talebi"))}&body=${encodeURIComponent(
     t("Merhaba,\n\nAVM Ciro Denetimi için 30 dakikalık bir görüşme talep ediyorum.\n\nFirma:\nAVM sayısı:\nUygun gün ve saat:\n"),
   )}`;
-  const demoHref = hasDemo ? "#demo" : "#giris";
+  const canDemo = hasDemo && Boolean(demoPassword);
   const nav = [
+    { href: "#dogrulama", label: t("Doğrulama") },
     { href: "#ai", label: t("AI ile denetim") },
-    { href: "#nasil", label: t("Nasıl çalışır") },
+    { href: "#portal", label: t("Kiracı portalı") },
     { href: "#guvenlik", label: t("Güvenlik ve KVKK") },
     { href: "#sss", label: t("Sık sorulanlar") },
   ];
-  const sources = [t("Z raporu (ÖKC)"), t("Banka POS gün sonu"), t("Banka hesap hareketi"), t("Ziyaretçi sayımı"), t("AYD ciro endeksi"), t("Kategori TÜFE'si")];
+  const sources = [
+    { icon: ReceiptText, label: t("Z raporu (ÖKC)") },
+    { icon: CreditCard, label: t("Banka POS gün sonu") },
+    { icon: Landmark, label: t("Banka hesap hareketi") },
+    { icon: Users, label: t("Ziyaretçi sayımı") },
+    { icon: TrendingUp, label: t("AYD ciro endeksi") },
+    { icon: Tag, label: t("Kategori TÜFE'si") },
+  ];
+  const ledger: { k: string; v: string; x: string; tone?: "bad" | "ok" }[] = [
+    { k: t("Kiracı beyanı"), v: "8.940.000 ₺", x: t("portal") },
+    { k: t("Z raporu toplamı"), v: "10.912.400 ₺", x: t("31 / 31 gün") },
+    { k: t("Banka POS gün sonu"), v: "10.874.150 ₺", x: t("31 gün") },
+    { k: t("Beklenen aralık"), v: t("10,1–11,3 mn ₺"), x: t("regresyon"), tone: "ok" },
+    { k: t("Fark (belgeli)"), v: "−1.972.400 ₺", x: t("kesin bulgu"), tone: "bad" },
+    { k: t("Ciro kirası oranı"), v: "%8", x: t("sözleşme") },
+    { k: t("Kira etkisi"), v: "157.792 ₺", x: "872.992 − 715.200", tone: "bad" },
+    { k: t("Durum"), v: t("Vaka açıldı"), x: t("belge talebi") },
+  ];
+  const small = [
+    { icon: Camera, title: t("Z raporu fotoğraftan okunur"), body: t("Kiracı Z raporunun fotoğrafını yükler; tutar okunur, kiracı onaylayınca kaydedilir.") },
+    { icon: ListChecks, title: t("22 kural, 8 test"), body: t("Beyan, belge ve sözleşme kontrolü. Kural ve model ayarları analist rolündedir.") },
+    { icon: CalendarCheck, title: t("Yıl sonu mutabakatı"), body: t("Kademeli oran, asgari kira ve geç beyan cezası sözleşmeye göre hesaplanır.") },
+  ];
+  // Veri aktarımı bulutu: yalnız genel dosya ve veri türü simgeleri (üçüncü taraf logosu yok).
+  const tiles: { icon: typeof ReceiptText; label?: string; x: number; y: number; s: number; dim?: 1 | 2 }[] = [
+    { icon: FileSpreadsheet, label: "XLSX", x: 40, y: 20, s: 84 },
+    { icon: Camera, x: 200, y: 120, s: 54, dim: 1 },
+    { icon: ReceiptText, label: "Z", x: 340, y: 30, s: 70 },
+    { icon: Landmark, label: t("EKSTRE"), x: 560, y: 20, s: 92 },
+    { icon: Mail, x: 780, y: 120, s: 58, dim: 2 },
+    { icon: Braces, label: "API", x: 820, y: 270, s: 64, dim: 1 },
+    { icon: CreditCard, label: "POS", x: 0, y: 250, s: 80 },
+    { icon: FileText, label: "CSV", x: 110, y: 400, s: 60, dim: 2 },
+    { icon: FileText, label: "PDF", x: 250, y: 500, s: 78 },
+    { icon: TrendingUp, x: 560, y: 520, s: 58, dim: 1 },
+    { icon: Database, label: "ERP", x: 740, y: 420, s: 86 },
+  ];
+  const wall: { icon: typeof ReceiptText; title: string; tag: string; body: ReactNode; link?: boolean }[] = [
+    { icon: Database, title: t("Veritabanı düzeyinde yalıtım"), tag: t("güvenlik"), body: t("Her AVM'nin ve kiracının verisi satır düzeyi güvenlikle ayrılır; kiracı yalnız kendi mağazalarını görür.") },
+    { icon: ListChecks, title: t("Denetim izi"), tag: t("güvenlik"), body: t("Beyan, düzeltme, onay ve dışa aktarma: kimin, ne zaman, neyi değiştirdiği kayıt altındadır.") },
+    { icon: FileText, title: t("Belge mührü"), tag: t("güvenlik"), body: t("Yüklenen her belge SHA-256 özetiyle saklanır; uygulama kaydı sonradan değiştiremez.") },
+    { icon: ShieldCheck, title: t("KVKK ve yapay zekâ"), tag: t("gizlilik"), body: t("Rakamlar platformda hesaplanır; yapay zekâya kiracı adı yerine takma ad gider."), link: true },
+    { icon: User, title: t("Rol bazlı yetki"), tag: t("işleyiş"), body: t("Analist bulguyu onaya sunar, onaylayamaz. Kiracıya giden her e-posta yetkili onayından geçer.") },
+    { icon: Bot, title: t("Yapay zekâ isteğe bağlı"), tag: t("gizlilik"), body: t("İsterseniz yapay zekâ kapatılır; rapor ve özet metinleri kural tabanlı hazırlanır.") },
+    { icon: Lock, title: t("Kilitli beyan"), tag: t("işleyiş"), body: t("Gönderilen beyan kilitlenir; değişiklik düzeltme talebiyle yapılır.") },
+    { icon: Database, title: t("Ayrı pilot ortamı"), tag: t("kurulum"), body: t("Pilot, kendi verinizle açılan ayrı bir ortamdır; veritabanı demodan tamamen ayrıdır. Demo her gece sıfırlanır.") },
+  ];
   const faq = [
     {
       q: t("Kurulum için ne gerekiyor?"),
@@ -108,446 +207,707 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
       ),
     },
   ];
-  const flow = [
-    {
-      id: "kiraci",
-      step: t("Beyan toplama"),
-      title: t("Kiracı beyanını portaldan verir, telefondan bile"),
-      body: t(
-        "Her kiracı yalnız kendi mağazalarını görür; aylık, üç aylık ya da yıllık beyanı sözleşmedeki son güne göre girer. Zincir mağazalar Excel ya da API ile toplu gönderir.",
-      ),
-      bullets: [
-        t("Z raporu fotoğrafından okunur, kiracı onaylayınca kaydedilir"),
-        t("Son gün yaklaşınca e-posta, WhatsApp ya da SMS hatırlatması"),
-        t("Gönderilen beyan kilitlenir; değişiklik düzeltme talebiyle yapılır"),
-      ],
-      figure: (
-        <figure className="min-w-0">
-          <div className="grid grid-cols-2 gap-4 sm:gap-6">
-            {[
-              { src: "/giris/acilis/portal-ozet.webp", alt: t("Kiracı portalı özet ekranı, telefonda") },
-              { src: "/giris/acilis/portal-beyan.webp", alt: t("Kiracı portalında beyan girişi, telefonda") },
-            ].map((s, i) => (
-              <div key={s.src} className={i ? "mt-10" : undefined}>
-                <div className="overflow-hidden rounded-[14px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(15,27,51,0.06),0_18px_40px_-18px_rgba(15,27,51,0.28)]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={s.src} alt={s.alt} width={560} height={1212} loading="lazy" decoding="async" className="block h-auto w-full" />
-                </div>
-              </div>
-            ))}
-          </div>
-          <figcaption className="mt-3 text-[12.5px] leading-snug text-ink-3">{t("Kiracı portalı, telefonda: özet ve beyan girişi · kurgusal veri")}</figcaption>
-        </figure>
-      ),
-    },
-    {
-      id: "dogrulama",
-      step: t("Doğrulama"),
-      title: t("Beyan, Z raporu ve banka POS kaydıyla yan yana gelir"),
-      body: t(
-        "Beyan edilen ciro; günlük Z raporları, banka POS gün sonu ve ziyaretçi, sektör endeksi ve takvimden hesaplanan beklenen ciroyla karşılaştırılır. Fark tahmin aralığının dışına çıkınca işaret düşer.",
-      ),
-      bullets: [
-        t("Belgeye dayanan fark kesin bulgu, tahmine dayanan fark sinyal olarak ayrılır"),
-        t("Regresyon, Benford, iade ve iptal dahil 8 istatistik testi"),
-        t("Her rakamın nasıl hesaplandığı ekranda açıklanır"),
-      ],
-      figure: (
-        <Shot
-          src="/giris/acilis/magaza-analizi.webp"
-          width={1400}
-          height={957}
-          alt={t("Mağaza analizi: aylık beyan, beklenen ciro, Z raporu ve banka POS kaydı aynı grafikte")}
-          caption={t("Mağaza analizi: beyan, beklenen ciro ve belgeler aynı grafikte · kurgusal veri")}
-        />
-      ),
-    },
-    {
-      id: "oncelik",
-      step: t("Önceliklendirme"),
-      title: t("Önce hangi mağazaya bakılacağı belli"),
-      body: t(
-        "Denetim masası mağazaları risk puanına ve kira etkisine göre sıralar. Kesin bulgu taşıyan mağaza için vaka açılır, kiracıdan tek tuşla belge istenir; yazışma ve yüklenen belge kayıtlı kalır.",
-      ),
-      bullets: [
-        t("Risk matrisi: kira etkisi ve risk puanı tek bakışta"),
-        t("Tarafsızlık için düşük riskli mağazalardan rastgele örneklem"),
-        t("Vaka adımları: belge talebi, yerinde denetim, karar"),
-      ],
-      figure: (
-        <Shot
-          src="/giris/acilis/denetim-masasi.webp"
-          width={1400}
-          height={957}
-          alt={t("Denetim masası: incelenmesi önerilen mağazalar, tahmini kira etkisi ve risk matrisi")}
-          caption={t("Denetim masası: risk sırası ve kira etkisi · kurgusal veri")}
-        />
-      ),
-    },
-    {
-      id: "kira",
-      step: t("Ciro kirası"),
-      title: t("Fark ciro kirasına, kira ERP'ye geçer"),
-      body: t(
-        "Ciro kirası sözleşmedeki oranlar ve asgari kirayla hesaplanır; denetimde bulunan fark aynı deftere yazılır. Onaylanan kayıt değişmez, düzeltme ayrı satır olur ve onaylı kayıtlar ERP'ye aktarılır.",
-      ),
-      bullets: [t("Kademeli oran, asgari kira ve yıl sonu mutabakatı"), t("Sözleşmeye göre geç beyan cezası"), t("Onay, ters kayıt ve ERP partisi denetim izinde")],
-      figure: (
-        <Shot
-          src="/giris/acilis/ciro-kirasi.webp"
-          width={1400}
-          height={957}
-          alt={t("Ciro kirası tahakkuk defteri: matrah, asgari kira, ciro kirası ve geç beyan cezası")}
-          caption={t("Ciro kirası: aylık tahakkuk defteri · kurgusal veri")}
-        />
-      ),
-    },
-  ];
-  const security = [
-    {
-      title: t("Veritabanı düzeyinde yalıtım"),
-      body: t("Her AVM'nin ve kiracının verisi satır düzeyi güvenlikle ayrılır; kiracı yalnız kendi mağazalarını görür."),
-    },
-    {
-      title: t("Denetim izi"),
-      body: t("Beyan, düzeltme, onay ve dışa aktarma: kimin, ne zaman, neyi değiştirdiği kayıt altındadır."),
-    },
-    {
-      title: t("Belge mührü"),
-      body: t("Yüklenen her belge SHA-256 özetiyle saklanır; uygulama kaydı sonradan değiştiremez."),
-    },
-    {
-      title: t("KVKK ve yapay zekâ"),
-      body: t("Rakamlar platformda hesaplanır; yapay zekâya kiracı adı yerine takma ad gider."),
-      link: { href: "/aydinlatma", label: t("KVKK Aydınlatma Metni") },
-    },
-  ];
+
+  const cta = (idx: number, id: string) =>
+    canDemo ? (
+      <DemoStart id={id} accounts={demoAccounts} password={demoPassword ?? ""} donus={donus} defaultIndex={idx} />
+    ) : (
+      <div className="flex flex-col justify-center gap-3 sm:flex-row">
+        <a href="#giris" className={cn(primaryBtn, "h-12 px-6 text-[16px]")}>
+          {t("Giriş yap")}
+        </a>
+        <a href={meetingHref} className="inline-flex h-12 items-center justify-center rounded-[8px] border border-white/15 px-6 text-[15px] font-semibold text-white hover:bg-white/[0.06]">
+          {t("Görüşme talep edin")}
+        </a>
+      </div>
+    );
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
-      <a href="#giris" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:bg-white focus:px-3 focus:py-2 focus:text-[#0f1b33]">
+    <div className="min-h-screen overflow-x-clip bg-[#070b15] text-[#9aa4b5] [color-scheme:dark]">
+      <a href="#giris" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:bg-[#fff] focus:px-3 focus:py-2 focus:text-[#0f1b33]">
         {t("Girişe geç")}
       </a>
-      {/* Üst çubuk: sayfa kayarken üstte kalır; koyu zemin hem kahraman bölümünde hem beyaz bölümlerde okunur. */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0a1426]/90 text-white backdrop-blur-md">
-        <div className={`${wrap} flex h-16 items-center justify-between gap-4`}>
-          <a href={BPM.site} className="flex min-w-0 items-center gap-3" aria-label={t("BPM Türkiye ana sayfası")}>
+      <LoginDialog closeLabel={t("Giriş penceresini kapat")}>{loginPanel}</LoginDialog>
+
+      {/* Üst çubuk: sayfa kayarken üstte kalır. */}
+      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#070b15]/85 backdrop-blur-md">
+        <div className={`${wide} flex h-[58px] items-center gap-8`}>
+          <a href={BPM.site} className="flex min-w-0 shrink-0 items-center gap-3.5 text-white" aria-label={t("BPM Türkiye ana sayfası")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/bpm-logo-white.png" alt="BPM" width={66} height={28} className="h-7 w-auto" />
-            <span aria-hidden className="h-5 w-px bg-white/25" />
-            <span className="truncate font-display text-[15px] font-semibold tracking-[-0.01em]">AVM Ciro Denetimi</span>
+            <img src="/brand/bpm-logo-white.png" alt="BPM" width={57} height={24} className="h-6 w-auto" />
+            <span aria-hidden className="hidden h-[18px] w-px bg-white/20 sm:block" />
+            <span className="hidden font-display text-[15px] font-bold tracking-[-0.01em] sm:block">AVM Ciro Denetimi</span>
           </a>
-          <nav aria-label={t("Sayfa bölümleri")} className="hidden items-center gap-7 text-[13.5px] font-medium text-white/75 lg:flex">
+          <nav aria-label={t("Sayfa bölümleri")} className="hidden items-center gap-6 text-[14px] text-[#c3cad6] xl:flex">
             {nav.map((n) => (
-              <a key={n.href} href={n.href} className="hover:text-white">
+              <a key={n.href} href={n.href} className="whitespace-nowrap hover:text-white">
                 {n.label}
               </a>
             ))}
           </nav>
-          <div className="flex shrink-0 items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-5 text-[14px] text-[#c3cad6]">
             <div className="hidden sm:block">
               <LangSwitch />
             </div>
-            <a href="#giris" className="rounded-[8px] border border-white/30 px-3 py-1.5 text-[13.5px] font-semibold text-white hover:bg-white/10">
+            <a href="#giris" className="whitespace-nowrap hover:text-white">
               {t("Giriş yap")}
             </a>
+            {hasDemo ? (
+              <a href="#demo" className={cn(primaryBtn, "h-[30px] rounded-[7px] px-3 text-[13.5px]")}>
+                {t("Demoyu açın")}
+              </a>
+            ) : null}
           </div>
         </div>
       </header>
 
       <main>
-        {/* 1. Kahraman bölümü: dürüst bir başlık, ürünün ne yaptığı ve hemen yanında giriş / demo kartı. */}
-        {/* Ekranı tam kaplar (üst çubuk h-16 + 1 px çizgi hariç 100svh): beyaz bölümler ancak aşağı kaydırınca gelir. */}
-        <section className="relative isolate flex min-h-[calc(100svh-4rem-1px)] flex-col overflow-clip bg-[#0a1426] text-white">
-          {tileWall}
-          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(10,20,38,0.9)_0%,rgba(10,20,38,0.62)_45%,rgba(10,20,38,0.15)_100%)]" />
-          {/* Telefonda sıra: başlık, giriş/demo kartı, göstergeler; geniş ekranda kart sağ sütunda. */}
-          <div className="flex flex-1 items-center">
-          <div className={`${wrap} grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_auto] lg:gap-x-16 lg:gap-y-0 lg:py-16`}>
-            <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-end">
-              <p className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[4px] border border-white/20 bg-white/[0.07] px-2.5 py-1 text-[12.5px] font-semibold text-white/90">
-                <span>{t("AI destekli")}</span>
-                <span aria-hidden className="text-white/40">·</span>
-                <span>{t("Şeffaf ciro beyanı ve otomatik doğrulama")}</span>
-              </p>
-              <h1 className="mt-5 max-w-[640px] font-display text-[34px] leading-[1.06] font-semibold tracking-[-0.03em] sm:text-[44px] lg:text-[52px]">
-                {t("Ciro kirası, beyan edilen ciro kadar doğrudur.")}
-              </h1>
-              <p className="mt-5 max-w-[580px] text-[16.5px] leading-relaxed text-white/75 sm:text-[17.5px]">
-                {t(
-                  "Kiracı beyanlarını tek portalda toplayın; Z raporu, POS ve banka verisiyle otomatik doğrulayın. AI tüm testleri çalıştırır, bulguları ve raporu hazırlar; kararı ve onayı siz verirsiniz.",
-                )}
-              </p>
+        {/* 1. Kahraman bölümü: ortada başlık, açıklama, demo rolü + düğme, altında geniş ürün ekranı. */}
+        <section className="relative isolate overflow-hidden px-5 pt-16 text-center sm:pt-[104px]">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 -top-[58px] -z-10 h-[760px]"
+            style={{ background: "radial-gradient(42% 55% at 50% 12%, rgba(64,118,170,0.30), transparent 70%), radial-gradient(30% 30% at 50% 30%, rgba(60,198,179,0.08), transparent 70%)" }}
+          />
+          <h1 className={cn(heading, "text-[38px] leading-[1.05] tracking-[-0.045em] sm:text-[58px] lg:text-[74px] lg:leading-[1.04]")}>
+            <span className="block">{t("Şeffaf ciro beyanı,")}</span>
+            <span className={cn("block", fade)}>{t("otomatik doğrulama")}</span>
+          </h1>
+          <p className="mx-auto mt-5 max-w-[560px] text-[17px] leading-normal text-[#a3adbe] sm:mt-6 sm:text-[20px]">
+            {t("Kiracı beyanı Z raporu, banka POS kaydı ve hesap hareketiyle karşılaştırılır; fark ve kira etkisi kanıtıyla gelir.")}
+          </p>
+          <div className="mt-8 sm:mt-10">{cta(0, "demo-rolu-ust")}</div>
+          <p className="mt-6 text-[14px] text-[#6c7689] sm:text-[15px]">
+            {t("Kendi AVM'nizin verisiyle görmek ister misiniz?")}{" "}
+            <a href={meetingHref} className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white hover:decoration-white">
+              {t("Görüşme talep edin")}
+            </a>
+          </p>
+
+          <div className="relative mt-10 sm:mt-14">
+            {/* Ürün ekranının iki yanındaki noktalı yüzeyler ve ışık çizgileri (yalnız geniş ekranda). */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 hidden xl:block">
+              {(["left", "right"] as const).map((side) => (
+                <div
+                  key={side}
+                  className="absolute top-[60px] h-[420px] w-[300px]"
+                  style={{
+                    [side]: -40,
+                    transform: `skewY(${side === "left" ? 28 : -28}deg)`,
+                    backgroundImage: "radial-gradient(rgba(150,190,230,0.55) 1px, transparent 1.4px)",
+                    backgroundSize: "5px 5px",
+                    maskImage: `linear-gradient(${side === "left" ? 90 : 270}deg, transparent, #000 60%, transparent 100%), linear-gradient(180deg, transparent, #000 40%, transparent)`,
+                    maskComposite: "intersect",
+                    WebkitMaskImage: `linear-gradient(${side === "left" ? 90 : 270}deg, transparent, #000 60%, transparent 100%), linear-gradient(180deg, transparent, #000 40%, transparent)`,
+                    WebkitMaskComposite: "source-in",
+                  }}
+                />
+              ))}
+              <div className="absolute top-[330px] left-[140px] h-[300px] w-0.5 rotate-[32deg] bg-[linear-gradient(180deg,transparent,rgba(60,198,179,0.9),transparent)] opacity-50" />
+              <div className="absolute top-10 right-[150px] h-[300px] w-0.5 rotate-[38deg] bg-[linear-gradient(180deg,transparent,rgba(60,198,179,0.9),transparent)]" />
             </div>
-            <div id="giris" className="flex scroll-mt-24 justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:items-center lg:justify-end">
-              <div id="demo" className="flex w-full scroll-mt-28 justify-center lg:justify-end">
-                {loginPanel}
+            <figure className="relative mx-auto max-w-[1080px]">
+              <div
+                className="rounded-[10px] border border-white/[0.11] bg-white/[0.03] p-1 shadow-[0_-30px_80px_-40px_rgba(80,140,200,0.35)] sm:rounded-[16px] sm:p-[7px]"
+                style={{ maskImage: "linear-gradient(180deg,#000 62%,transparent 100%)", WebkitMaskImage: "linear-gradient(180deg,#000 62%,transparent 100%)" }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/giris/acilis/genel-bakis-koyu.webp"
+                  alt={t("Genel bakış ekranı: AI ile ciro denetimi kartı, aylık net ciro, beyan ve Z raporu göstergeleri, öncelikli işler")}
+                  width={2160}
+                  height={1410}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="block h-auto w-full rounded-[7px] sm:rounded-[10px]"
+                />
               </div>
-            </div>
-            <div className="min-w-0 lg:col-start-1 lg:row-start-2 lg:self-start">
-              <dl className="grid max-w-[600px] grid-cols-1 divide-y divide-white/15 border-y border-white/15 sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:mt-8">
-                {[
-                  { v: t("10 adım"), l: t("AI ile uçtan uca denetim koşusu") },
-                  { v: t("22 kural · 8 test"), l: t("Beyan, belge ve sözleşme kontrolü") },
-                  { v: t("Tek adres"), l: t("AVM yönetimi ve kiracı aynı platformda") },
-                ].map((f) => (
-                  <div key={f.v} className="flex items-baseline gap-4 py-3 sm:block sm:px-5 sm:py-4 sm:first:pl-0">
-                    <dt className="sr-only">{f.l}</dt>
-                    <dd className="w-[128px] shrink-0 font-display text-[17px] font-semibold tracking-[-0.01em] tnum sm:w-auto sm:text-[20px]">{f.v}</dd>
-                    <dd className="text-[12.5px] leading-snug text-white/60 sm:mt-1">{f.l}</dd>
-                  </div>
-                ))}
-              </dl>
-              <a href={meetingHref} className="mt-7 inline-flex items-center gap-2 text-[14.5px] font-semibold text-white underline decoration-white/35 underline-offset-[6px] hover:decoration-white">
-                {t("Kendi AVM'niz için 30 dakikalık görüşme talep edin")} <ArrowRight className="size-4 shrink-0" aria-hidden />
-              </a>
-            </div>
+              <figcaption className="mt-1.5 text-[12.5px] text-[#4b5468]">{t("Genel bakış ekranı, koyu tema · kurgusal demo verisi")}</figcaption>
+            </figure>
           </div>
-          </div>
-          {/* Sayfanın devamı olduğunu gösteren sessiz işaret (yalnız geniş ekranda; telefonda içerik zaten uzun). */}
-          <a href="#ai" className="mx-auto mb-6 hidden flex-col items-center gap-1 text-[12.5px] font-medium text-white/55 hover:text-white lg:flex">
-            {t("Ürünü tanıyın")}
-            <ChevronDown className="size-4" aria-hidden />
-          </a>
         </section>
 
-        {/* 2. Doğrulama kaynakları şeridi: "logo duvarı" yerine ürünün gerçekten kullandığı veriler. */}
-        <section aria-label={t("Doğrulama kaynakları")} className="border-b border-line bg-surface">
-          <div className={`${wrap} flex flex-col gap-3 py-5 lg:flex-row lg:items-center lg:gap-8`}>
-            <p className="shrink-0 text-[13px] font-semibold text-ink-3">{t("Beyan şu kaynaklarla karşılaştırılır")}</p>
-            <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[14px] font-medium text-ink sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
-              {sources.map((s, i) => (
-                <li key={s} className="flex items-center gap-5">
-                  {i ? <span aria-hidden className="hidden h-3.5 w-px bg-line-strong sm:block" /> : null}
-                  {s}
+        {/* 2. Kaynak şeridi: müşteri logoları yerine beyanın karşılaştırıldığı veriler. */}
+        <section aria-label={t("Doğrulama kaynakları")} className="mt-14 px-5 text-center sm:mt-16">
+          <p className="text-[15px] text-[#6c7689]">{t("Beyan şu kaynaklarla karşılaştırılır")}</p>
+          <div
+            className="mx-auto mt-8 max-w-[1110px] rounded-t-[18px] border border-b-0 border-white/[0.07] bg-[linear-gradient(180deg,rgba(255,255,255,0.015),transparent_80%)] pb-10 sm:h-[150px] sm:pb-0 sm:[mask-image:linear-gradient(180deg,#000_40%,transparent)]"
+          >
+            <ul className="flex flex-wrap justify-center gap-x-[30px] gap-y-4 px-4 pt-8 sm:flex-nowrap sm:pt-[38px]">
+              {sources.map((s) => (
+                <li key={s.label} className="flex items-center gap-2 font-display text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap text-[#7f8899] sm:text-[16px]">
+                  <s.icon className="size-5" strokeWidth={1.7} aria-hidden />
+                  {s.label}
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        {/* 3. AI ile denetim: ürünün öne çıkan yanı; itiraz (veri güvenliği, kontrol bizde mi?) aynı blokta karşılanır. */}
-        <section id="ai" className="scroll-mt-16 bg-canvas py-16 sm:py-20">
-          <div className={`${wrap} grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start`}>
-            <div className="min-w-0">
-              <Kicker n="01">{t("AI ile denetim")}</Kicker>
-              <h2 className={h2}>{t("Verileri yükleyin; denetimi AI baştan sona yürütsün.")}</h2>
-              <p className={lead}>
-                {t(
-                  "Tek tuşla on adım sırayla çalışır: veri kontrolünden ciro kirası hesabına, istatistik testlerinden vaka açmaya, rapor ve sunuma kadar. Sonuç ekranı bulguları, kira etkisini ve öncelikli işleri tek sayfada toplar.",
-                )}
-              </p>
-              <ol className="mt-6 grid gap-x-6 border-t border-line sm:grid-cols-2">
-                {AUTO_STEPS.map((s, i) => (
-                  <li key={s.key} className="flex items-baseline gap-3 border-b border-line py-2.5 text-[14px] text-ink">
-                    <span className="w-5 shrink-0 text-[12.5px] font-semibold text-brand-600 tnum">{String(i + 1).padStart(2, "0")}</span>
-                    {t(s.title)}
-                  </li>
-                ))}
-              </ol>
-              <div className="mt-6 border-l-2 border-brand-600 pl-4">
-                <p className="text-[14px] font-semibold text-ink">{t("Sizin onayınız olmadan dışarıya bir şey gitmez")}</p>
-                <p className="mt-1 text-[14px] leading-relaxed text-ink-2">
-                  {t("E-posta taslağı onay kutusuna düşer, tahakkuk onaylanmaz, kiracıya talep gönderilmez. İsterseniz aynı adımları kendiniz, sırayla yürütürsünüz.")}
-                </p>
+        {/* 3. Doğrulama: beyan ve belgeler yan yana, kesin bulgu, istatistik testleri. */}
+        <section className="pt-20 sm:pt-[120px]">
+          <div className={narrow}>
+            <SectionHead
+              id="dogrulama"
+              first={t("Her beyan belgesiyle doğrulanır.")}
+              second={t("Tahmin değil, kanıt.")}
+              lead={t("Belgeye dayanan fark kesin bulgu olur, tahmine dayanan fark sinyal olarak ayrılır. Her rakamın nasıl hesaplandığı ekranda açıklanır.")}
+              cta={{ href: hasDemo ? "#demo" : "#giris", label: t("Doğrulamayı demoda görün") }}
+            />
+            <div className="mt-12 grid gap-7 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_450px] lg:gap-16">
+              <div className="min-w-0 lg:pt-[120px]">
+                <div className="overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#0c1323]" style={fadeRight}>
+                  <div className="flex gap-6 border-b border-white/[0.07] px-4 text-[13.5px] text-[#6c7689]">
+                    <span className="py-3">{t("Beyan")}</span>
+                    <span className="py-3 text-[#f2f5f9] shadow-[inset_0_-2px_0_#3cc6b3]">{t("Karşılaştırma")}</span>
+                    <span className="py-3">{t("Z raporu")}</span>
+                    <span className="py-3">POS</span>
+                  </div>
+                  <p className="flex items-center gap-2 px-4 pt-3.5 pb-1.5 text-[13px] text-[#c7ced9]">
+                    {t("Örnek mağaza · Ekim 2026")} <ChevronDown className="size-3 opacity-60" aria-hidden />
+                  </p>
+                  <table className="mt-1.5 mb-3.5 w-[560px] text-[13.5px] tabular-nums">
+                    <tbody>
+                      {ledger.map((r, i) => (
+                        <tr key={r.k}>
+                          <td className="w-11 py-1 pr-[18px] text-right text-[#4b5468]">{i + 1}</td>
+                          <td className={cn("w-[150px] py-1 whitespace-nowrap", r.tone === "bad" ? "text-[#d9a19b]" : "text-[#6c7689]")}>{r.k}</td>
+                          <td className={cn("py-1 whitespace-nowrap", r.tone === "bad" ? "text-[#ef6b5f]" : r.tone === "ok" ? "text-[#3cc6b3]" : "text-[#aab3c2]")}>{r.v}</td>
+                          <td className="py-1 pl-4 whitespace-nowrap text-[#4b5468]">{r.x}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={note}>{t("kurgusal örnek")}</p>
+                <h3 className={bigTitle}>{t("Beyan ve belge yan yana")}</h3>
+                <p className={bigText}>{t("Beyan, Z raporu ve banka POS kaydı aynı satırda; farkın kaynağı ve kiraya etkisi tek bakışta.")}</p>
               </div>
-              <a href={demoHref} className={`${textLink} mt-7`}>
-                {t("Demoda AI ile denetimi çalıştırın")} <ArrowRight className="size-4" aria-hidden />
-              </a>
-            </div>
-            <div className="min-w-0 lg:sticky lg:top-24">
-              <Shot
-                src="/giris/acilis/ai-kosu.webp"
-                width={1400}
-                height={957}
-                priority
-                alt={t("AI denetim koşusu sonucu: tamamlanan adımlar, açılan vakalar ve yönetici özeti")}
-                caption={t("AI denetim koşusu: 10 adım, yönetici özeti ve öncelikli işler · kurgusal veri")}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* 4. Akış: her blok kendi içinde soru, cevap, kanıt (ekran) ve sonraki adımı taşır. */}
-        <section id="nasil" className="scroll-mt-16 bg-surface py-16 sm:py-20">
-          <div className={wrap}>
-            <div className="max-w-[720px]">
-              <Kicker n="02">{t("Nasıl çalışır")}</Kicker>
-              <h2 className={h2}>{t("Beyandan ciro kirasına tek akış")}</h2>
-              <p className={lead}>
-                {t("Kiracı beyanı, belgeler, bulgu ve tahakkuk aynı kayıtta birbirine bağlıdır. Excel dosyaları ve e-posta yazışmaları arasında rakam taşınmaz.")}
-              </p>
-            </div>
-            <div className="mt-12 space-y-16 sm:mt-16 sm:space-y-24">
-              {flow.map((f, i) => (
-                <article key={f.id} id={f.id} className={`grid scroll-mt-24 items-center gap-8 lg:gap-14 ${i % 2 ? "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"}`}>
-                  <div className={i % 2 ? "min-w-0 lg:order-2" : "min-w-0"}>
-                    <p className="text-[13px] font-semibold text-ink-3">
-                      <span className="text-brand-600 tnum">{t("Adım {n}", { n: i + 1 })}</span> · {f.step}
+              <div className="min-w-0 space-y-[22px]">
+                <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
+                  <div className="mx-auto mt-4 w-full max-w-[290px] rounded-[10px] border border-white/[0.11] bg-[#0e1526] px-5 pt-[18px] pb-5 shadow-[0_20px_40px_-20px_#000] sm:mt-10">
+                    <p className="font-display text-[16px] font-bold tracking-[-0.02em] text-[#f2f5f9]">
+                      {t("Kesin bulgu")} <span className="ml-1.5 font-sans text-[10.5px] font-normal tracking-normal text-[#4b5468]">{t("Ekim 2026 · örnek mağaza")}</span>
                     </p>
-                    <h3 className="mt-2 font-display text-[23px] leading-[1.2] font-semibold tracking-[-0.02em] text-ink sm:text-[26px]">{f.title}</h3>
-                    <p className="mt-3 text-[15.5px] leading-relaxed text-ink-2">{f.body}</p>
-                    <Bullets items={f.bullets} />
+                    <p className="text-[11px] text-[#4b5468]">{t("Beyan belgelerin %18 altında")}</p>
+                    <div className="relative mt-5 flex justify-between">
+                      <span aria-hidden className="absolute top-[15px] right-[30px] left-[30px] border-t border-dashed border-white/15" />
+                      {[
+                        { l: t("Z raporu"), s: t("uyumlu"), ok: true },
+                        { l: "POS", s: t("uyumlu"), ok: true },
+                        { l: t("Beyan"), s: t("1,97 mn ₺ düşük"), ok: false },
+                      ].map((n) => (
+                        <div key={n.l} className="relative w-[72px] text-center text-[10px] leading-snug text-[#6c7689]">
+                          <span className="mx-auto mb-2 grid size-[30px] place-items-center rounded-[8px] border border-white/[0.11] bg-[#141d31]">
+                            <span className={cn("grid size-4 place-items-center rounded-full text-white", n.ok ? "bg-[#12968a]" : "bg-[#ef6b5f]")}>
+                              {n.ok ? <Check className="size-2.5" strokeWidth={3} aria-hidden /> : <X className="size-2.5" strokeWidth={3} aria-hidden />}
+                            </span>
+                          </span>
+                          {n.l}
+                          <br />
+                          <span className={n.ok ? "text-[#3cc6b3]" : "text-[#ef6b5f]"}>{n.s}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className={i % 2 ? "min-w-0 lg:order-1" : "min-w-0"}>
-                    {f.id === "kiraci" ? <div className="mx-auto max-w-[460px]">{f.figure}</div> : f.figure}
-                  </div>
-                </article>
+                  <h3 className={cardTitle}>{t("Kesin bulgu ve kira etkisi")}</h3>
+                  <p className={cardText}>{t("İki belge aynı tutarı gösterir, beyan altta kalırsa fark kesin bulgudur; %8 ciro kirasıyla 157.792 ₺ kira etkisi hesaplanır.")}</p>
+                </div>
+                <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
+                  <svg viewBox="0 0 390 168" className="-mx-1.5 -mt-1 block h-[168px] w-[calc(100%+12px)]" role="img" aria-label={t("Örnek grafik: beyan, beklenen aralığın altında")}>
+                    <defs>
+                      <linearGradient id="acilis-bant" x1="0" x2="0" y1="0" y2="1">
+                        <stop offset="0" stopColor="#3cc6b3" stopOpacity=".22" />
+                        <stop offset="1" stopColor="#3cc6b3" stopOpacity=".06" />
+                      </linearGradient>
+                    </defs>
+                    <g stroke="rgba(255,255,255,.05)">
+                      <line x1="0" x2="390" y1="30" y2="30" />
+                      <line x1="0" x2="390" y1="80" y2="80" />
+                      <line x1="0" x2="390" y1="130" y2="130" />
+                    </g>
+                    <path d="M10 70 L70 64 L130 72 L190 58 L250 62 L310 54 L370 50 L370 92 L310 96 L250 104 L190 100 L130 112 L70 104 L10 110 Z" fill="url(#acilis-bant)" />
+                    <path d="M10 90 L70 84 L130 92 L190 79 L250 83 L310 75" fill="none" stroke="#98a2b3" strokeWidth="1.6" />
+                    <path d="M310 75 L370 128" fill="none" stroke="#ef6b5f" strokeWidth="1.6" strokeDasharray="4 4" />
+                    <circle cx="370" cy="128" r="5" fill="#ef6b5f" />
+                    <text x="12" y="22" fill="#6c7689" fontSize="10">
+                      {t("beklenen aralık · son 7 ay")}
+                    </text>
+                    <text x="378" y="152" fill="#6c7689" fontSize="10" textAnchor="end">
+                      {t("beyan, beklenen bandın altında")}
+                    </text>
+                  </svg>
+                  <h3 className={cardTitle}>{t("8 istatistik testi")}</h3>
+                  <p className={cardText}>{t("Belgesi olmayan mağazanın beyanı regresyon, Benford, iade ve iptal testleriyle beklenen aralığa göre değerlendirilir.")}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-16 grid gap-9 sm:mt-24 sm:grid-cols-3 sm:gap-14">
+              {small.map((f) => (
+                <div key={f.title}>
+                  <span className="grid size-[34px] place-items-center rounded-[8px] border border-white/[0.11] bg-[#111a2c]">
+                    <f.icon className="size-4 text-[#dfe5ee]" strokeWidth={1.8} aria-hidden />
+                  </span>
+                  <h3 className="mt-[18px] text-[15.5px] font-semibold text-[#e6ebf2]">{f.title}</h3>
+                  <p className="mt-2 text-[14px] leading-relaxed text-[#6c7689]">{f.body}</p>
+                </div>
               ))}
             </div>
           </div>
+          <Divider />
         </section>
 
-        {/* 5. Güvenlik ve KVKK. */}
-        <section id="guvenlik" className="scroll-mt-16 border-t border-line bg-canvas py-16 sm:py-20">
-          <div className={wrap}>
-            <div className="max-w-[720px]">
-              <Kicker n="03">{t("Güvenlik ve KVKK")}</Kicker>
-              <h2 className={h2}>{t("Herkes yalnız kendi verisini görür.")}</h2>
+        {/* 4. AI ile denetim: vaka listesi, onay zinciri, hatırlatmalar ve veri aktarımı bulutu. */}
+        <section className="pt-20 sm:pt-[120px]">
+          <div className={narrow}>
+            <SectionHead
+              id="ai"
+              first={t("Doğrulamadan fazlası.")}
+              second={t("Denetim baştan sona hazır.")}
+              lead={t("Verileri yükleyin; AI 10 adımda testleri çalıştırır, vakaları açar ve yönetici özetini yazar. Onayınız olmadan dışarıya bir şey gitmez.")}
+              cta={{ href: hasDemo ? "#demo" : "#giris", label: t("AI koşusunu demoda çalıştırın") }}
+            />
+            <div className="mt-12 grid gap-7 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_450px] lg:gap-16">
+              <div className="min-w-0 lg:pt-[70px]">
+                <h3 className="pl-1 font-display text-[24px] font-semibold tracking-[-0.03em] text-[#f2f5f9] sm:text-[26px]">{t("Vakalar")}</h3>
+                <div className="mt-5 overflow-hidden rounded-[10px] border border-white/[0.07] bg-[#0c1323]" style={fadeRight}>
+                  <p className="border-b border-white/[0.07] px-3.5 py-2.5 text-[12px] text-[#6c7689]">{t("Mağaza")}</p>
+                  {[
+                    { b: t("Örnek mağaza · Kesin bulgu · Ekim 2026"), s: t("Beyan Z raporu toplamından 1.972.400 ₺ düşük"), m: t("16 Ara 09:50 · denetçi atandı · belge talebi hazır") },
+                    { b: t("3 aylık fark tek vakada"), s: t("Ağustos–Ekim beyanları beklenen aralığın altında"), m: t("16 Ara 09:51 · yerinde denetim önerildi"), on: true },
+                  ].map((r) => (
+                    <div key={r.b} className={cn("flex gap-3.5 p-3.5", r.on && "bg-white/[0.03]")}>
+                      <span className="grid size-7 shrink-0 place-items-center rounded-[7px] border border-[#3cc6b3]/35 bg-[#0e7c73]/25">
+                        <ShieldCheck className="size-3.5 text-[#3cc6b3]" strokeWidth={1.8} aria-hidden />
+                      </span>
+                      <div className="min-w-0 whitespace-nowrap">
+                        <p className="text-[13px] font-medium text-[#e6ebf2]">{r.b}</p>
+                        <p className="text-[12.5px] text-[#9aa4b5]">{r.s}</p>
+                        <p className="mt-1.5 text-[11.5px] text-[#4b5468]">{r.m}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className={note}>{t("kurgusal örnek")}</p>
+                <h3 className={bigTitle}>{t("Mağaza başına tek vaka")}</h3>
+                <p className={bigText}>{t("Aynı mağazanın farklı aylardaki bulguları tek vakada birleşir; belge talebi, yerinde denetim ve karar aynı kayıtta ilerler.")}</p>
+              </div>
+              <div className="min-w-0 space-y-[22px]">
+                <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
+                  <ol className="relative h-[150px] text-[14px] text-[#e6ebf2]">
+                    {[
+                      { icon: User, l: t("Analist taslağı hazırlar"), cls: "left-0 right-10 top-0" },
+                      { icon: CircleCheck, l: t("Yetkili gözden geçirir ve onaylar"), cls: "left-[26px] right-3.5 top-[50px]" },
+                      { icon: Mail, l: t("E-posta kiracıya gider"), cls: "left-[54px] right-0 top-[100px] border-[#3cc6b3]/35", after: t("onaydan sonra") },
+                    ].map((s) => (
+                      <li key={s.l} className={cn("absolute flex h-10 items-center gap-3 rounded-[9px] border border-white/[0.11] bg-[#0f1729] pr-4 pl-2.5 whitespace-nowrap", s.cls)}>
+                        <span className="grid size-6 shrink-0 place-items-center rounded-[6px] bg-[#18223a]">
+                          <s.icon className="size-[13px] text-[#b9c3d2]" strokeWidth={1.8} aria-hidden />
+                        </span>
+                        <span className="truncate">{s.l}</span>
+                        {s.after ? <span className="ml-auto hidden text-[11px] text-[#3cc6b3] sm:block">{s.after}</span> : null}
+                      </li>
+                    ))}
+                  </ol>
+                  <h3 className={cardTitle}>{t("Dört göz onayı")}</h3>
+                  <p className={cardText}>{t("Bulgu e-postası taslak olarak onay kutusuna düşer. Analist onaya sunar, onaylayamaz; tahakkuk kendiliğinden onaylanmaz.")}</p>
+                </div>
+                <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
+                  <div
+                    aria-hidden
+                    className="relative grid h-40 place-items-center overflow-hidden rounded-[10px]"
+                    style={{ background: "radial-gradient(40% 55% at 50% 50%, rgba(60,198,179,0.45), transparent 70%), radial-gradient(70% 30% at 50% 60%, rgba(70,120,200,0.22), transparent 70%)" }}
+                  >
+                    <svg viewBox="0 0 390 160" preserveAspectRatio="none" className="absolute inset-0 size-full">
+                      <path d="M0 95 C40 95 60 60 95 70 S150 120 190 80 S250 40 290 85 S350 110 390 90" fill="none" stroke="rgba(60,198,179,.5)" strokeWidth="1.2" />
+                      <path d="M0 105 C50 100 70 80 110 88 S170 120 200 95 S260 60 300 98 S360 112 390 104" fill="none" stroke="rgba(120,160,230,.35)" />
+                      <path d="M0 85 C30 90 70 50 120 66 S180 104 210 76 S270 50 310 74 S370 96 390 80" fill="none" stroke="rgba(255,255,255,.12)" />
+                    </svg>
+                    <span className="relative grid size-[62px] place-items-center rounded-full border border-white/[0.14] bg-[#101a2d] shadow-[0_0_40px_rgba(60,198,179,0.5)]">
+                      <Bell className="size-[26px] text-white" strokeWidth={1.7} />
+                    </span>
+                  </div>
+                  <h3 className={cardTitle}>{t("Son gün hatırlatmaları")}</h3>
+                  <p className={cardText}>{t("Son gün yaklaşınca e-posta, WhatsApp ya da SMS hatırlatması; Z raporu gelmeyen mağazalar ayrıca listelenir.")}</p>
+                </div>
+              </div>
             </div>
-            <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-              {security.map((s) => (
-                <div key={s.title} className="border-t-2 border-brand-600 pt-4">
-                  <h3 className="text-[15.5px] font-semibold text-ink">{s.title}</h3>
-                  <p className="mt-2 text-[14px] leading-relaxed text-ink-2">{s.body}</p>
-                  {s.link ? (
-                    <a href={s.link.href} className={`${textLink} mt-3 text-[13.5px]`}>
-                      {s.link.label} <ArrowRight className="size-3.5" aria-hidden />
-                    </a>
-                  ) : null}
+
+            {/* Veri aktarımı: ortada başlık, çevresinde genel dosya türü simgeleri. */}
+            <div className="relative mt-20 lg:mt-10 lg:h-[620px]">
+              <div aria-hidden className="absolute inset-0 hidden lg:block">
+                {tiles.map((k, i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      "absolute grid place-items-center rounded-[18px] border border-white/[0.07] bg-[linear-gradient(180deg,#111a2c,#0c1322)] shadow-[0_20px_40px_-24px_#000]",
+                      k.dim === 1 && "opacity-45 blur-[0.6px]",
+                      k.dim === 2 && "opacity-25 blur-[1.2px]",
+                    )}
+                    style={{ left: k.x + 20, top: k.y, width: k.s, height: k.s }}
+                  >
+                    <k.icon className="text-[#8f9aae]" style={{ width: k.s * 0.4, height: k.s * 0.4 }} strokeWidth={1.6} />
+                    {k.label ? <span className="absolute bottom-2 text-[9.5px] font-bold tracking-[0.06em] text-[#6f7a8e]">{k.label}</span> : null}
+                  </span>
+                ))}
+              </div>
+              <div className="relative mx-auto max-w-[420px] text-center lg:absolute lg:top-1/2 lg:left-1/2 lg:w-[420px] lg:-translate-x-1/2 lg:-translate-y-1/2">
+                <h3 className={cn(heading, "text-[24px] leading-tight tracking-[-0.03em] sm:text-[26px]")}>
+                  {t("Mevcut verinizi")}
+                  <br />
+                  {t("tek şablonla aktarın")}
+                </h3>
+                <p className="mt-3.5 text-[15px] leading-relaxed text-[#9aa4b5]">
+                  {t("Mağaza, kiracı, sözleşme ve geçmiş beyanlar Excel şablonuyla gelir; Z raporu, POS ve banka ekstresi dosyayla yüklenir. Onaylanan tahakkuk ERP'ye CSV partisiyle geçer.")}
+                </p>
+                <a href="#sss" className="mt-5 inline-flex h-[38px] items-center gap-2 rounded-full border border-white/[0.13] bg-white/[0.035] pr-4 pl-[18px] text-[14px] text-[#d4dae4] hover:border-white/25 hover:text-white">
+                  {t("Kurulum sorularına bakın")} <ChevronRight className="size-3.5" aria-hidden />
+                </a>
+              </div>
+            </div>
+          </div>
+          <Divider />
+        </section>
+
+        {/* 5. Kiracı portalı ve "dağınık dosyalar yerine tek platform". */}
+        <section className="pt-20 sm:pt-[120px]">
+          <div className={narrow}>
+            <SectionHead
+              id="portal"
+              first={t("Kiracıya şeffaf portal")}
+              lead={t("Kiracı beyanını web portalından ya da telefondan verir; gönderdiği beyanı, belgelerini ve cirosunu aynı ekranda görür.")}
+              cta={{ href: hasDemo ? "#demo" : "#giris", label: t("Portalı demoda açın") }}
+            />
+            <div className="mt-12 grid gap-7 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_450px] lg:gap-16">
+              <div className="min-w-0 lg:pt-[60px]">
+                <div className="relative h-[480px] [perspective:1100px] sm:h-[470px]">
+                  <div
+                    className="absolute -top-2.5 left-10 w-[230px] rounded-[22px] border border-white/[0.11] bg-[#0d1424] p-1.5 shadow-[-30px_40px_60px_-30px_#000] sm:left-[70px]"
+                    style={{
+                      transform: "rotateY(24deg) rotateX(10deg) rotateZ(-4deg)",
+                      maskImage: "linear-gradient(180deg,#000 55%,transparent 98%)",
+                      WebkitMaskImage: "linear-gradient(180deg,#000 55%,transparent 98%)",
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/giris/acilis/portal-koyu.webp"
+                      alt={t("Kiracı portalı özet ekranı, telefonda")}
+                      width={780}
+                      height={1688}
+                      loading="lazy"
+                      decoding="async"
+                      className="block h-auto w-full rounded-[17px]"
+                    />
+                  </div>
+                </div>
+                <h3 className={cn(bigTitle, "mt-2")}>{t("Beyan telefondan bile")}</h3>
+                <p className={bigText}>{t("Gönderilen beyan kilitlenir; değişiklik düzeltme talebiyle yapılır ve denetim izinde görünür.")}</p>
+              </div>
+              <div className="min-w-0 space-y-[22px]">
+                <div className={cn(card, "p-6 pt-2 sm:px-[30px] sm:pb-[30px]")}>
+                  <div aria-hidden className="px-1 pt-4 pb-2.5 sm:px-[22px]">
+                    <div className="flex items-center gap-2 text-[#4d576b]">
+                      <span className="size-[9px] rounded-full bg-[#222c40]" />
+                      <span className="size-[9px] rounded-full bg-[#222c40]" />
+                      <span className="size-[9px] rounded-full bg-[#222c40]" />
+                      <span className="ml-auto flex gap-3">
+                        <ArrowLeft className="size-[15px]" />
+                        <ArrowRight className="size-[15px]" />
+                        <RotateCw className="size-[15px]" />
+                      </span>
+                    </div>
+                    <div className="mx-auto mt-5 flex h-10 w-full max-w-[250px] items-center gap-2 rounded-[9px] border border-white/[0.11] bg-[#121b2e] px-3.5 text-[13px] text-[#e6ebf2]">
+                      <Lock className="size-3 text-[#6c7689]" /> avm.bpmturkey.com/portal
+                    </div>
+                    <div className="mt-[18px] flex justify-center gap-4">
+                      {[ReceiptText, Camera, TrendingUp].map((I, i) => (
+                        <span key={i} className="grid h-10 w-[52px] place-items-center rounded-[8px] border border-white/[0.07] bg-[#0f1626]">
+                          <I className="size-4 text-[#586378]" strokeWidth={1.7} />
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <h3 className={cardTitle}>{t("Kiracıya özel giriş")}</h3>
+                  <p className={cardText}>{t("Her kiracı yalnız kendi mağazalarını görür; veri satır düzeyi güvenlikle ayrılır.")}</p>
+                </div>
+                <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
+                  <div aria-hidden className="mx-auto mt-1.5 w-full max-w-[270px] rounded-[10px] border border-white/[0.11] bg-[#0f1729] px-4 pt-4 pb-3.5">
+                    <p className="text-[12.5px] font-medium text-[#dfe5ee]">{t("Kasım 2026 beyanı")}</p>
+                    <p className="mt-1 text-[10.5px] leading-snug text-[#4b5468]">{t("Son gün 10 Aralık. Z raporu fotoğrafı ekleyin, tutar okunur.")}</p>
+                    <p className="mt-3 flex h-8 items-center rounded-[7px] border border-white/[0.11] bg-[#0b1222] px-2.5 text-[12px] text-[#e6ebf2] tabular-nums">
+                      18.812.400 ₺ <span className="ml-auto text-[10.5px] text-[#4b5468]">{t("KDV hariç")}</span>
+                    </p>
+                    <p className="mt-2.5 flex items-center gap-1.5 text-[10.5px] text-[#6c7689]">
+                      <span className="grid size-3 place-items-center rounded-[3px] bg-[#12968a]">
+                        <Check className="size-2 text-white" strokeWidth={3} />
+                      </span>
+                      {t("Z raporu fotoğrafı eklendi")}
+                    </p>
+                  </div>
+                  <h3 className={cardTitle}>{t("Beyan asistanı")}</h3>
+                  <p className={cardText}>{t("Asistan kiracıyı adım adım yönlendirir. Kural tabanlıdır; rakamlar yapay zekâya gitmez.")}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Dağınık dosyalar yerine tek platform (örnek sayfadaki fiyat karşılaştırmasının yeri; fiyat yok). */}
+            <div className="mt-24 grid items-center gap-6 sm:mt-[140px] lg:grid-cols-[330px_290px_320px] lg:gap-0">
+              <div className="lg:pr-[30px]">
+                <h2 className={cn(heading, "text-[32px] leading-[1.12] sm:text-[38px]")}>
+                  {t("Dağınık dosyalar yerine")} <span className={fadeX}>{t("tek platform")}</span>
+                </h2>
+                <p className="mt-6 max-w-[270px] text-[16px] leading-relaxed text-[#9aa4b5]">
+                  {t("Beyan takibi Excel'de, Z raporları e-postada, banka ekstreleri klasörde. Platform hepsini aynı kayıtta birleştirir.")}
+                </p>
+              </div>
+              <div className="relative z-[1] rounded-[12px] border border-white/[0.07] bg-[#0b1221] p-2.5 lg:-mr-1.5">
+                {[
+                  { icon: FileSpreadsheet, b: t("Excel tabloları"), s: t("Beyan takibi ve kira hesabı") },
+                  { icon: Mail, b: t("E-posta kutusu"), s: t("Z raporu ve belge toplama") },
+                  { icon: Landmark, b: t("Banka ekstreleri"), s: t("Elle eşleştirme") },
+                ].map((r, i) => (
+                  <div key={r.b}>
+                    {i ? (
+                      <p aria-hidden className="text-center text-[14px] leading-[22px] text-[#4b5468]">
+                        +
+                      </p>
+                    ) : null}
+                    <div className="flex items-center gap-3.5 rounded-[9px] border border-white/[0.07] bg-[#0f1729] p-3">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#18223a]">
+                        <r.icon className="size-[15px] text-[#aeb8c8]" strokeWidth={1.7} aria-hidden />
+                      </span>
+                      <div>
+                        <p className="text-[14.5px] font-semibold text-[#e6ebf2]">{r.b}</p>
+                        <p className="text-[12.5px] text-[#6c7689]">{r.s}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div className="pt-6 pb-4 text-center">
+                  <p className="font-display text-[28px] font-semibold tracking-[-0.03em] text-[#c9d0db]">{t("Elle taşıma")}</p>
+                  <p className="mx-auto mt-1.5 max-w-[230px] text-[12.5px] leading-normal text-[#6c7689]">{t("Rakamlar dosyadan dosyaya kopyalanır, izi kalmaz.")}</p>
+                </div>
+              </div>
+              <div className="relative z-[2] rounded-[14px] bg-[#fff] px-7 py-[30px] text-[#172033] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.7)]">
+                {/* Logo beyaz kartta her temada lacivert kalır. */}
+                <div className="flex justify-center">
+                  <span role="img" aria-label="BPM" className="brand-logo h-[26px] w-[61px] [--color-logo:#0f1b33]" />
+                </div>
+                <p className="mt-2 text-center font-display text-[15px] font-bold tracking-[-0.01em]">AVM Ciro Denetimi</p>
+                <ul className="mt-6 space-y-4">
+                  {[t("Beyan, Z raporu, POS ve banka tek ekranda"), t("Fark ve kira etkisi otomatik"), t("Kiracı portalı ve hatırlatmalar"), t("Onaylı e-posta ve denetim izi"), t("ERP'ye CSV partisi")].map((s) => (
+                    <li key={s} className="flex gap-2.5 text-[14.5px] leading-snug text-[#3a4459]">
+                      <span className="mt-px grid size-[17px] shrink-0 place-items-center rounded-full bg-[#0e7c73]">
+                        <Check className="size-2.5 text-white" strokeWidth={3} aria-hidden />
+                      </span>
+                      {s}
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-6 border-t border-[#e3e8ef] pt-5 text-center">
+                  <p className="font-display text-[28px] font-semibold tracking-[-0.03em]">{t("Tek kayıt")}</p>
+                  <p className="mt-1 text-[12.5px] text-[#6b7587]">{t("beyandan ciro kirasına aynı akış")}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Güvenlik ve KVKK: örnek sayfadaki yorum duvarının yerinde, ürünün gerçek güvenlik özellikleri. */}
+        <section className="pt-24 sm:pt-[150px]">
+          <div className={wide}>
+            <div id="guvenlik" className="scroll-mt-20 text-center">
+              <h2 className={cn(heading, "text-[32px] leading-[1.12] sm:text-[46px]")}>
+                <span className={fadeX}>{t("Herkes yalnız kendi verisini görür.")}</span>
+              </h2>
+              <p className="mx-auto mt-5 max-w-[520px] text-[16px] leading-relaxed text-[#9aa4b5] sm:text-[17px]">
+                {t("AVM yönetimi, denetçi ve kiracı aynı platformda çalışır; her rol yalnız yetkisi olanı görür ve yapar.")}
+              </p>
+            </div>
+            <div className="mt-12 gap-[18px] sm:columns-2 lg:mt-16 lg:columns-4">
+              {wall.map((w) => (
+                <div key={w.title} className={cn(card, "mb-[18px] break-inside-avoid bg-[#0c1323] px-5 pt-5 pb-[18px]")}>
+                  <p className="text-[14.5px] leading-relaxed text-[#a9b2c1]">
+                    {w.body}
+                    {w.link ? (
+                      <>
+                        {" "}
+                        <a href="/aydinlatma" className="text-[#3cc6b3] underline decoration-[#3cc6b3]/40 underline-offset-2 hover:decoration-[#3cc6b3]">
+                          {t("KVKK Aydınlatma Metni")}
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                  <div className="mt-[18px] flex items-center gap-2.5">
+                    <span className="grid size-[30px] shrink-0 place-items-center rounded-full border border-white/[0.11] bg-[#16203a]">
+                      <w.icon className="size-3.5 text-[#c9d1dd]" strokeWidth={1.8} aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-[13.5px] leading-tight font-semibold text-[#e6ebf2]">{w.title}</h3>
+                      <p className="text-[12px] text-[#4b5468]">{w.tag}</p>
+                    </div>
+                    <CircleCheck className="ml-auto size-3.5 shrink-0 text-[#3cc6b3]" strokeWidth={1.8} aria-hidden />
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 6. Sık sorulanlar: kalan itirazlar. */}
-        <section id="sss" className="scroll-mt-16 bg-surface py-16 sm:py-20">
-          <div className={`${wrap} grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]`}>
-            <div>
-              <Kicker n="04">{t("Sık sorulanlar")}</Kicker>
-              <h2 className={h2}>{t("Kurulum, kiracılar, veri")}</h2>
-              <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
+        {/* 7. Sık sorulanlar: kısa, açılır yanıtlar. */}
+        <section className="pt-24 sm:pt-[120px]">
+          <div className="mx-auto w-full max-w-[760px] px-5">
+            <div id="sss" className="scroll-mt-20 text-center">
+              <h2 className={cn(heading, "text-[28px] leading-[1.15] sm:text-[36px]")}>{t("Sık sorulanlar")}</h2>
+              <p className="mt-4 text-[15px] text-[#9aa4b5]">
                 {t("Sorunuz burada yoksa yazın; aynı gün yanıtlayalım.")}{" "}
-                <a href={meetingHref} className="font-semibold text-brand-600 underline decoration-brand-200 underline-offset-4 hover:decoration-brand-600">
+                <a href={meetingHref} className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white">
                   {BPM.contact}
                 </a>
               </p>
             </div>
-            <div className="border-t border-line">
+            <div className="mt-10 divide-y divide-white/[0.07] border-y border-white/[0.07]">
               {faq.map((f) => (
-                <details key={f.q} className="group border-b border-line">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[16px] font-semibold text-ink hover:text-brand-600 [&::-webkit-details-marker]:hidden">
+                <details key={f.q} className="group">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-[18px] text-[15.5px] font-medium text-[#e6ebf2] [&::-webkit-details-marker]:hidden">
                     {f.q}
-                    <ChevronDown className="size-5 shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
+                    <ChevronDown className="size-4 shrink-0 text-[#6c7689] transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <p className="max-w-[720px] pb-5 text-[15px] leading-relaxed text-ink-2">{f.a}</p>
+                  <p className="-mt-1 pb-5 text-[14.5px] leading-relaxed text-[#9aa4b5]">{f.a}</p>
                 </details>
               ))}
             </div>
           </div>
         </section>
 
-        {/* 7. Son çağrı: görüşme ya da demo. */}
-        <section aria-labelledby="iletisim-baslik" className="border-b border-white/10 bg-[#0f1b33] text-white">
-          <div className={`${wrap} grid gap-8 py-14 sm:py-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center`}>
-            <div className="max-w-[680px]">
-              <h2 id="iletisim-baslik" className="font-display text-[27px] leading-[1.15] font-semibold tracking-[-0.025em] sm:text-[32px]">
-                {t("Kendi AVM'nizin verisiyle 30 dakikada gösterelim.")}
-              </h2>
-              <p className="mt-3 text-[16px] leading-relaxed text-white/75">
-                {t("Kiracı listenizi ve son 12 ayın beyanlarını şablonla aktarın; ilk analizi görüşmede birlikte çalıştıralım.")}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <a href={meetingHref} className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-[#fff] px-5 text-[15px] font-semibold text-[#0f1b33] hover:bg-[#fff]/90">
-                {t("Görüşme talep edin")} <ArrowRight className="size-4" aria-hidden />
+        {/* 8. Son çağrı. */}
+        <section className="relative isolate mt-24 px-5 pt-24 text-center sm:mt-[140px] sm:pt-[130px]">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute top-0 left-1/2 -z-10 h-[420px] w-full max-w-[900px] -translate-x-1/2"
+            style={{ background: "radial-gradient(35% 60% at 50% 0%, rgba(90,130,190,0.28), transparent 75%)" }}
+          />
+          <div aria-hidden className="absolute top-0 left-1/2 h-px w-full max-w-[900px] -translate-x-1/2 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent)]" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/bpm-logo-white.png" alt="" width={66} height={28} className="mx-auto h-7 w-auto" />
+          <h2 className={cn(heading, fade, "mt-5 text-[32px] sm:text-[44px]")}>{canDemo ? t("Kayıt olmadan demoyu açın") : t("Kendi AVM'nizin verisiyle 30 dakikada gösterelim.")}</h2>
+          <p className="mx-auto mt-4 max-w-[480px] text-[16px] leading-relaxed text-[#9aa4b5] sm:text-[16.5px]">
+            {canDemo
+              ? t("Rolünüzü seçin; kurgusal bir AVM'de beyandan ciro kirasına tüm akışı görün.")
+              : t("Kiracı listenizi ve son 12 ayın beyanlarını şablonla aktarın; ilk analizi görüşmede birlikte çalıştıralım.")}
+          </p>
+          <div className="mt-8 sm:mt-10">{cta(1, "demo-rolu-alt")}</div>
+          {canDemo ? (
+            <p className="mt-6 text-[14px] text-[#6c7689] sm:text-[15px]">
+              {t("Hesabınız varsa")}{" "}
+              <a href="#giris" className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white">
+                {t("giriş yapın")}
+              </a>{" "}
+              {t("ya da")}{" "}
+              <a href={meetingHref} className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white">
+                {t("görüşme talep edin")}
               </a>
-              {hasDemo ? (
-                <a href={demoHref} className="inline-flex h-12 items-center gap-2 rounded-[10px] border border-white/40 px-5 text-[15px] font-semibold text-white hover:bg-white/10">
-                  {t("Canlı demoyu açın")}
-                </a>
-              ) : null}
-            </div>
-          </div>
+            </p>
+          ) : null}
         </section>
       </main>
 
-      <footer className="bg-[#0a1426] text-white/70">
-        <div className={`${wrap} grid gap-10 py-12 text-[13.5px] sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]`}>
-          <div>
-            <a href={BPM.site} className="flex items-center gap-3 text-white" aria-label={t("BPM Türkiye ana sayfası")}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/bpm-logo-white.png" alt="BPM" width={66} height={28} className="h-7 w-auto" />
-              <span aria-hidden className="h-5 w-px bg-white/25" />
-              <span className="font-display text-[15px] font-semibold">AVM Ciro Denetimi</span>
-            </a>
-            <p className="mt-4 max-w-[340px] leading-relaxed">{t("BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik")}</p>
-          </div>
-          <div>
-            <p className="font-semibold text-white">{t("Ürün")}</p>
-            <ul className="mt-3 space-y-2">
-              {nav.map((n) => (
-                <li key={n.href}>
-                  <a href={n.href} className="hover:text-white">
-                    {n.label}
+      <footer className="mt-24 pb-14 text-[14px] sm:mt-[150px]">
+        <div className={narrow}>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[170px_200px_230px_1fr] lg:gap-0">
+            <div>
+              <p className="mb-[18px] font-semibold text-[#e6ebf2]">{t("Ürün")}</p>
+              <ul className="space-y-3 text-[#6c7689]">
+                {nav.slice(0, 3).map((n) => (
+                  <li key={n.href}>
+                    <a href={n.href} className="hover:text-white">
+                      {n.label}
+                    </a>
+                  </li>
+                ))}
+                <li>
+                  <a href={hasDemo ? "#demo" : "#giris"} className="hover:text-white">
+                    {t("Canlı demo")}
                   </a>
                 </li>
-              ))}
-            </ul>
+              </ul>
+            </div>
+            <div>
+              <p className="mb-[18px] font-semibold text-[#e6ebf2]">{t("Kaynaklar")}</p>
+              <ul className="space-y-3 text-[#6c7689]">
+                <li>
+                  <a href="#guvenlik" className="hover:text-white">
+                    {t("Güvenlik ve KVKK")}
+                  </a>
+                </li>
+                <li>
+                  <a href="/aydinlatma" className="hover:text-white">
+                    {t("KVKK Aydınlatma Metni")}
+                  </a>
+                </li>
+                <li>
+                  <a href={meetingHref} className="hover:text-white">
+                    {t("Görüşme talep edin")}
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div>
+              <p className="mb-[18px] font-semibold text-[#e6ebf2]">BPM Türkiye</p>
+              <ul className="space-y-3 text-[#6c7689]">
+                <li>
+                  <a href={BPM.site} className="hover:text-white">
+                    bpmturkey.com
+                  </a>
+                </li>
+                <li>
+                  <a href={`${BPM.site}/#services`} className="hover:text-white">
+                    {t("Hizmetler")}
+                  </a>
+                </li>
+                <li>
+                  <a href={BPM.platform} className="inline-flex items-center gap-1 hover:text-white">
+                    {t("Sürdürülebilirlik Platformu")} <ArrowUpRight className="size-3.5" aria-hidden />
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div className="col-span-2 lg:col-span-1">
+              <p className="mb-[18px] font-semibold text-[#e6ebf2]">{t("Sık sorulanlar")}</p>
+              <ul className="space-y-3 text-[#8792a5]">
+                {faq.map((f) => (
+                  <li key={f.q}>
+                    <a href="#sss" className="hover:text-white">
+                      {f.q}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
-          <div>
-            <p className="font-semibold text-white">BPM Türkiye</p>
-            <ul className="mt-3 space-y-2">
-              <li>
-                <a href={BPM.site} className="hover:text-white">
-                  bpmturkey.com
-                </a>
-              </li>
-              <li>
-                <a href={`${BPM.site}/#services`} className="hover:text-white">
-                  {t("Hizmetler")}
-                </a>
-              </li>
-              <li>
-                <a href={BPM.platform} className="inline-flex items-center gap-1 hover:text-white">
-                  {t("Sürdürülebilirlik Platformu")} <ArrowUpRight className="size-3.5" aria-hidden />
-                </a>
-              </li>
-            </ul>
+          <div className="mt-20 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/bpm-logo-white.png" alt="BPM" width={57} height={24} className="h-6 w-auto" />
+              <p className="mt-3.5 max-w-[420px] text-[14.5px] leading-relaxed text-[#9aa4b5]">
+                {t("BPM Türkiye · Denetim, risk, strateji ve sürdürülebilirlik")}. {t("AVM'ler için şeffaf ciro beyanı ve otomatik doğrulama.")}
+              </p>
+            </div>
+            <a href={`mailto:${BPM.support}`} className="text-[#aab3c2] hover:text-white">
+              {BPM.support}
+            </a>
           </div>
-          <div>
-            <p className="font-semibold text-white">{t("İletişim")}</p>
-            <ul className="mt-3 space-y-2">
-              <li>
-                <a href={meetingHref} className="hover:text-white">
-                  {t("Görüşme talep edin")}
-                </a>
-              </li>
-              <li>
-                <a href={`mailto:${BPM.support}`} className="hover:text-white">
-                  {BPM.support}
-                </a>
-              </li>
-              <li>
-                <a href="/aydinlatma" className="hover:text-white">
-                  {t("KVKK Aydınlatma Metni")}
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-white/10">
-          <div className={`${wrap} flex flex-wrap items-center justify-between gap-3 py-5 text-[12px] text-white/50`}>
-            <span className="flex items-center gap-5">
-              © 2026 BPM Türkiye
-              <span className="sm:hidden">
-                <LangSwitch />
-              </span>
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-[12.5px] text-[#4b5468]">
+            <a href="/aydinlatma" className="hover:text-white">
+              {t("KVKK Aydınlatma Metni")}
+            </a>
+            <span className="sm:hidden">
+              <LangSwitch />
             </span>
-            <span>
-              {hasDemo || presenting ? t("Demo ortamındaki tüm firma, kişi ve rakamlar kurgusaldır.") : null}
-            </span>
+            {hasDemo || presenting ? <span>{t("Demo ortamındaki tüm firma, kişi ve rakamlar kurgusaldır.")}</span> : null}
+            <span className="lg:ml-auto">© 2026 BPM Türkiye</span>
           </div>
         </div>
       </footer>

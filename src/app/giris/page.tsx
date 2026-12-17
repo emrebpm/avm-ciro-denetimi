@@ -89,7 +89,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
       <Landing
         hasDemo={accounts.length > 0}
         presenting={presenting}
-        tileWall={<TileWall />}
+        demoAccounts={accounts}
+        demoPassword={hints ? "Demo2026!" : undefined}
+        donus={param(sp, "donus")}
         loginPanel={<LoginPanel variant="landing" donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />}
       />
     );

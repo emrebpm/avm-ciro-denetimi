@@ -1,14 +1,41 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { homePath } from "@/lib/auth/rbac";
 import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
+import { getT } from "@/lib/i18n/server";
 import { isPresentationMode } from "@/lib/presentation";
 import { LoginPanel } from "./login-form";
+import { Landing } from "./landing";
 import { needsSetup } from "@/server/services/organization";
 
-export const metadata = { title: "Giriş" };
+/**
+ * Giriş ekranı açılış sayfası düzeninde mi açılsın? Demo ortamında (avm.bpmturkey.com, tanıtım e-postalarının
+ * bağlantısı) evet; müşterinin kendi pilot ortamında hayır: orada yalnız giriş kartı görünür.
+ * ACILIS_SAYFASI=acik | kapali ile ortam bazında değiştirilebilir.
+ */
+function landingEnabled() {
+  const v = process.env.ACILIS_SAYFASI;
+  if (v === "acik" || v === "kapali") return v === "acik";
+  return process.env.DEMO_MODE === "true";
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  if (!landingEnabled()) return { title: "Giriş" };
+  const t = await getT();
+  const title = t("AVM Ciro Denetimi · Şeffaf ciro beyanı ve otomatik doğrulama");
+  const description = t(
+    "Kiracı ciro beyanlarını tek portalda toplayın; Z raporu, POS ve banka verisiyle otomatik doğrulayın. AI tüm denetim testlerini çalıştırır, bulguları ve raporu hazırlar. BPM Türkiye.",
+  );
+  return {
+    title: { absolute: title },
+    description,
+    metadataBase: new URL(process.env.APP_URL || "https://avm.bpmturkey.com"),
+    openGraph: { title, description, type: "website", siteName: "AVM Ciro Denetimi · BPM Türkiye", images: [{ url: "/giris/acilis/paylasim.jpg", width: 1200, height: 630 }] },
+  };
+}
 
 const DEMO = [
   { email: "yonetim@avm.example.com", label: "AVM yönetimi", role: "Genel müdür, iki AVM" },
@@ -23,6 +50,27 @@ const DEMO = [
 const TILES = Array.from({ length: 12 }, (_, i) => `/giris/k${String(i + 1).padStart(2, "0")}.webp`);
 const COLUMNS = Array.from({ length: 7 }, (_, c) => Array.from({ length: 8 }, (_, r) => TILES[(c * 5 + r * 7) % TILES.length]));
 
+function TileWall() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+      <div className="absolute top-1/2 left-1/2 flex w-[1500px] -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] gap-5 sm:w-[2400px]">
+        {COLUMNS.map((col, c) => (
+          <div key={c} className={c % 2 ? "login-drift-down flex flex-1 flex-col gap-5" : "login-drift-up flex flex-1 flex-col gap-5"} style={{ marginTop: c % 2 ? -180 : 0 }}>
+            {col.map((src, r) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={r} src={src} alt="" width={520} height={300} decoding="async" fetchPriority="low" className="w-full rounded-[14px] bg-white shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="absolute inset-0 bg-[#0d0e3a]/[0.62]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_50%,rgba(9,10,30,0.55),transparent_75%)]" />
+      <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#0b0c22]/80 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0b0c22]/90 to-transparent" />
+    </div>
+  );
+}
+
 export default async function LoginPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await getCurrentUser();
   if (user) redirect(homePath(user.role));
@@ -33,25 +81,23 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const hints = demo && !presenting;
   // Gerçek müşteri ortamı ilk açıldığında henüz kullanıcı yoktur: kurulum ekranına yönlendirilir.
   const setup = !demo && Boolean(process.env.KURULUM_ANAHTARI) && (await needsSetup());
+  const t = await getT();
+  const accounts = hints ? DEMO.map((a) => ({ ...a, label: t(a.label), role: t(a.role) })) : [];
+
+  if (landingEnabled() && !setup) {
+    return (
+      <Landing
+        hasDemo={accounts.length > 0}
+        presenting={presenting}
+        tileWall={<TileWall />}
+        loginPanel={<LoginPanel variant="landing" donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />}
+      />
+    );
+  }
 
   return (
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0c22] text-white">
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute top-1/2 left-1/2 flex w-[1500px] -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] gap-5 sm:w-[2400px]">
-          {COLUMNS.map((col, c) => (
-            <div key={c} className={c % 2 ? "login-drift-down flex flex-1 flex-col gap-5" : "login-drift-up flex flex-1 flex-col gap-5"} style={{ marginTop: c % 2 ? -180 : 0 }}>
-              {col.map((src, r) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={r} src={src} alt="" width={520} height={300} decoding="async" fetchPriority="low" className="w-full rounded-[14px] bg-white shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" />
-              ))}
-            </div>
-          ))}
-        </div>
-        <div className="absolute inset-0 bg-[#0d0e3a]/[0.62]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_50%,rgba(9,10,30,0.55),transparent_75%)]" />
-        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#0b0c22]/80 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0b0c22]/90 to-transparent" />
-      </div>
+      <TileWall />
 
       <header className="flex h-16 items-center justify-between px-5 sm:px-8">
         <a href={BPM.site} className="flex items-center gap-3" aria-label="BPM Türkiye ana sayfası">
@@ -82,7 +128,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
             <strong className="font-semibold">Platform henüz kurulmadı.</strong> İlk yönetici hesabını oluşturmak için kurulum ekranına gidin →
           </a>
         ) : null}
-        <LoginPanel donus={param(sp, "donus")} demoAccounts={hints ? DEMO : []} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
+        <LoginPanel donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 text-[12px] text-white/60 sm:px-8">

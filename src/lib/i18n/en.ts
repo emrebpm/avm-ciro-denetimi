@@ -3,10 +3,13 @@
  * Yeni bir ekran metni eklerken buraya karşılığını da ekleyin; eklenmezse İngilizce arayüzde Türkçe görünür.
  */
 import { EN_SUPPORT } from "./en-destek";
+import { EN_LANDING } from "./en-acilis";
 
 export const EN: Record<string, string> = {
   /* ---- Destek ve yazışma (en-destek.ts) ---- */
   ...EN_SUPPORT,
+  /* ---- Açılış sayfası ve giriş kartı (en-acilis.ts) ---- */
+  ...EN_LANDING,
   /* ---- Kabuk: menü, üst çubuk, komut menüsü ---- */
   "Ana menü": "Main menu",
   Menü: "Menu",

@@ -26,6 +26,7 @@ export const EN_LANDING: Record<string, string> = {
   "AVM yönetimi ve kiracı aynı platformda": "Mall management and tenants on one platform",
   "Kendi AVM'niz için 30 dakikalık görüşme talep edin": "Request a 30-minute call about your mall",
   "Doğrulama kaynakları": "Verification sources",
+  "Ürünü tanıyın": "See the product",
   "Beyan şu kaynaklarla karşılaştırılır": "Each declaration is checked against",
   "Z raporu (ÖKC)": "Z reports (cash registers)",
   "Banka hesap hareketi": "Bank account transactions",

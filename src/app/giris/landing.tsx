@@ -257,11 +257,13 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
 
       <main>
         {/* 1. Kahraman bölümü: dürüst bir başlık, ürünün ne yaptığı ve hemen yanında giriş / demo kartı. */}
-        <section className="relative isolate overflow-clip bg-[#0b0c22] text-white">
+        {/* Ekranı tam kaplar (üst çubuk h-16 + 1 px çizgi hariç 100svh): beyaz bölümler ancak aşağı kaydırınca gelir. */}
+        <section className="relative isolate flex min-h-[calc(100svh-4rem-1px)] flex-col overflow-clip bg-[#0b0c22] text-white">
           {tileWall}
           <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(11,12,34,0.9)_0%,rgba(11,12,34,0.62)_45%,rgba(11,12,34,0.15)_100%)]" />
           {/* Telefonda sıra: başlık, giriş/demo kartı, göstergeler; geniş ekranda kart sağ sütunda. */}
-          <div className={`${wrap} grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_auto] lg:gap-x-16 lg:gap-y-0 lg:py-20`}>
+          <div className="flex flex-1 items-center">
+          <div className={`${wrap} grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_auto] lg:gap-x-16 lg:gap-y-0 lg:py-16`}>
             <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-end">
               <p className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[4px] border border-white/20 bg-white/[0.07] px-2.5 py-1 text-[12.5px] font-semibold text-white/90">
                 <span>{t("AI destekli")}</span>
@@ -301,6 +303,12 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
               </a>
             </div>
           </div>
+          </div>
+          {/* Sayfanın devamı olduğunu gösteren sessiz işaret (yalnız geniş ekranda; telefonda içerik zaten uzun). */}
+          <a href="#ai" className="mx-auto mb-6 hidden flex-col items-center gap-1 text-[12.5px] font-medium text-white/55 hover:text-white lg:flex">
+            {t("Ürünü tanıyın")}
+            <ChevronDown className="size-4" aria-hidden />
+          </a>
         </section>
 
         {/* 2. Doğrulama kaynakları şeridi: "logo duvarı" yerine ürünün gerçekten kullandığı veriler. */}

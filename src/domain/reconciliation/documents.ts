@@ -184,7 +184,15 @@ export type AuditDoc = {
   vatIncluded: boolean;
   outsideOkc: boolean;
   counterparty: string | null;
+  /**
+   * Fatura numarası ya da e-fatura ETTN (K03). Aynı numara yeniden yüklenirse öncekinin yerine geçer, farklı numaralı
+   * belgeler toplanır. Numarasız belge o tür ve karşı taraf için aylık toplam sayılır.
+   */
+  documentNo?: string | null;
 };
+
+/** Belge numarasının karşılaştırma biçimi: boşluk ve büyük/küçük harf farkı aynı belgeyi ayırmaz. */
+export const normalizeDocumentNo = (raw: unknown) => (typeof raw === "string" ? raw.replace(/\s+/g, "").toLocaleUpperCase("tr-TR").slice(0, 80) : "") || null;
 
 /** Belgenin ima ettiği KDV hariç ciro (veya ek satış). */
 export function docNet(doc: AuditDoc, vatRate: number): number | null {

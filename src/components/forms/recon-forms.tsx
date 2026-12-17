@@ -47,6 +47,9 @@ export function AddDocumentForm({ unitId, leaseId, defaultMonth }: { unitId: num
           <Input id="counterparty" name="counterparty" />
         </Field>
       ) : null}
+      <Field label="Belge no" htmlFor="documentNo" hint="Fatura numarası ya da e-fatura ETTN (isteğe bağlı). Aynı numara yeniden eklenirse öncekinin yerine geçer, farklı numaralı faturalar toplanır. Boş bırakılırsa belge o ayın toplamı sayılır.">
+        <Input id="documentNo" name="documentNo" maxLength={80} autoComplete="off" />
+      </Field>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" name="vatIncluded" defaultChecked={spec.vatIncluded} key={`v-${kind}`} /> Tutar KDV dahil

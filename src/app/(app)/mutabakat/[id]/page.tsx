@@ -372,7 +372,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                           {d.rate != null ? formatPercent(d.rate, 1) : "—"}
                         </TD>
                         <TD className="max-w-[260px] truncate text-[12px] text-ink-3">
-                          {[d.counterparty, d.fileId ? null : d.fileName].filter(Boolean).join(" · ")}
+                          {[d.counterparty, typeof d.details?.belgeNo === "string" ? `No ${d.details.belgeNo}` : null, d.fileId ? null : d.fileName].filter(Boolean).join(" · ")}
                           {d.fileId ? (
                             <a href={`/api/dosya/${d.fileId}`} className="text-brand-500 hover:underline" target="_blank" rel="noreferrer">
                               {d.fileName ?? "dosya"}

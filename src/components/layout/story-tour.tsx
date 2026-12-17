@@ -26,7 +26,7 @@ function storySteps(s: StoryInfo): Step[] {
   const steps: Step[] = [
     {
       path: "/panel",
-      target: [`#kesin-magaza-${s.unitId}`, "#kesin-bulgular-kart"],
+      target: [`[data-tour='kesin-magaza-${s.unitId}']`, "#kesin-bulgular-kart"],
       title: "Kanıtlı fark bulundu",
       body: "Her mağazanın beyanı Z raporu, banka POS kaydı, omnikanal satış ve geçmiş verisiyle karşılaştırılır. {ad} için belgeyle kanıtlanmış ve henüz vaka açılmamış fark burada, kira etkisiyle birlikte duruyor.",
       next: "{ad} mağazasına git",

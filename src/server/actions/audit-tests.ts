@@ -19,7 +19,7 @@ import { BANK_FILE_RE, BankImportError, decodeStatement, storeBankStatement } fr
 import type { AnyDb } from "@/server/services/analysis";
 import { evaluateMysteryVisit, PAYMENT_METHODS, RECEIPT_GIVEN, RECEIPT_TYPES, STOCK_TRACKING, type MysteryVisitInput } from "@/domain/field/mystery-shopper";
 import { evaluateInterview, QUESTIONS, type InterviewAnswers } from "@/domain/field/interview";
-import { DOC_KINDS, MANUAL_DOC_KINDS, type DocKind, type DocKindSpec } from "@/domain/reconciliation/documents";
+import { DOC_KINDS, MANUAL_DOC_KINDS, normalizeDocumentNo, type DocKind, type DocKindSpec } from "@/domain/reconciliation/documents";
 import { analyzeReceipts, parseReceiptCsv } from "@/domain/reconciliation/receipts";
 import type { Basis } from "@/domain/reconciliation/recalc";
 
@@ -261,6 +261,7 @@ export async function addAuditDocument(_s: AuditActionState, fd: FormData): Prom
     if (amount < 0) throw new UserError("Tutar negatif olamaz");
     const rate = spec.rateLabel ? rateOf(fd, "rate") : null;
     if ((kind === "royalty" || kind === "reklam_fonu") && !rate) throw new UserError(`${spec.rateLabel} girin`);
+    const documentNo = normalizeDocumentNo(str(fd, "documentNo"));
     const files = filesOf(fd, "file");
     for (const f of files) {
       const c = checkUpload(f);
@@ -285,12 +286,13 @@ export async function addAuditDocument(_s: AuditActionState, fd: FormData): Prom
           outsideOkc: fd.get("outsideOkc") === "on",
           counterparty: str(fd, "counterparty").slice(0, 200) || null,
           note: str(fd, "note").slice(0, 2000) || null,
+          details: documentNo ? { belgeNo: documentNo } : {},
           fileName: files[0]?.name.slice(0, 200) ?? null,
           fileId,
           createdBy: user.id,
         })
         .returning({ id: auditDocuments.id });
-      await audit(tx, user, { action: "mutabakat.belge_ekle", entity: "audit_documents", entityId: row.id, mallId: ctx.mallId, after: { birim: ctx.unitCode, tur: kind, donem: month, tutar: amount, oran: rate } });
+      await audit(tx, user, { action: "mutabakat.belge_ekle", entity: "audit_documents", entityId: row.id, mallId: ctx.mallId, after: { birim: ctx.unitCode, tur: kind, donem: month, tutar: amount, oran: rate, ...(documentNo ? { belgeNo: documentNo } : {}) } });
     });
     revalidatePath(`/mutabakat/${unitId}`);
     return { ok: true, message: `${spec.label} eklendi. Mutabakat yeniden hesaplandı.` };

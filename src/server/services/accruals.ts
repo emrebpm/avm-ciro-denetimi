@@ -513,7 +513,7 @@ export async function auditRentForGaps(
   const lease = typeof leaseOrId === "number" ? await loadLease(tx, leaseOrId) : leaseOrId;
   if (!lease || !gaps.length) return [];
   const terms = await loadTerms(tx, lease.id);
-  const annual = new Map<string, { basis: NonNullable<Awaited<ReturnType<typeof loadAnnualBasis>>>; extras: Map<string, number> }>();
+  const annual = new Map<string, { basis: AnnualBasis; extras: Map<string, number>; recorded: number; priced: number[] }>();
   const out: (typeof gaps[number] & { rent: number })[] = [];
   for (const gap of [...gaps].sort((a, b) => a.month.localeCompare(b.month))) {
     const { month, turnoverGap, declaredBase } = gap;
@@ -530,29 +530,23 @@ export async function auditRentForGaps(
         const prior = (await effectiveAudits(tx, lease.id, `${year}-01-01`, `${year}-12-31`)).filter((a) => !priced.has(monthStart(a.period_start)) && a.period_start.startsWith(`${year}-`));
         // Aynı ayın kayıtlarından en büyüğü (ek fark kaydı kararın tüm ek cirosunu taşır); çok aylı eski kayıt aylarına eşit bölünür.
         const byMonth = new Map<string, number>();
+        // Öteki ayların deftere yazılmış kirası (taslak dahil): yılın toplamı bunlarla birlikte hedefe bağlanır (K01).
+        let recorded = 0;
         for (const a of prior) {
           const ms = eachMonth(monthStart(a.period_start), monthStart(a.period_end));
-          for (const m of ms.filter((x) => x.startsWith(`${year}-`))) byMonth.set(m, Math.max(byMonth.get(m) ?? 0, Math.max(0, a.turnover) / ms.length));
+          for (const m of ms.filter((x) => x.startsWith(`${year}-`))) {
+            byMonth.set(m, Math.max(byMonth.get(m) ?? 0, Math.max(0, a.turnover) / ms.length));
+            recorded += shareOf(a, m);
+          }
         }
-        annual.set(year, { basis, extras: byMonth });
+        annual.set(year, { basis, extras: byMonth, recorded: round2(recorded), priced: [] });
       }
-      const { basis, extras } = annual.get(year)!;
-      // Ayı bilinen ek ciro kendi koşul döneminin matrahına eklenir (Temmuz farkı Temmuz'un oranıyla fiyatlanır, B03).
-      const payable = (byMonth: Map<string, number>) => {
-        const perSegment = basis.segments.map(() => 0);
-        let sum = 0;
-        for (const [m, v] of byMonth) {
-          const k = basis.monthSegment.get(m);
-          if (k == null) continue;
-          perSegment[k] += v;
-          sum += v;
-        }
-        return annualRent(basis.turnover + sum, basis.minRent, basis.segments.map((sg, k) => ({ ...sg, extra: perSegment[k] }))).payableRent;
-      };
-      const next = new Map(extras);
+      const entry = annual.get(year)!;
+      const next = new Map(entry.extras);
       next.set(month, round2((next.get(month) ?? 0) + turnoverGap));
-      rent = payable(next) - payable(extras);
-      annual.set(year, { basis, extras: next });
+      rent = annualPayable(entry.basis, next) - annualPayable(entry.basis, entry.extras);
+      entry.extras = next;
+      entry.priced.push(out.length);
     } else if (turnoverGap > 0) {
       const term = termFor(terms, month);
       if (!term) throw new AccrualBasisError(`${month} için kira koşulu bulunamadı.`);
@@ -561,7 +555,36 @@ export async function auditRentForGaps(
     }
     out.push({ ...gap, rent: round2(Math.max(0, rent)) });
   }
+  // K01: yıllık sözleşmede kira farkı ay ay marjinal bulunur; sıra ya da bir ayın yeniden hesaplanması toplamı
+  // değiştirmemelidir. Yılın hedef farkı = tüm doğrulanmış ek ciroyla yıllık kira − beyanla yıllık kira. Bu hesapta
+  // fiyatlanan aylar, öteki ayların deftere yazılmış kirasından kalanı taşır (fazlası sondan başa doğru sıfıra kadar düşülür).
+  for (const { basis, extras, recorded, priced } of annual.values()) {
+    if (!priced.length) continue;
+    const target = round2(Math.max(0, annualPayable(basis, extras) - annualPayable(basis, new Map()) - recorded));
+    let delta = round2(target - priced.reduce((s, i) => s + out[i].rent, 0));
+    if (delta > 0) out[priced[priced.length - 1]].rent = round2(out[priced[priced.length - 1]].rent + delta);
+    for (let j = priced.length - 1; j >= 0 && delta < 0; j--) {
+      const cut = Math.min(out[priced[j]].rent, -delta);
+      out[priced[j]].rent = round2(out[priced[j]].rent - cut);
+      delta = round2(delta + cut);
+    }
+  }
   return out;
+}
+
+type AnnualBasis = NonNullable<Awaited<ReturnType<typeof loadAnnualBasis>>>;
+
+/** Yıllık ödenecek kira; ayı bilinen ek ciro kendi koşul döneminin matrahına eklenir (Temmuz farkı Temmuz'un oranıyla, B03). */
+function annualPayable(basis: AnnualBasis, byMonth: Map<string, number>) {
+  const perSegment = basis.segments.map(() => 0);
+  let sum = 0;
+  for (const [m, v] of byMonth) {
+    const k = basis.monthSegment.get(m);
+    if (k == null) continue;
+    perSegment[k] += v;
+    sum += v;
+  }
+  return annualRent(basis.turnover + sum, basis.minRent, basis.segments.map((sg, k) => ({ ...sg, extra: perSegment[k] }))).payableRent;
 }
 
 /** Onaylı / aktarılmış kaydın ters kaydı (eksi tutarlı düzeltme, taslak). Aynı kayda ikinci ters kayıt açılmaz. */

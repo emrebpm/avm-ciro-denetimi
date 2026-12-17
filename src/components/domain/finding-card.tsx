@@ -26,7 +26,7 @@ export function FindingItem({
   amountNote,
   action,
   className,
-  id,
+  tourKey,
 }: {
   certainty: keyof typeof CERTAINTY;
   codes: { code: string; name?: string }[];
@@ -38,12 +38,12 @@ export function FindingItem({
   amountNote?: ReactNode;
   action?: ReactNode;
   className?: string;
-  /** Sayfa içi bağlantı ve hikâye turu hedefi. */
-  id?: string;
+  /** Hikâye turu hedefi (data-tour); aynı mağazanın birden çok sözleşme satırında tekrar edebilir. */
+  tourKey?: string;
 }) {
   const c = CERTAINTY[certainty];
   return (
-    <li id={id} className={cn("grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5", className)}>
+    <li data-tour={tourKey} className={cn("grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5", className)}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={c.tone}>

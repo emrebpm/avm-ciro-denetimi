@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatTL } from "@/lib/format";
+import { checkBankUpload } from "@/lib/upload-limits";
 import { useT } from "@/lib/i18n/client";
 import type { BankImportReport } from "@/server/services/bank-import";
 import { useTwoStepUpload } from "./evidence-import-panel";
@@ -27,9 +28,16 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
   const [files, setFiles] = useState<File[]>([]);
   const [unitId, setUnitId] = useState("");
   const [bank, setBank] = useState("");
-  const { report, setReport, error, busy, send } = useTwoStepUpload<BankImportReport>("/api/veri-aktarimi/banka");
+  const { report, setReport, error, setError, busy, send } = useTwoStepUpload<BankImportReport>("/api/veri-aktarimi/banka");
   const submit = (list: File[], kip: "kontrol" | "aktar", unit = unitId) => {
     if (!list.length) return;
+    // Sunucu ve proxy sınırıyla aynı kural (K09): sınırı aşan grup gönderilmeden açıklanır.
+    const limit = checkBankUpload(list);
+    if (!limit.ok) {
+      setReport(null);
+      setError(limit.error);
+      return;
+    }
     const fd = new FormData();
     for (const f of list) fd.append("files", f);
     if (unit) fd.set("unitId", unit);
@@ -68,7 +76,7 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
       <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card)] border-2 border-dashed border-line-strong bg-surface-2 px-6 py-5 text-center hover:border-brand-500">
         {files.length ? <FileText className="size-6 text-good" aria-hidden /> : <Upload className="size-6 text-ink-3" aria-hidden />}
         <span className="text-sm font-medium">{files.length ? (files.length === 1 ? files[0].name : t("{n} dosya seçildi", { n: files.length })) : t("Ekstre dosyalarını seçin (MT940 .sta ya da CSV)")}</span>
-        <span className="text-[12px] text-ink-3">{t("Birden çok dosya seçebilirsiniz · dosya başına en çok 5 MB · seçince kontrol edilir")}</span>
+        <span className="text-[12px] text-ink-3">{t("Birden çok dosya seçebilirsiniz · dosya başına en çok 5 MB, toplam 20 MB · seçince kontrol edilir")}</span>
         <input
           ref={input}
           type="file"

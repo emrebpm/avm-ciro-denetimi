@@ -503,8 +503,8 @@ function OnTimeTarget({ share, onTime, expected, t }: { share: number | null; on
   );
 }
 
-type CertainRow = { unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number; open_case_id: number | null };
-type CertainGroup = { unit_id: number; brand: string; unit_code: string; mall: string; months: string[]; rule_codes: string[]; message: string; findings: number; rent_loss: number; top_month: string; open_case_id: number | null };
+type CertainRow = { unit_id: number; lease_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number; open_case_id: number | null };
+type CertainGroup = { unit_id: number; lease_id: number; brand: string; unit_code: string; mall: string; months: string[]; rule_codes: string[]; message: string; findings: number; rent_loss: number; top_month: string; open_case_id: number | null };
 
 const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
 const ORDER_HINT: Record<PriorityOrder, string> = {
@@ -513,13 +513,16 @@ const ORDER_HINT: Record<PriorityOrder, string> = {
   etki: "sıra: tahmini kira etkisi",
 };
 
-/** Mağaza-ay satırlarını mağaza başına toplar: aylar, kurallar, toplam etki ve en büyük etkili ayın açıklaması. */
+/**
+ * Sözleşme-ay satırlarını sözleşme başına toplar: aylar, kurallar, toplam etki ve en büyük etkili ayın açıklaması. Devir
+ * ayında aynı mağazanın iki kiracısı ayrı kart olur (K07).
+ */
 function groupCertain(rows: CertainRow[]): CertainGroup[] {
   const by = new Map<number, CertainGroup>();
   for (const r of rows) {
-    const g = by.get(r.unit_id);
+    const g = by.get(r.lease_id);
     if (!g) {
-      by.set(r.unit_id, { unit_id: r.unit_id, brand: r.brand, unit_code: r.unit_code, mall: r.mall, months: [r.month], rule_codes: [...r.rule_codes], message: r.message, findings: r.finding_count, rent_loss: r.rent_loss, top_month: r.month, open_case_id: r.open_case_id });
+      by.set(r.lease_id, { unit_id: r.unit_id, lease_id: r.lease_id, brand: r.brand, unit_code: r.unit_code, mall: r.mall, months: [r.month], rule_codes: [...r.rule_codes], message: r.message, findings: r.finding_count, rent_loss: r.rent_loss, top_month: r.month, open_case_id: r.open_case_id });
       continue;
     }
     g.months.push(r.month);
@@ -549,8 +552,8 @@ function CertainGroups({ groups, canOpen, t }: { groups: CertainGroup[]; canOpen
     <ul className="divide-y divide-line-soft">
       {groups.map((g) => (
         <FindingItem
-          key={g.unit_id}
-          id={`kesin-magaza-${g.unit_id}`}
+          key={g.lease_id}
+          tourKey={`kesin-magaza-${g.unit_id}`}
           certainty="kesin"
           codes={g.rule_codes.map((c) => ({ code: c, name: RULE_NAMES.get(c) }))}
           store={
@@ -565,7 +568,7 @@ function CertainGroups({ groups, canOpen, t }: { groups: CertainGroup[]; canOpen
           amountNote={g.months.length > 1 ? t("tahmini kira etkisi · {n} ay toplamı", { n: g.months.length }) : t("tahmini kira etkisi")}
           action={
             g.open_case_id ? (
-              <LinkButton href={`/vakalar/${g.open_case_id}`} size="sm" title="Mağazanın açık vakası var; bu aylar o vakaya eklenebilir, ikinci vaka açmayın.">
+              <LinkButton href={`/vakalar/${g.open_case_id}`} size="sm" title="Bu sözleşmenin açık vakası var; bu aylar o vakaya eklenebilir, ikinci vaka açmayın.">
                 Açık vaka #{g.open_case_id}
               </LinkButton>
             ) : (
@@ -581,10 +584,10 @@ function CertainGroups({ groups, canOpen, t }: { groups: CertainGroup[]; canOpen
 }
 
 /** Belge kapsamı: Z raporu olan, yalnız banka POS'u olan (nakit doğrulanamaz) ve belgesiz ciro; şerit + açıklama. */
-function EvidenceSplit({ e, t }: { t: TFunc; e: { zShare: number | null; posShare: number | null; noneShare: number | null; zUnits: number; posUnits: number; noneUnits: number } }) {
+function EvidenceSplit({ e, t }: { t: TFunc; e: { zShare: number | null; posShare: number | null; noneShare: number | null; zUnits: number; partialUnits: number; posUnits: number; noneUnits: number } }) {
   if (e.zShare == null) return <>{t("Bu ay beyan yok")}</>;
   const seg = [
-    { w: e.zShare, cls: "bg-brand-500", label: `Z raporu ${e.zUnits} mağaza` },
+    { w: e.zShare, cls: "bg-brand-500", label: `Z raporu ${e.zUnits} mağaza tam, ${e.partialUnits} kısmi` },
     { w: e.posShare ?? 0, cls: "bg-risk-yuksek", label: `yalnız POS ${e.posUnits} mağaza` },
     { w: e.noneShare ?? 0, cls: "bg-critical", label: `belgesiz ${e.noneUnits} mağaza` },
   ];
@@ -595,6 +598,7 @@ function EvidenceSplit({ e, t }: { t: TFunc; e: { zShare: number | null; posShar
       </span>
       <span className="block">
         {t("yalnız POS {p} ({n} mağaza, nakit doğrulanamaz) · belgesiz {q} ({m})", { p: formatPercent(e.posShare, 1), n: e.posUnits, q: formatPercent(e.noneShare, 1), m: e.noneUnits })}
+        {e.partialUnits ? <> · {t("{k} mağazada Z yalnız bazı günler için var", { k: e.partialUnits })}</> : null}
       </span>
     </span>
   );

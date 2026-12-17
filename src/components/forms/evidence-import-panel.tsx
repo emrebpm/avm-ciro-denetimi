@@ -39,7 +39,7 @@ export function useTwoStepUpload<R>(endpoint: string) {
       setBusy(null);
     }
   }
-  return { report, setReport, error, busy, send };
+  return { report, setReport, error, setError, busy, send };
 }
 
 export function IssueList({ issues, done }: { issues: ImportIssue[]; done: boolean }) {

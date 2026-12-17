@@ -75,6 +75,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
   const to = ongoing ? lastDeclared : period.to;
   const from = period.from;
   const ly = lastYear(from, to);
+  const toEnd = monthEnd(monthStart(to));
 
   return withScope(user.scope, async (tx) => {
     const groupExpr =
@@ -125,7 +126,9 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
           select ${groupExpr} as key, ${labelExpr} as label, ${subExpr} as sub, ${by === "magaza" ? sql`min(u.id)` : sql`null`} as unit_id,
                  ${by === "kategori" || by === "magaza" ? sql`min(coalesce(c.cpi_code,'tufe_genel'))` : sql`'tufe_genel'`} as cpi,
                  sum(base.net)::float8 as net, sum(base.net_ly)::float8 as net_ly, coalesce(sum(base.receipts),0)::float8 as receipts,
-                 coalesce(sum(u.net_m2) filter (where base.n_cur > 0),0)::float8 as m2,
+                 -- Alan sözleşmenin dönemdeki gün payıyla (K11): devir olan birim iki kez sayılmaz.
+                 coalesce(sum(u.net_m2 * greatest(0, least(l.end_date, ${toEnd}::date) - greatest(l.start_date, ${from}::date) + 1)::float8 / (${toEnd}::date - ${from}::date + 1))
+                   filter (where base.n_cur > 0),0)::float8 as m2,
                  sum(base.n_cur)::int as declared, sum(base.expected)::int as expected,
                  coalesce(sum(base.net) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_net,
                  coalesce(sum(base.net_ly) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_ly,

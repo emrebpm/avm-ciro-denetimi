@@ -8,7 +8,7 @@ import * as s from "@/db/schema";
 import { eachDay, eachMonth, monthEnd } from "@/lib/dates";
 import { dedupeStatementLines, reconcileCash, reconcilePos, type BankLine, type ZDay } from "@/domain/reconciliation/bank";
 import { recalculate, type Basis, type MonthBank, type MonthDeclared, type MonthZ } from "@/domain/reconciliation/recalc";
-import type { AuditDoc, DocKind } from "@/domain/reconciliation/documents";
+import { normalizeDocumentNo, type AuditDoc, type DocKind } from "@/domain/reconciliation/documents";
 import type { ReceiptAnalysis } from "@/domain/reconciliation/receipts";
 import type { AnyDb } from "./analysis";
 
@@ -111,7 +111,7 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
     .from(s.auditDocuments)
     .where(and(eq(s.auditDocuments.leaseId, unit.leaseId), eq(s.auditDocuments.tenantId, unit.tenantId), gte(s.auditDocuments.periodStart, opts.from), lte(s.auditDocuments.periodStart, end)))
     .orderBy(asc(s.auditDocuments.periodStart), asc(s.auditDocuments.id));
-  const docs: AuditDoc[] = docRows.map((d) => ({ id: d.id, kind: d.kind as DocKind, month: `${d.periodStart.slice(0, 7)}-01`, amount: d.amount, rate: d.rate, vatIncluded: d.vatIncluded, outsideOkc: d.outsideOkc, counterparty: d.counterparty }));
+  const docs: AuditDoc[] = docRows.map((d) => ({ id: d.id, kind: d.kind as DocKind, month: `${d.periodStart.slice(0, 7)}-01`, amount: d.amount, rate: d.rate, vatIncluded: d.vatIncluded, outsideOkc: d.outsideOkc, counterparty: d.counterparty, documentNo: normalizeDocumentNo(d.details?.belgeNo) }));
 
   const lineRows = await db
     .select({ line: s.bankLines })

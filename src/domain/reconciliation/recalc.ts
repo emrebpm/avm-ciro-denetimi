@@ -11,7 +11,7 @@
 import { calculateRent, contractTurnover, round2 } from "@/domain/rent";
 import type { RentTier, TurnoverDefinition } from "@/db/schema";
 import type { Certainty } from "@/domain/analytics/types";
-import { DOC_KINDS, docNet, type AuditDoc, type DocKind } from "./documents";
+import { DOC_KINDS, docNet, normalizeDocumentNo, type AuditDoc, type DocKind } from "./documents";
 import { possessive } from "@/lib/tr";
 import { channelPolicy, CHANNEL_INFO, type Channel, type ChannelDefinition } from "@/domain/omnichannel";
 
@@ -93,6 +93,40 @@ export type RecalcMonth = {
   findings: RecalcFinding[];
 };
 
+/**
+ * Ayın belgeleri (K03). Aynı tür ve karşı taraf için:
+ * - belge numarası (fatura no / ETTN) olanlar numarasına göre tekilleşir: aynı numaranın son yüklemesi geçerlidir, farklı
+ *   numaralı faturalar ayrı belgedir ve toplanır;
+ * - numarasız belge aylık toplamdır: ikinci yükleme ya da yeni sürüm öncekinin yerine geçer (K3). Aynı mizan iki kez
+ *   yüklense de kaynak tutarı değişmez;
+ * - ikisi birlikte varsa aynı satışları içerebilirler: numaralıların toplamı ile numarasız aylık toplamın büyüğü alınır.
+ */
+export function selectMonthDocs(docs: AuditDoc[], vatRate: number): AuditDoc[] {
+  const groups = new Map<string, { total: AuditDoc | null; numbered: Map<string, AuditDoc> }>();
+  for (const x of docs) {
+    const key = JSON.stringify([x.kind, x.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? ""]);
+    const g = groups.get(key) ?? { total: null, numbered: new Map<string, AuditDoc>() };
+    groups.set(key, g);
+    const no = normalizeDocumentNo(x.documentNo);
+    if (no) {
+      const prev = g.numbered.get(no);
+      if (!prev || x.id > prev.id) g.numbered.set(no, x);
+    } else if (!g.total || x.id > g.total.id) g.total = x;
+  }
+  const out: AuditDoc[] = [];
+  for (const g of groups.values()) {
+    const numbered = [...g.numbered.values()];
+    if (!g.total) out.push(...numbered);
+    else if (!numbered.length) out.push(g.total);
+    else {
+      const numberedNet = numbered.reduce((s, d) => s + (docNet(d, vatRate) ?? 0), 0);
+      if (numberedNet >= (docNet(g.total, vatRate) ?? 0)) out.push(...numbered);
+      else out.push(g.total);
+    }
+  }
+  return out.sort((a, b) => a.id - b.id);
+}
+
 export function recalculate(args: {
   months: string[];
   declared: Map<string, MonthDeclared>;
@@ -111,16 +145,7 @@ export function recalculate(args: {
   const out: RecalcMonth[] = args.months.map((month) => {
     const d = args.declared.get(month) ?? null;
     const z = args.z.get(month) ?? null;
-    // Belgeler aylık toplamdır: aynı tür ve karşı taraf için ikinci yükleme ya da yeni sürüm öncekinin yerine geçer,
-    // toplanmaz (K3). Aynı mizan iki kez yüklense de kaynak tutarı ve ek ciro değişmez.
-    const latest = new Map<string, AuditDoc>();
-    for (const x of args.docs) {
-      if (x.month !== month) continue;
-      const key = JSON.stringify([x.kind, x.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? ""]);
-      const prev = latest.get(key);
-      if (!prev || x.id > prev.id) latest.set(key, x);
-    }
-    const docs = [...latest.values()];
+    const docs = selectMonthDocs(args.docs.filter((x) => x.month === month), args.vatRate);
     const bank = args.bank.get(month);
     const findings: RecalcFinding[] = [];
     const declaredNet = d?.net ?? null;
@@ -145,7 +170,7 @@ export function recalculate(args: {
         excluded.push({ kind: doc.kind, label, net: round2(net), reason });
         continue;
       }
-      const key = JSON.stringify([doc.kind, doc.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? "", round2(net)]);
+      const key = JSON.stringify([doc.kind, doc.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? "", round2(net), normalizeDocumentNo(doc.documentNo) ?? ""]);
       if (documentKeys.has(key)) continue;
       documentKeys.add(key);
       const source = documentSources.get(doc.kind) ?? [];
@@ -160,7 +185,11 @@ export function recalculate(args: {
     const sum = (source: RecalcMonth["additions"]) => round2(source.reduce((total, line) => total + line.net, 0));
     const alternatives = [...documentSources.values(), ...(bankAdditions.length ? [bankAdditions] : [])];
     const additions = alternatives.reduce((best, source) => sum(source) > sum(best) ? source : best, []);
-    if (alternatives.length > 1) flag("M19", "Satış ve tahsilat belgelerinin aynı işlemleri içerme ihtimali var. Ayrı satışlar belgelenene kadar en yüksek kaynak toplamı kullanıldı.", 0);
+    if (alternatives.length > 1) {
+      // Belirsiz tutar (K03): diğer kaynakların toplamı. Ayrı satış olduğu kanıtlanırsa eklenir; o zamana kadar kiraya girmez.
+      const open = round2(alternatives.reduce((s, source) => s + sum(source), 0) - sum(additions));
+      flag("M19", `Satış ve tahsilat belgelerinin aynı işlemleri içerme ihtimali var. Ayrı satışlar belgelenene kadar en yüksek kaynak toplamı kullanıldı; diğer kaynaklardaki ${tl(open)} ayrı satış olduğu kanıtlanırsa eklenir.`, 0);
+    }
     const addSum = additions.reduce((s, a) => s + a.net, 0);
     const zCoverage = z && z.openDays > 0 ? Math.min(1, z.days / z.openDays) : null;
     const zMissingDays = z ? Math.max(0, z.openDays - z.days) : null;

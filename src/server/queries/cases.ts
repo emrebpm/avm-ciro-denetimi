@@ -12,6 +12,8 @@ export type CaseRow = {
   status: string;
   origin: string;
   month: string;
+  /** Çok aylı vakanın son ayı (tek aylıkta month ile aynı). */
+  month_to?: string;
   brand: string;
   unit_code: string;
   unit_id: number;

@@ -317,10 +317,19 @@ export type PortfolioAction = { key: string; title: string; detail: string; coun
 /** "Ne yapmalıyız": önceliğe göre portföy eylemleri. */
 export function portfolioActions(f: PortfolioFacts): PortfolioAction[] {
   const out: PortfolioAction[] = [];
-  const certain = f.stores.filter((s) => s.certain && s.actionKey !== "izle");
+  const certainAll = f.stores.filter((s) => s.certain && s.actionKey !== "izle");
+  // Vakası açılmış kesin bulgular (kuyrukta olmayanlar) "vaka açın" yerine "sonuçlandırın" olarak gelir.
+  const queued = new Set(f.certainQueue.map((q) => q.unit_id));
+  const certain = certainAll.filter((s) => queued.has(s.unitId));
+  const covered = certainAll.filter((s) => !queued.has(s.unitId));
+  const names = (xs: StoreLine[]) => `${xs.slice(0, 3).map((s) => s.brand).join(", ")}${xs.length > 3 ? "…" : ""}`;
   if (certain.length) {
     const amount = certain.reduce((a, s) => a + s.rentEffect, 0);
-    out.push({ key: "kesin", title: "Kesin bulgulu mağazalarda vaka açın", detail: `${certain.length} mağaza (${certain.slice(0, 3).map((s) => s.brand).join(", ")}${certain.length > 3 ? "…" : ""}); kira etkisi ${tl(amount)}`, count: certain.length, amount, tone: "critical", href: "/denetim" });
+    out.push({ key: "kesin", title: "Kesin bulgulu mağazalarda vaka açın", detail: `${certain.length} mağaza (${names(certain)}); kira etkisi ${tl(amount)}`, count: certain.length, amount, tone: "critical", href: "/denetim" });
+  }
+  if (covered.length) {
+    const amount = covered.reduce((a, s) => a + s.rentEffect, 0);
+    out.push({ key: "vaka", title: "Kesin bulgulu vakaları sonuçlandırın", detail: `${covered.length} mağaza (${names(covered)}); kira etkisi ${tl(amount)}`, count: covered.length, amount, tone: "critical", href: "/vakalar" });
   }
   const audit = f.stores.filter((s) => !s.certain && (s.actionKey === "tam_denetim" || s.actionKey === "yerinde_denetim"));
   if (audit.length) {

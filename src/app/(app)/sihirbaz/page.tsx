@@ -22,6 +22,7 @@ import { DerinStep } from "./_adimlar/derin";
 import { HukukStep, SenaryoStep } from "./_adimlar/senaryo";
 import { RaporStep, YazismaStep } from "./_adimlar/belgeler";
 import { OnayStep } from "./_adimlar/onay";
+import { ChoiceStep } from "./_adimlar/secim";
 import { stepHref } from "./_adimlar/ortak";
 
 export const metadata = { title: "Denetim sihirbazı" };
@@ -39,6 +40,8 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
   const persona = personaFor(user.role);
   if (!persona) redirect("/");
   const sp = await searchParams;
+  // Giriş: hiçbir adım seçilmediyse önce "AI ile yap / Kendim yapacağım" seçimi.
+  const choosing = !param(sp, "adim") && !param(sp, "sozlesme") && !param(sp, "taslak");
   const step = resolveStep(persona, param(sp, "adim"));
   const leaseId = toId(param(sp, "sozlesme") ?? "");
   const t = await getT();
@@ -50,6 +53,35 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
   const next = persona.steps[idx + 1];
   const prev = persona.steps[idx - 1];
   const keep = (s: WizardStep) => (s === "derin" || s === "yazisma" || s === "rapor" ? { sozlesme: leaseId } : undefined);
+
+  const header = (
+    <PageHeader
+      title="Denetim sihirbazı"
+      description={persona.focus}
+      meta={
+        <>
+          <Badge tone="brand">{t("Görünüm")}: {t(persona.label)}</Badge>
+          <Badge tone="neutral" title={mode === "claude" ? wizardModel() : undefined}>
+            {mode === "claude" ? t("Metin: Claude") : t("Metin: kural tabanlı (demo)")}
+          </Badge>
+          {f.hasData ? (
+            <span>
+              {t("Dönem")} {formatMonth(f.month)} · {f.mallNames.join(", ")}
+            </span>
+          ) : null}
+        </>
+      }
+    />
+  );
+  if (choosing) {
+    return (
+      <>
+        {header}
+        <h2 className="mb-3 text-[15px] font-semibold text-ink">{t("Denetimi nasıl yürütmek istersiniz?")}</h2>
+        <ChoiceStep user={user} persona={persona} f={f} />
+      </>
+    );
+  }
 
   let body: React.ReactNode;
   if (!f.hasData && !NO_DATA_OK.includes(step)) {
@@ -105,23 +137,7 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
 
   return (
     <>
-      <PageHeader
-        title="Denetim sihirbazı"
-        description={persona.focus}
-        meta={
-          <>
-            <Badge tone="brand">{t("Görünüm")}: {t(persona.label)}</Badge>
-            <Badge tone="neutral" title={mode === "claude" ? wizardModel() : undefined}>
-              {mode === "claude" ? t("Metin: Claude") : t("Metin: kural tabanlı (demo)")}
-            </Badge>
-            {f.hasData ? (
-              <span>
-                {t("Dönem")} {formatMonth(f.month)} · {f.mallNames.join(", ")}
-              </span>
-            ) : null}
-          </>
-        }
-      />
+      {header}
       <div className="grid gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
         <nav aria-label={t("Sihirbaz adımları")} className="lg:sticky lg:top-16 lg:self-start">
           <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:gap-0 lg:overflow-visible lg:rounded-[var(--radius-card)] lg:border lg:border-line lg:bg-surface lg:pb-0">
@@ -147,6 +163,9 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
               );
             })}
           </ol>
+          <Link href="/sihirbaz/otomatik" className="mt-2 hidden rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2 text-[12.5px] font-medium text-brand-500 hover:bg-hover lg:block">
+            {t("AI ile yap")} →<span className="block font-normal text-ink-3">{t("Tüm adımları sırayla otomatik çalıştır")}</span>
+          </Link>
           <details className="mt-3 hidden rounded-[var(--radius-card)] border border-line bg-surface text-[12.5px] lg:block">
             <summary className="cursor-pointer px-3 py-2 font-medium text-ink-2">{t("Bu görünümde sihirbaz neler yapar")}</summary>
             <ul className="list-disc space-y-1 px-3 pb-3 pl-7 text-ink-2">

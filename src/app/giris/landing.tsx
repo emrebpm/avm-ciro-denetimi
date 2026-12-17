@@ -35,7 +35,7 @@ function Kicker({ n, children }: { n: string; children: ReactNode }) {
 function Shot({ src, alt, caption, width, height, priority }: { src: string; alt: string; caption: string; width: number; height: number; priority?: boolean }) {
   return (
     <figure className="min-w-0">
-      <div className="overflow-hidden rounded-[8px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(16,24,64,0.06),0_18px_40px_-18px_rgba(16,24,64,0.28)]">
+      <div className="overflow-hidden rounded-[8px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(15,27,51,0.06),0_18px_40px_-18px_rgba(15,27,51,0.28)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} width={width} height={height} loading={priority ? "eager" : "lazy"} decoding="async" className="block h-auto w-full" />
       </div>
@@ -129,7 +129,7 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
               { src: "/giris/acilis/portal-beyan.webp", alt: t("Kiracı portalında beyan girişi, telefonda") },
             ].map((s, i) => (
               <div key={s.src} className={i ? "mt-10" : undefined}>
-                <div className="overflow-hidden rounded-[14px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(16,24,64,0.06),0_18px_40px_-18px_rgba(16,24,64,0.28)]">
+                <div className="overflow-hidden rounded-[14px] border border-line-strong bg-surface shadow-[0_1px_2px_rgba(15,27,51,0.06),0_18px_40px_-18px_rgba(15,27,51,0.28)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={s.src} alt={s.alt} width={560} height={1212} loading="lazy" decoding="async" className="block h-auto w-full" />
                 </div>
@@ -225,11 +225,11 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
 
   return (
     <div className="min-h-screen bg-surface text-ink">
-      <a href="#giris" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:bg-white focus:px-3 focus:py-2 focus:text-[#181878]">
+      <a href="#giris" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-[6px] focus:bg-white focus:px-3 focus:py-2 focus:text-[#0f1b33]">
         {t("Girişe geç")}
       </a>
       {/* Üst çubuk: sayfa kayarken üstte kalır; koyu zemin hem kahraman bölümünde hem beyaz bölümlerde okunur. */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0c22]/90 text-white backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0a1426]/90 text-white backdrop-blur-md">
         <div className={`${wrap} flex h-16 items-center justify-between gap-4`}>
           <a href={BPM.site} className="flex min-w-0 items-center gap-3" aria-label={t("BPM Türkiye ana sayfası")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -258,9 +258,9 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
       <main>
         {/* 1. Kahraman bölümü: dürüst bir başlık, ürünün ne yaptığı ve hemen yanında giriş / demo kartı. */}
         {/* Ekranı tam kaplar (üst çubuk h-16 + 1 px çizgi hariç 100svh): beyaz bölümler ancak aşağı kaydırınca gelir. */}
-        <section className="relative isolate flex min-h-[calc(100svh-4rem-1px)] flex-col overflow-clip bg-[#0b0c22] text-white">
+        <section className="relative isolate flex min-h-[calc(100svh-4rem-1px)] flex-col overflow-clip bg-[#0a1426] text-white">
           {tileWall}
-          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(11,12,34,0.9)_0%,rgba(11,12,34,0.62)_45%,rgba(11,12,34,0.15)_100%)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(10,20,38,0.9)_0%,rgba(10,20,38,0.62)_45%,rgba(10,20,38,0.15)_100%)]" />
           {/* Telefonda sıra: başlık, giriş/demo kartı, göstergeler; geniş ekranda kart sağ sütunda. */}
           <div className="flex flex-1 items-center">
           <div className={`${wrap} grid gap-8 py-12 sm:gap-10 sm:py-16 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_auto] lg:gap-x-16 lg:gap-y-0 lg:py-16`}>
@@ -449,7 +449,7 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
         </section>
 
         {/* 7. Son çağrı: görüşme ya da demo. */}
-        <section aria-labelledby="iletisim-baslik" className="bg-[#181878] text-white">
+        <section aria-labelledby="iletisim-baslik" className="border-b border-white/10 bg-[#0f1b33] text-white">
           <div className={`${wrap} grid gap-8 py-14 sm:py-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center`}>
             <div className="max-w-[680px]">
               <h2 id="iletisim-baslik" className="font-display text-[27px] leading-[1.15] font-semibold tracking-[-0.025em] sm:text-[32px]">
@@ -460,7 +460,7 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <a href={meetingHref} className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-[#fff] px-5 text-[15px] font-semibold text-[#181878] hover:bg-[#fff]/90">
+              <a href={meetingHref} className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-[#fff] px-5 text-[15px] font-semibold text-[#0f1b33] hover:bg-[#fff]/90">
                 {t("Görüşme talep edin")} <ArrowRight className="size-4" aria-hidden />
               </a>
               {hasDemo ? (
@@ -473,7 +473,7 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
         </section>
       </main>
 
-      <footer className="bg-[#0b0c22] text-white/70">
+      <footer className="bg-[#0a1426] text-white/70">
         <div className={`${wrap} grid gap-10 py-12 text-[13.5px] sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]`}>
           <div>
             <a href={BPM.site} className="flex items-center gap-3 text-white" aria-label={t("BPM Türkiye ana sayfası")}>

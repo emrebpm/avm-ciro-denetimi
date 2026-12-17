@@ -118,7 +118,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
                 {list.map((c) => (
                   <TR key={c.id} data-row>
                     {selectable ? <TD className="w-8">{c.status === "kapandi" ? null : <RowCheck formId={BULK} value={c.id} label={`#${c.id} ${c.brand}`} />}</TD> : null}
-                    <TD className="min-w-[220px]">
+                    <TD className="min-w-[200px]">
                       <Link href={`/vakalar/${c.id}`} data-row-link className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                         #{c.id} · {c.brand}
                       </Link>

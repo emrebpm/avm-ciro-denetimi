@@ -63,10 +63,10 @@ function TileWall() {
           </div>
         ))}
       </div>
-      <div className="absolute inset-0 bg-[#0d0e3a]/[0.62]" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_50%,rgba(9,10,30,0.55),transparent_75%)]" />
-      <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#0b0c22]/80 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0b0c22]/90 to-transparent" />
+      <div className="absolute inset-0 bg-[#0f1b33]/[0.66]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_55%_at_50%_50%,rgba(8,15,30,0.55),transparent_75%)]" />
+      <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#0a1426]/80 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0a1426]/90 to-transparent" />
     </div>
   );
 }
@@ -96,7 +96,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   }
 
   return (
-    <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0b0c22] text-white">
+    <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[#0a1426] text-white">
       <TileWall />
 
       <header className="flex h-16 items-center justify-between px-5 sm:px-8">

@@ -1,71 +1,83 @@
 @import "tailwindcss";
-@import "@fontsource-variable/archivo";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
 
 /*
- * Tasarım sistemi belirteçleri: kurumsal iş yazılımı, BPM Türkiye kimliği.
- * Yazı tipi Archivo (bpmturkey.com ile aynı), sayılar eş genişlikli. Üst çubuk ve birincil eylem BPM laciverti
- * (#181878); beyaz zemin, kılavuz çizgili yoğun tablolar, süs yok.
- * Durum renkleri (iyi/uyarı/ciddi/kritik) her zaman yazıyla birlikte gösterilir.
- * Grafik renkleri src/components/charts/theme.ts içindedir.
+ * Tasarım sistemi belirteçleri: BPM Türkiye kurumsal kimliği, finans ve denetim yazılımı (17.12.2026 kimlik turu).
+ * Gece laciverti çerçeve (üst çubuk + kenar menüsü), buz grisi çalışma alanı, beyaz kartlar; tek vurgu rengi petrol yeşili
+ * (birincil düğme, bağlantı, seçili durum). Degrade, bronz, ikinci vurgu rengi yok.
+ * Yazı: başlıklar Manrope, metin Inter; tablo ve sütun rakamları eş genişlikli (tnum).
+ * Durum renkleri (iyi/uyarı/ciddi/kritik) her zaman yazıyla birlikte; risk düzeyleri sabit dört renk (--color-risk-*).
+ * Grafik renkleri --chart-* değişkenlerinde (src/components/charts/theme.ts), dataviz doğrulayıcısından geçti.
  */
 @theme {
-  --font-sans: "Archivo Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Noto Sans", Helvetica, Arial, sans-serif;
-  --font-display: var(--font-sans);
+  --font-sans: "Inter Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Noto Sans", Helvetica, Arial, sans-serif;
+  --font-display: "Manrope Variable", "Inter Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --color-canvas: #f4f5f8;
+  /* Buz grisi zemin, beyaz kart, antrasit metin. */
+  --color-canvas: #f4f6fa;
   --color-surface: #ffffff;
-  --color-surface-2: #f4f5f8;
-  --color-steel: #d3d6e0;
-  --color-ink: #1b1c2b;
-  --color-ink-2: #383a4d;
-  --color-ink-3: #5c5f73;
-  --color-line: #dcdfe7;
-  --color-line-strong: #c3c7d4;
+  --color-surface-2: #f7f9fc;
+  --color-steel: #d5dbe4;
+  --color-ink: #172033;
+  --color-ink-2: #3a4459;
+  --color-ink-3: #5c667a;
+  --color-line: #e3e8ef;
+  --color-line-strong: #cdd5e0;
   /* Yer tutucu ve pasif yazı: beyaz zeminde 4,5:1 karşıtlık. */
-  --color-ink-4: #6b6f82;
+  --color-ink-4: #697386;
 
-  /* Vurgu: BPM laciverti (bağlantı, seçili satır, odak). */
-  --color-brand-50: #ececf8;
-  --color-brand-100: #d6d6f0;
-  --color-brand-200: #adade0;
-  --color-brand-500: #2b2b9a;
-  --color-brand-600: #181878;
-  --color-brand-700: #12125e;
-  --color-brand-800: #0d0d47;
-  --color-brand-900: #090933;
+  /* Vurgu: petrol yeşili (bağlantı, seçili satır ve sekme, odak). Beyaz zeminde 500 tonu 5:1. */
+  --color-brand-50: #edf7f6;
+  --color-brand-100: #d3eeea;
+  --color-brand-200: #a6d9d2;
+  --color-brand-500: #0e7c73;
+  --color-brand-600: #0b6e66;
+  --color-brand-700: #095c55;
+  --color-brand-800: #074a45;
+  --color-brand-900: #053833;
 
-  /* Birincil eylem düğmesi. */
-  --color-action: #181878;
-  --color-action-hover: #12125e;
+  /* Birincil eylem düğmesi: petrol yeşili, beyaz yazı 5:1. */
+  --color-action: #0e7c73;
+  --color-action-hover: #0b655e;
 
-  /* Düğme ve satır üzerine gelme zemini, seçili satır; tablo zebra satırı ve iç sütun çizgisi. */
-  --color-hover: #eceef5;
-  --color-hover-soft: #f3f4f9;
-  /* Tablo başlık satırı: sayfa zemininden bir ton koyu, lacivert eğilimli gri. */
-  --color-thead: #eceef5;
-  --color-zebra: #fafbfc;
-  --color-line-soft: #eceef3;
+  /* Üzerine gelme zemini, tablo başlık satırı; ince satır ayracı. */
+  --color-hover: #eef2f7;
+  --color-hover-soft: #f5f8fb;
+  --color-thead: #f7f9fc;
+  --color-zebra: #fafbfd;
+  --color-line-soft: #edf0f5;
 
-  --color-nav: #181878;
-  --color-nav-2: #22228a;
-  --color-nav-ink: #cfd0ee;
+  /* Gece laciverti çerçeve: üst çubuk ve kenar menüsü. */
+  --color-nav: #0f1b33;
+  --color-nav-2: #1a2845;
+  --color-nav-ink: #b8c2d6;
+  --color-nav-muted: #8c98b0;
+  --color-nav-line: #22304d;
+  --color-nav-accent: #3cc6b3;
 
-  --color-alarm: #cf222e;
-  --color-good: #1a7f37;
-  --color-good-bg: #dafbe1;
-  --color-warn: #9a6700;
-  --color-warn-bg: #fff8c5;
-  --color-serious: #bc4c00;
-  --color-serious-bg: #fff1e5;
-  --color-critical: #cf222e;
-  --color-critical-bg: #ffebe9;
+  --color-alarm: #c03935;
+  --color-good: #177a47;
+  --color-good-bg: #e6f5ec;
+  --color-warn: #8a6100;
+  --color-warn-bg: #fdf6dd;
+  --color-serious: #b45309;
+  --color-serious-bg: #fef3e7;
+  --color-critical: #c03935;
+  --color-critical-bg: #fcedec;
 
-  --radius-card: 6px;
-  --radius-control: 6px;
-  /* Panel ve kartlar gri zeminden hafifçe ayrılır (Fluent "shadow2" düzeyi). */
-  --shadow-card: 0 1px 2px rgba(16, 24, 64, 0.06);
-  --shadow-pop: 0 0 0 1px #d1d9e0, 0 8px 24px rgba(66, 74, 83, 0.12);
+  /* Risk düzeyi dolguları (çubuk, nokta, şerit): sabit set. Yazı için yukarıdaki durum renkleri kullanılır. */
+  --color-risk-kritik: #c03935;
+  --color-risk-yuksek: #d97706;
+  --color-risk-orta: #e5b94c;
+  --color-risk-dusuk: #23966c;
+
+  --radius-card: 14px;
+  --radius-control: 8px;
+  /* Kartlar sert çerçeve yerine çok hafif gölge ve saç teli çizgiyle zeminden ayrılır. */
+  --shadow-card: 0 1px 2px rgba(15, 27, 51, 0.04), 0 2px 10px rgba(15, 27, 51, 0.04);
+  --shadow-pop: 0 0 0 1px #dfe4ec, 0 12px 32px rgba(15, 27, 51, 0.14);
 
   --animate-rise: rise 0.12s ease-out backwards;
   --animate-fade: fade 0.12s ease-out backwards;
@@ -85,17 +97,18 @@
 
 :root {
   color-scheme: light;
-  /* Grafik renkleri (src/components/charts/theme.ts bu değişkenleri kullanır). */
-  --chart-1: #3b3bb3;
-  --chart-2: #8c959f;
-  --chart-3: #1b1c2b;
-  --chart-4: #0d8f6f;
+  /* Grafik renkleri (src/components/charts/theme.ts bu değişkenleri kullanır). Ana seri petrol yeşili, kıyas gri,
+     ek seriler mavi ve pas; üçü birlikte dataviz doğrulayıcısından tüm çiftlerde geçti (açık ve koyu). */
+  --chart-1: #008a7c;
+  --chart-2: #98a2b3;
+  --chart-3: #172033;
+  --chart-4: #3a63d1;
   --chart-5: #c2410c;
-  --chart-6: #cf222e;
-  --chart-band: rgba(59, 59, 179, 0.1);
-  --chart-grid: #eceef3;
-  --chart-axis: #d3d6e0;
-  --chart-text: #5c5f73;
+  --chart-6: #c03935;
+  --chart-band: rgba(0, 138, 124, 0.1);
+  --chart-grid: #edf0f5;
+  --chart-axis: #d5dbe4;
+  --chart-text: #5c667a;
   --chart-surface: #ffffff;
 }
 
@@ -103,69 +116,79 @@
  * Koyu tema. Tercih çerezde ("tema": acik | koyu | sistem); sunucu html'e data-theme yazar,
  * "sistem" seçiliyse <head> içindeki küçük betik işletim sistemine bakıp yazar (ilk çizimden önce).
  * Renk belirteçleri aynı adlarla yeniden tanımlanır; bileşenler belirteç kullandığı sürece ayrıca iş gerekmez.
+ * Zemin gece laciverti ailesinden (siyah değil), vurgu aynı petrol yeşilinin açık tonu.
  */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #010409;
-  --color-surface: #0d1117;
-  --color-surface-2: #151b23;
-  --color-steel: #3d444d;
-  --color-ink: #f0f6fc;
-  --color-ink-2: #d1d7e0;
-  --color-ink-3: #9198a1;
-  --color-line: #2a313c;
-  --color-line-strong: #3d444d;
-  --color-ink-4: #7d8590;
+  --color-canvas: #0a111f;
+  --color-surface: #111a2c;
+  --color-surface-2: #16213a;
+  --color-steel: #34425e;
+  --color-ink: #e9eef6;
+  --color-ink-2: #c5cedc;
+  --color-ink-3: #8f9bb1;
+  --color-line: #233049;
+  --color-line-strong: #31405e;
+  --color-ink-4: #7f8ba1;
 
-  --color-brand-50: #16173a;
-  --color-brand-100: #1f2160;
-  --color-brand-200: #2e3190;
-  --color-brand-500: #8b8cf0;
-  --color-brand-600: #8b8cf0;
-  --color-brand-700: #b3b4f6;
-  --color-brand-800: #d0d1fa;
-  --color-brand-900: #e6e6fc;
+  --color-brand-50: #0f2a2d;
+  --color-brand-100: #123a3b;
+  --color-brand-200: #1a5a55;
+  --color-brand-500: #3cc6b3;
+  --color-brand-600: #3cc6b3;
+  --color-brand-700: #73dacb;
+  --color-brand-800: #a6eadf;
+  --color-brand-900: #d4f6f0;
 
-  --color-action: #3b3bb3;
-  --color-action-hover: #4a4ac4;
-  --color-hover: #262c36;
-  --color-hover-soft: #151b23;
-  --color-thead: #161c25;
-  --color-zebra: #11161d;
-  --color-line-soft: #1c2129;
+  --color-action: #0f8076;
+  --color-action-hover: #12968a;
+  --color-hover: #1b2740;
+  --color-hover-soft: #152036;
+  --color-thead: #141f34;
+  --color-zebra: #111a2c;
+  --color-line-soft: #1a2540;
 
-  --color-nav: #0c0d2a;
-  --color-nav-2: #17184a;
-  --color-nav-ink: #b3b4d9;
+  --color-nav: #070d19;
+  --color-nav-2: #111b30;
+  --color-nav-ink: #aeb9cd;
+  --color-nav-muted: #7f8ba1;
+  --color-nav-line: #18233a;
+  --color-nav-accent: #3cc6b3;
 
-  --color-alarm: #f85149;
-  --color-good: #3fb950;
-  --color-good-bg: rgba(46, 160, 67, 0.15);
-  --color-warn: #d29922;
-  --color-warn-bg: rgba(187, 128, 9, 0.15);
-  --color-serious: #db6d28;
-  --color-serious-bg: rgba(219, 109, 40, 0.15);
-  --color-critical: #f85149;
-  --color-critical-bg: rgba(248, 81, 73, 0.12);
+  --color-alarm: #f0645c;
+  --color-good: #46c27a;
+  --color-good-bg: rgba(70, 194, 122, 0.14);
+  --color-warn: #e0b341;
+  --color-warn-bg: rgba(224, 179, 65, 0.14);
+  --color-serious: #f0883e;
+  --color-serious-bg: rgba(240, 136, 62, 0.14);
+  --color-critical: #f0645c;
+  --color-critical-bg: rgba(240, 100, 92, 0.13);
 
-  --shadow-pop: 0 0 0 1px #3d444d, 0 8px 24px rgba(1, 4, 9, 0.85);
+  --color-risk-kritik: #e5534b;
+  --color-risk-yuksek: #e0822b;
+  --color-risk-orta: #d9ae45;
+  --color-risk-dusuk: #2fa87b;
 
-  --chart-1: #8b8cf0;
-  --chart-2: #656c76;
-  --chart-3: #f0f6fc;
-  --chart-4: #2bb38f;
-  --chart-5: #db6d28;
-  --chart-6: #f85149;
-  --chart-band: rgba(139, 140, 240, 0.16);
-  --chart-grid: #21262d;
-  --chart-axis: #3d444d;
-  --chart-text: #9198a1;
-  --chart-surface: #0d1117;
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 2px 10px rgba(0, 0, 0, 0.25);
+  --shadow-pop: 0 0 0 1px #31405e, 0 12px 32px rgba(0, 0, 0, 0.6);
+
+  --chart-1: #2bb3a3;
+  --chart-2: #6b778c;
+  --chart-3: #e9eef6;
+  --chart-4: #7b98f0;
+  --chart-5: #e0773a;
+  --chart-6: #f0645c;
+  --chart-band: rgba(43, 179, 163, 0.16);
+  --chart-grid: #1c2740;
+  --chart-axis: #31405e;
+  --chart-text: #8f9bb1;
+  --chart-surface: #111a2c;
 }
 
 /* Koyu temada üst çubuk sayfa zemininden ince bir çizgiyle ayrılır. */
 :root[data-theme="dark"] header[data-topbar] {
-  box-shadow: inset 0 -1px 0 #3d444d;
+  box-shadow: inset 0 -1px 0 var(--color-nav-line);
 }
 
 /*
@@ -206,7 +229,7 @@
   border-color: var(--color-line-strong);
 }
 :root[data-theme="dark"] ::selection {
-  background: #1f4a8a;
+  background: #1a5a55;
 }
 
 html,
@@ -223,6 +246,39 @@ h1,
 h2,
 h3 {
   text-wrap: balance;
+}
+
+/*
+ * Başlıklar Manrope (katmanda: font-sans gibi yardımcılar yine geçerli). Metin, tablo ve form Inter.
+ * Büyük tek başına rakam (gösterge değeri) orantılı rakamla yazılır: eş genişlikli rakam yalnız alt alta hizalanan
+ * sütunlarda gerekir, büyük puntoda "1" gibi rakamları seyrek gösterir.
+ */
+@layer base {
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.012em;
+  }
+}
+.kpi-value {
+  font-family: var(--font-display);
+  font-feature-settings: "tnum" 0, "lnum" 1;
+  letter-spacing: -0.025em;
+}
+
+/*
+ * Kart köşeleri (14 px): kartın ilk ve son çocuğu köşeyi devralır. Kaydırılan tablo alanı (overflow) köşede kırpılır,
+ * böylece ilk satırdaki gri tablo başlığı ya da son satırın zemini yuvarlak köşeden taşmaz.
+ */
+.card > :first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.card > :last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 
 .num {
@@ -246,7 +302,7 @@ h3 {
 
 /* Bölüm çubuğundan (SectionNav) ya da # bağlantısından atlanan bölüm sabit çubukların altında kalmasın. */
 main [id] {
-  scroll-margin-top: 6.5rem;
+  scroll-margin-top: 7rem;
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -290,7 +346,7 @@ select {
 }
 
 ::selection {
-  background: #d6d6f0;
+  background: #c5e9e4;
 }
 
 /*
@@ -349,6 +405,12 @@ select {
 }
 details[open] > .disclosure::before {
   transform: rotate(90deg);
+}
+
+/* Gece laciverti menüde ince, koyu kaydırma çubuğu. */
+.nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
 }
 
 /* Izgara ve esnek kutu çocukları içeriklerinden geniş olabilir; tablolar kendi kaydırma alanında kalır. */

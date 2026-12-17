@@ -80,9 +80,9 @@ export function HowCalc({ topic, rows, note, className }: { topic: ExplainTopic;
               role="dialog"
               aria-label={t(entry.title)}
               style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
-              className="fixed z-[60] w-[360px] max-w-[calc(100vw-16px)] animate-fade rounded-[6px] border border-line bg-surface text-left text-[13px] font-normal text-ink shadow-[var(--shadow-pop)]"
+              className="fixed z-[60] w-[360px] max-w-[calc(100vw-16px)] animate-fade overflow-hidden rounded-[12px] border border-line bg-surface text-left text-[13px] font-normal text-ink shadow-[var(--shadow-pop)]"
             >
-              <div className="flex items-start justify-between gap-2 border-b border-line bg-surface-2 px-3 py-2">
+              <div className="flex items-start justify-between gap-2 border-b border-line bg-surface-2 px-3.5 py-2.5">
                 <div>
                   <p className="text-[11px] text-ink-3">{t("Nasıl hesaplandı?")}</p>
                   <p className="font-semibold">{t(entry.title)}</p>

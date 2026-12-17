@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   icons: { apple: "/saha-icon-192.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#181878", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#0f1b33", width: "device-width", initialScale: 1 };
 
 /** Denetçinin telefondan açtığı saha formu: çevrimdışı çalışır (service worker + IndexedDB kuyruğu). */
 export default async function FieldAppPage() {

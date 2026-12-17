@@ -68,7 +68,7 @@ const fill = (s: string, n: number) => s.replace("{n}", String(n));
 const TONE: Record<DigestTone, { bar: string; label: string }> = {
   kritik: { bar: "#b42318", label: "Öncelikli" },
   uyari: { bar: "#9a6700", label: "Takip" },
-  bilgi: { bar: "#181878", label: "Bilgi" },
+  bilgi: { bar: "#0f1b33", label: "Bilgi" },
 };
 
 /**
@@ -91,7 +91,7 @@ export function renderDigestEmail(d: WeeklyDigest, opts: { baseUrl: string; sett
 <div style="font-size:11px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;color:${tone.bar}">${tone.label}</div>
 <div style="margin-top:2px;font-size:15px;font-weight:bold">${esc(fill(it.title, it.count))}</div>
 ${it.detail ? `<div style="margin-top:3px;color:#5b5f73;font-size:13px">${esc(it.detail)}</div>` : ""}
-</td><td align="right" style="padding:12px 14px;white-space:nowrap"><a href="${esc(link(it.href))}" style="display:inline-block;padding:7px 12px;background:#181878;color:#ffffff;text-decoration:none;border-radius:4px;font:bold 13px Arial,Helvetica,sans-serif">Aç &rarr;</a></td></tr>
+</td><td align="right" style="padding:12px 14px;white-space:nowrap"><a href="${esc(link(it.href))}" style="display:inline-block;padding:7px 12px;background:#0e7c73;color:#ffffff;text-decoration:none;border-radius:4px;font:bold 13px Arial,Helvetica,sans-serif">Aç &rarr;</a></td></tr>
 </table></td></tr>`;
     })
     .join("\n");
@@ -102,7 +102,7 @@ ${it.detail ? `<div style="margin-top:3px;color:#5b5f73;font-size:13px">${esc(it
 <body style="margin:0;padding:0;background:#f4f5f8">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f8"><tr><td align="center" style="padding:20px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
-<tr><td style="background:#181878;padding:14px 18px;border-radius:4px 4px 0 0;font:bold 15px Arial,Helvetica,sans-serif;color:#ffffff">BPM · AVM Ciro Denetimi</td></tr>
+<tr><td style="background:#0f1b33;padding:14px 18px;border-radius:4px 4px 0 0;font:bold 15px Arial,Helvetica,sans-serif;color:#ffffff">BPM · AVM Ciro Denetimi</td></tr>
 <tr><td style="background:#ffffff;padding:18px;border:1px solid #dfe1e8;border-top:0;font:14px/1.5 Arial,Helvetica,sans-serif;color:#1b1c2b">
 <div style="color:#5b5f73;font-size:13px">Haftalık özet · ${esc(range)}${d.malls.length ? ` · ${esc(d.malls.join(", "))}` : ""}</div>
 <div style="margin-top:4px;font-size:20px;font-weight:bold">${esc(headline)}</div>
@@ -113,7 +113,7 @@ ${rows || empty}
 </table></td></tr>
 <tr><td style="padding:8px 4px;font:12px/1.5 Arial,Helvetica,sans-serif;color:#7a7f93">
 Bu e-posta her pazartesi sabah, AVM Ciro Denetimi uygulamasındaki yetkinize göre hazırlanır. Rakamlar gönderim anındaki verilerdir.
-${opts.settingsUrl ? `<br>Almak istemiyorsanız <a href="${esc(link(opts.settingsUrl))}" style="color:#181878">Hesabım</a> ekranından kapatabilirsiniz.` : ""}
+${opts.settingsUrl ? `<br>Almak istemiyorsanız <a href="${esc(link(opts.settingsUrl))}" style="color:#0e7c73">Hesabım</a> ekranından kapatabilirsiniz.` : ""}
 </td></tr>
 </table></td></tr></table></body></html>`;
 

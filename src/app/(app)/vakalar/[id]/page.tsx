@@ -382,7 +382,7 @@ function TimelineEvent({ e, last }: { e: CaseEvent; last: boolean }) {
     <li className="relative flex gap-3 pb-5 last:pb-0">
       {!last ? <span aria-hidden className="absolute top-4 bottom-0 left-[4px] w-px bg-line" /> : null}
 
-                  <span className={`mt-[5px] size-[9px] shrink-0 rounded-full ring-4 ring-surface ${e.kind === "karar" ? "bg-good" : e.kind === "kiraci_yaniti" ? "bg-[#2b5fd9]" : "bg-ink"}`} aria-hidden />
+                  <span className={`mt-[5px] size-[9px] shrink-0 rounded-full ring-4 ring-surface ${e.kind === "karar" ? "bg-good" : e.kind === "kiraci_yaniti" ? "bg-[var(--chart-4)]" : "bg-ink"}`} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold text-ink">
                       {EVENT_LABELS[e.kind] ?? e.kind}

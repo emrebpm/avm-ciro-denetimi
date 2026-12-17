@@ -32,7 +32,7 @@ export function SectionNav({ items }: { items: SectionLink[] }) {
   }, [key]);
 
   return (
-    <nav aria-label={t("Sayfa bölümleri")} className="no-print sticky top-12 z-20 mb-4 border-b border-line bg-surface">
+    <nav aria-label={t("Sayfa bölümleri")} className="no-print sticky top-14 z-20 mb-4 border-b border-line bg-surface">
       <ul className="-mb-px flex gap-6 overflow-x-auto">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">
@@ -42,11 +42,11 @@ export function SectionNav({ items }: { items: SectionLink[] }) {
               aria-current={active === i.id ? "location" : undefined}
               className={cn(
                 "flex h-10 items-center gap-1.5 border-b-2 text-[13px] whitespace-nowrap",
-                active === i.id ? "border-brand-600 font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong hover:text-ink",
+                active === i.id ? "border-brand-500 font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong hover:text-ink",
               )}
             >
               {t(i.label)}
-              {i.count != null ? <span className="num rounded-[3px] bg-hover px-1 text-[11.5px] font-medium text-ink-3">{i.count}</span> : null}
+              {i.count != null ? <span className="num rounded-[5px] bg-hover px-1 text-[11.5px] font-medium text-ink-3">{i.count}</span> : null}
             </a>
           </li>
         ))}

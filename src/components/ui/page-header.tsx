@@ -26,7 +26,7 @@ export function HeaderLinks({ links }: { links: ({ href: string; label: string; 
   );
 }
 
-/** Sayfa başlığı: konum izi, başlık ve eylemler; altında ince çizgi. */
+/** Sayfa başlığı: konum izi, Manrope 30 px başlık, kısa bağlam ve eylemler. Çizgi yok; sayfayı boşluk ayırır. */
 export function PageHeader({
   title,
   description,
@@ -41,9 +41,9 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    <div className="mb-4 border-b border-line pb-3">
+    <div className="mb-5 sm:mb-6">
       {breadcrumbs?.length ? (
-        <nav aria-label="Konum" data-tour="konum" className="mb-1.5 flex flex-wrap items-center gap-1 text-[13px] text-ink-3">
+        <nav aria-label="Konum" data-tour="konum" className="mb-2 flex flex-wrap items-center gap-1 text-[13px] text-ink-3">
           {breadcrumbs.map((b, i) => (
             <span key={i} className="flex items-center gap-1">
               {i > 0 ? <span aria-hidden>/</span> : null}
@@ -60,11 +60,11 @@ export function PageHeader({
           ))}
         </nav>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-[20px] leading-tight font-semibold text-ink">{tx(title)}</h1>
-          {description ? <p className="mt-1 max-w-3xl text-[13px] text-ink-3">{tx(description)}</p> : null}
-          {meta ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-ink-3">{meta}</div> : null}
+          <h1 className="text-[24px] leading-[1.15] font-bold tracking-[-0.022em] text-ink sm:text-[30px]">{tx(title)}</h1>
+          {description ? <p className="mt-1.5 max-w-3xl text-[14px] leading-relaxed text-ink-3">{tx(description)}</p> : null}
+          {meta ? <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">{meta}</div> : null}
         </div>
         {actions ? <div className="no-print flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>

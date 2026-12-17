@@ -30,16 +30,17 @@ import { executiveSummary, flaggedStores, portfolioActions } from "@/domain/wiza
 import type { ReportBlock, ReportModel } from "@/domain/wizard/report";
 import { buildWorkbook } from "@/server/excel";
 
-/* BPM kimliği: lacivert #181878, grafik serisi #3b3bb3, kıyas gri #8c959f, ek seriler #0d8f6f, #c2410c. */
-const NAVY = "181878";
-const SERIES = "3B3BB3";
-const GREY = "8C959F";
-const GREEN = "0D8F6F";
+/* BPM kimliği (17.12.2026): gece laciverti #0f1b33, grafik ana serisi petrol yeşili #008a7c, kıyas gri #98a2b3,
+   ek seriler mavi #3a63d1 ve pas #c2410c (uygulamadaki --chart-* ile aynı). */
+const NAVY = "0F1B33";
+const SERIES = "008A7C";
+const GREY = "98A2B3";
+const GREEN = "3A63D1";
 const ORANGE = "C2410C";
-const INK = "1B1C2B";
-const MUTED = "5B6170";
-const RULE = "C9CDD6";
-const ZEBRA = "F4F5F8";
+const INK = "172033";
+const MUTED = "5C667A";
+const RULE = "CDD5E0";
+const ZEBRA = "F4F6FA";
 const FONT = "Arial";
 
 const tl = (v: number) => formatTL(Math.round(v));

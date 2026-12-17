@@ -29,11 +29,15 @@ export function THead({ className, ...props }: ComponentProps<"thead">) {
   return <thead className={cn("bg-thead text-left", className)} {...props} />;
 }
 
+/*
+ * Tablo standardı: dikey çizgi yok, satırlar arasında ince ayraç, üzerine gelince hafif zemin; sayılar sağa yaslı ve
+ * eş genişlikli. Yoğunluk (satır yüksekliği) kullanıcının satır aralığı tercihine bağlıdır (--row-py, --head-h).
+ */
 export function TH({ className, numeric, children, ...props }: ComponentProps<"th"> & { numeric?: boolean }) {
   return (
     <th
       scope="col"
-      className={cn("h-[var(--head-h)] border-b border-line-strong px-3 text-[12px] font-semibold whitespace-nowrap text-ink first:pl-4 last:pr-4 [&+th]:border-l [&+th]:border-l-line", numeric && "text-right", className)}
+      className={cn("h-[var(--head-h)] border-b border-line px-2.5 text-[12px] font-semibold whitespace-nowrap text-ink-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", numeric && "text-right", className)}
       {...props}
     >
       {tx(children)}
@@ -42,9 +46,9 @@ export function TH({ className, numeric, children, ...props }: ComponentProps<"t
 }
 
 export function TR({ className, ...props }: ComponentProps<"tr">) {
-  return <tr className={cn("border-b border-line last:border-b-0 even:bg-zebra hover:bg-hover-soft", className)} {...props} />;
+  return <tr className={cn("border-b border-line-soft transition-colors duration-75 last:border-b-0 hover:bg-hover-soft", className)} {...props} />;
 }
 
 export function TD({ className, numeric, ...props }: ComponentProps<"td"> & { numeric?: boolean }) {
-  return <td className={cn("px-3 py-[var(--row-py)] align-middle text-ink first:pl-4 last:pr-4 [&+td]:border-l [&+td]:border-l-line-soft", numeric && "num text-right whitespace-nowrap", className)} {...props} />;
+  return <td className={cn("px-2.5 py-[var(--row-py)] align-middle text-ink first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", numeric && "num text-right whitespace-nowrap", className)} {...props} />;
 }

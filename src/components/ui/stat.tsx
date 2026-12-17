@@ -4,7 +4,7 @@ import { formatPercent } from "@/lib/format";
 import { tx } from "./tx-node";
 
 /**
- * Özet göstergeler: her gösterge ayrı beyaz kart (14 px köşe, 20 px ara). Sütun sayısı ekran genişliğine göre azalır.
+ * Özet göstergeler: her gösterge ayrı beyaz kart (16 px köşe, 20 px ara). Sütun sayısı ekran genişliğine göre azalır.
  * Değerin puntosu kartın genişliğine göre ayarlanır (kapsayıcı sorgusu): dar kartta taşmaz, genişte 32 px olur.
  */
 export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4 | 5; className?: string }) {

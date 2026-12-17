@@ -1737,7 +1737,15 @@ export const EN: Record<string, string> = {
   "aylık TL/m², yanında yıllık değişim": "monthly TL/m², with annual change",
   "AYD {r} ({m}, farklı ay)": "AYD {r} ({m}, different month)",
   "Yalnız beyan veren mağazaların cirosu ve alanı. Değişim m² başınadır; yeni açılan mağaza büyümeyi şişirmez. Kaynak: dönem beyanları ve AYD perakende ciro endeksi.": "Sales and area of declaring stores only. Change is per m², so newly opened stores do not inflate growth. Source: period declarations and the AYD retail sales index.",
-  "sözleşmede belge protokolü var, ayın hiçbir günü için Z raporu yok. Yalnız POS kaydı olanlarda nakit satış doğrulanamaz.": "the lease has a document protocol but there is no Z report for any day of the month. Where only POS records exist, cash sales cannot be verified.",
+  "Sözleşmede belge protokolü var, ayın hiçbir günü için Z raporu yok. Yalnız POS kaydı olanlarda nakit satış doğrulanamaz.": "The lease has a document protocol but there is no Z report for any day of the month. Where only POS records exist, cash sales cannot be verified.",
   "yalnız POS": "POS only",
   "beyan yok": "no declaration",
+  // Yüzen kart düzeni: genel bakış grafiği ve tablo sayfalaması
+  "{m} vurgulu": "{m} highlighted",
+  "{y} aynı ay": "{y} same month",
+  "{a}–{b} / {n} satır": "{a}–{b} of {n} rows",
+  Göster: "Show",
+  "Önceki sayfa": "Previous page",
+  "Sonraki sayfa": "Next page",
+  "belge yok": "no documents",
 };

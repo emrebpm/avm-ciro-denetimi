@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { TrendChart } from "@/components/charts/trend-chart";
+import { MonthBars } from "@/components/charts/month-bars";
 import { Cell, CellIcons } from "@/components/domain/tracking-matrix";
 import { eq } from "drizzle-orm";
 import { appDb } from "@/db/client";
@@ -35,7 +35,7 @@ export default async function PortalHome() {
   const lastLy = s.units.reduce((a, u) => a + (u.lastLy?.net ?? 0), 0);
   const next = s.upcoming[0] ?? s.nextDue;
   const label = (o: { type: keyof typeof PERIOD_LABELS; start: string }) => `${periodLabel(o.type, o.start)} ${PERIOD_LABELS[o.type].toLocaleLowerCase("tr-TR")}`;
-  const trend = s.trend.map((t) => ({ x: formatMonth(t.month, true), xLabel: formatMonth(t.month), current: t.current, previous: t.previous }));
+  const trend = s.trend.map((t) => ({ x: formatMonth(t.month, true), xLabel: formatMonth(t.month), current: t.current == null ? null : Number(t.current), previous: t.previous == null ? null : Number(t.previous) }));
 
   return (
     <>
@@ -96,14 +96,7 @@ export default async function PortalHome() {
         <Card>
           <CardHeader title="Aylık net ciro" description="Son 12 ay · KDV hariç" />
           <CardBody>
-            <TrendChart
-              data={trend}
-              series={[
-                { key: "current", label: "Aylık beyan", slot: 0 },
-                { key: "previous", label: "Geçen yıl", slot: 1 },
-              ]}
-              height={236}
-            />
+            <MonthBars data={trend} selected={null} currentLabel="Aylık beyan" previousLabel="Geçen yıl" label="Son 12 ay · KDV hariç" height={236} />
           </CardBody>
         </Card>
         <Card>

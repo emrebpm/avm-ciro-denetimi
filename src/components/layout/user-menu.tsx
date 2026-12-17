@@ -100,7 +100,7 @@ export function UserMenu({ user }: { user: { name: string; role: string; version
   const item = "flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[13px] text-ink hover:bg-hover";
 
   return (
-    <div ref={ref} className="relative border-l border-white/15 pl-3" data-tour="kullanici">
+    <div ref={ref} className="relative border-l border-line pl-2 sm:pl-3" data-tour="kullanici">
       <button
         type="button"
         onClick={() => {
@@ -110,18 +110,18 @@ export function UserMenu({ user }: { user: { name: string; role: string; version
           }
           setOpen((o) => !o);
         }}
-        aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-2 rounded-[6px] py-0.5 pr-1 text-left hover:bg-white/10">
-        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[11px] font-semibold">
+        aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-2 rounded-[10px] py-1 pr-1.5 pl-1 text-left hover:bg-hover-soft">
+        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11.5px] font-bold text-brand-700">
           {initials(user.name)}
         </span>
         <span className="hidden leading-tight xl:block">
           <span className="block text-[13px] font-semibold">{user.name}</span>
-          <span className="block text-[11px] text-nav-ink">{t(user.role)}</span>
+          <span className="block text-[11px] text-ink-3">{t(user.role)}</span>
         </span>
         <span className="sr-only">{t("Kullanıcı menüsü")}</span>
       </button>
       {open ? (
-        <div role="menu" className="absolute top-[calc(100%+6px)] right-0 z-50 w-[272px] animate-fade rounded-[6px] border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-pop)]">
+        <div role="menu" className="absolute top-[calc(100%+10px)] right-0 z-50 w-[272px] animate-fade rounded-[12px] border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-pop)]">
           <div className="border-b border-line px-2 pt-1 pb-2">
             <p className="text-[13px] font-semibold">{user.name}</p>
             <p className="text-[12px] text-ink-3">{t(user.role)}</p>

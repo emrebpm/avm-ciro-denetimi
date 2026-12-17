@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
-/** Kart: buz grisi zeminden saç teli çizgi ve çok hafif gölgeyle ayrılan beyaz yüzey (14 px köşe). */
+/** Kart: buz grisi zeminden saç teli çizgi ve çok hafif gölgeyle ayrılan beyaz yüzey (16 px köşe). */
 export function Card({ className, children, id }: { className?: string; children: ReactNode; id?: string }) {
   return (
     <section id={id} className={cn("card rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>

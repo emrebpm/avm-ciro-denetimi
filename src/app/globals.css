@@ -4,8 +4,9 @@
 
 /*
  * Tasarım sistemi belirteçleri: BPM Türkiye kurumsal kimliği, finans ve denetim yazılımı (17.12.2026 kimlik turu).
- * Gece laciverti çerçeve (üst çubuk + kenar menüsü), buz grisi çalışma alanı, beyaz kartlar; tek vurgu rengi petrol yeşili
- * (birincil düğme, bağlantı, seçili durum). Degrade, bronz, ikinci vurgu rengi yok.
+ * Yüzen kart düzeni: buz grisi zemin üstünde beyaz kenar menüsü, üst çubuk ve içerik kartları (yuvarlak köşe, hafif gölge).
+ * Gece laciverti yalnız logo, ana eylem kartı ve açılış sayfasında; tek vurgu rengi petrol yeşili
+ * (birincil düğme, bağlantı, seçili durum). Degrade, cam efekti, bronz, ikinci vurgu rengi yok.
  * Yazı: başlıklar Manrope, metin Inter; tablo ve sütun rakamları eş genişlikli (tnum).
  * Durum renkleri (iyi/uyarı/ciddi/kritik) her zaman yazıyla birlikte; risk düzeyleri sabit dört renk (--color-risk-*).
  * Grafik renkleri --chart-* değişkenlerinde (src/components/charts/theme.ts), dataviz doğrulayıcısından geçti.
@@ -15,8 +16,8 @@
   --font-display: "Manrope Variable", "Inter Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Buz grisi zemin, beyaz kart, antrasit metin. */
-  --color-canvas: #f4f6fa;
+  /* Buz grisi zemin, beyaz kart, antrasit metin. Zemin, beyaz kartların "yüzdüğü" görülecek kadar koyu. */
+  --color-canvas: #eef1f5;
   --color-surface: #ffffff;
   --color-surface-2: #f7f9fc;
   --color-steel: #d5dbe4;
@@ -45,17 +46,19 @@
   /* Üzerine gelme zemini, tablo başlık satırı; ince satır ayracı. */
   --color-hover: #eef2f7;
   --color-hover-soft: #f5f8fb;
-  --color-thead: #f7f9fc;
+  --color-thead: #f1f4f8;
   --color-zebra: #fafbfd;
   --color-line-soft: #edf0f5;
 
-  /* Gece laciverti çerçeve: üst çubuk ve kenar menüsü. */
+  /* Gece laciverti: logo, ana eylem kartı (AI ile ciro denetimi), ipucu kutuları ve açılış sayfası. */
   --color-nav: #0f1b33;
   --color-nav-2: #1a2845;
   --color-nav-ink: #b8c2d6;
   --color-nav-muted: #8c98b0;
   --color-nav-line: #22304d;
   --color-nav-accent: #3cc6b3;
+  /* Genel bakıştaki "AI ile ciro denetimi" ana eylem kartı: açık temada gece laciverti, koyu temada zeminden bir ton açık. */
+  --color-hero: #0f1b33;
 
   --color-alarm: #c03935;
   --color-good: #177a47;
@@ -73,11 +76,15 @@
   --color-risk-orta: #e5b94c;
   --color-risk-dusuk: #23966c;
 
-  --radius-card: 14px;
+  --radius-card: 16px;
   --radius-control: 8px;
+  /* Uygulama kabuğu kartları (kenar menüsü, üst çubuk, ana eylem kartı). */
+  --radius-shell: 18px;
+  --color-logo: #0f1b33;
   /* Kartlar sert çerçeve yerine çok hafif gölge ve saç teli çizgiyle zeminden ayrılır. */
   --shadow-card: 0 1px 2px rgba(15, 27, 51, 0.04), 0 2px 10px rgba(15, 27, 51, 0.04);
   --shadow-pop: 0 0 0 1px #dfe4ec, 0 12px 32px rgba(15, 27, 51, 0.14);
+  --shadow-float: 0 1px 2px rgba(15, 27, 51, 0.04), 0 6px 20px rgba(15, 27, 51, 0.06);
 
   --animate-rise: rise 0.12s ease-out backwards;
   --animate-fade: fade 0.12s ease-out backwards;
@@ -144,7 +151,7 @@
   --color-action-hover: #12968a;
   --color-hover: #1b2740;
   --color-hover-soft: #152036;
-  --color-thead: #141f34;
+  --color-thead: #16213a;
   --color-zebra: #111a2c;
   --color-line-soft: #1a2540;
 
@@ -154,6 +161,7 @@
   --color-nav-muted: #7f8ba1;
   --color-nav-line: #18233a;
   --color-nav-accent: #3cc6b3;
+  --color-hero: #172540;
 
   --color-alarm: #f0645c;
   --color-good: #46c27a;
@@ -172,6 +180,8 @@
 
   --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 2px 10px rgba(0, 0, 0, 0.25);
   --shadow-pop: 0 0 0 1px #31405e, 0 12px 32px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 6px 20px rgba(0, 0, 0, 0.3);
+  --color-logo: #e9eef6;
 
   --chart-1: #2bb3a3;
   --chart-2: #6b778c;
@@ -186,9 +196,16 @@
   --chart-surface: #111a2c;
 }
 
-/* Koyu temada üst çubuk sayfa zemininden ince bir çizgiyle ayrılır. */
-:root[data-theme="dark"] header[data-topbar] {
-  box-shadow: inset 0 -1px 0 var(--color-nav-line);
+/*
+ * BPM logosu: beyaz PNG maske olarak kullanılır, rengi temaya göre (açıkta gece laciverti, koyuda açık).
+ * Tek dosyadan iki renk; açık kartlar üstünde lacivert logo.
+ */
+.brand-logo {
+  display: inline-block;
+  aspect-ratio: 198 / 84;
+  background-color: var(--color-logo);
+  -webkit-mask: url("/brand/bpm-logo-white.png") center / contain no-repeat;
+  mask: url("/brand/bpm-logo-white.png") center / contain no-repeat;
 }
 
 /*
@@ -302,7 +319,7 @@ h3 {
 
 /* Bölüm çubuğundan (SectionNav) ya da # bağlantısından atlanan bölüm sabit çubukların altında kalmasın. */
 main [id] {
-  scroll-margin-top: 7rem;
+  scroll-margin-top: 8rem;
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -410,7 +427,12 @@ details[open] > .disclosure::before {
 /* Gece laciverti menüde ince, koyu kaydırma çubuğu. */
 .nav-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* Seçilen tablo satırı (toplu işlem kutusu işaretli) hafif vurgu zeminiyle görünür. */
+tr:has(> td input[data-row-check]:checked) {
+  background-color: var(--color-brand-50);
 }
 
 /* Izgara ve esnek kutu çocukları içeriklerinden geniş olabilir; tablolar kendi kaydırma alanında kalır. */
@@ -427,7 +449,7 @@ main {
 
 @media print {
   aside,
-  header[data-topbar],
+  [data-topbar],
   .no-print {
     display: none !important;
   }

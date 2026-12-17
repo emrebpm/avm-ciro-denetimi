@@ -58,15 +58,15 @@ export function InboxButton() {
         aria-haspopup="dialog"
         aria-label={total ? `${t("Bekleyen işler")}: ${total}` : t("Bekleyen işler")}
         title={total ? t("Bekleyen işler: onay, yanıt ya da süre bekleyen {n} iş", { n: total }) : t("Bekleyen işler")}
-        className="relative flex size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white"
+        className="relative flex size-9 items-center justify-center rounded-[10px] text-ink-3 hover:bg-hover-soft hover:text-ink"
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden />
         {total ? (
           <span
             aria-hidden
             className={cn(
-              "num absolute -top-0.5 -right-1 flex h-4 min-w-4 items-center justify-center rounded-[3px] px-1 text-[10.5px] leading-none font-semibold",
-              urgent ? "bg-alarm text-white" : "bg-nav-ink text-nav",
+              "num absolute top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-[5px] px-1 text-[10.5px] leading-none font-semibold ring-2 ring-surface",
+              urgent ? "bg-alarm text-white" : "bg-ink-3 text-white",
             )}
           >
             {badge}

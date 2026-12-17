@@ -8,7 +8,7 @@ export function SetupBanner({ canImport }: { canImport: boolean }) {
   const path = usePathname();
   if (path === "/panel" || path.startsWith("/yonetim/veri-aktarimi") || path === "/veri-yukleme" || path === "/hesap") return null;
   return (
-    <p className="border-b border-brand-200 bg-brand-50 px-4 py-1.5 text-center text-[12.5px] text-ink-2" role="note">
+    <p className="mx-3 mt-4 rounded-[12px] border border-brand-200 bg-brand-50 px-4 py-2 text-center text-[12.5px] text-ink-2 sm:mx-5 xl:mx-auto xl:max-w-[1400px]" role="note">
       <strong className="font-semibold">Veriler henüz yüklenmedi.</strong>{" "}
       {canImport ? (
         <>

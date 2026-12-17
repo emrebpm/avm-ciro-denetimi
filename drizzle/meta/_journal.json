@@ -134,6 +134,13 @@
       "when": 1797610000000,
       "tag": "0020_dosya_kokeni_tekillik",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797620000000,
+      "tag": "0021_banka_hesap_izi",
+      "breakpoints": true
     }
   ]
 }

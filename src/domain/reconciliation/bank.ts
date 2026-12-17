@@ -11,6 +11,7 @@
  *
  * Desteklenen biçimler: MT940 (SWIFT) ve başlıklı CSV (Excel'den "CSV olarak kaydet").
  */
+import { createHash } from "node:crypto";
 import { addDays, monthStart } from "@/lib/dates";
 
 export type BankLineKind = "pos" | "nakit" | "komisyon" | "diger";
@@ -25,31 +26,73 @@ export type BankLine = {
   merchantTaxNo: string | null;
   description: string;
   transactionRef?: string | null;
+  /** Hesap kimliği: IBAN ya da hesap numarasının maskeli izi (son 4 hane + özet), bkz. accountRefOf. */
+  accountRef?: string | null;
 };
 
 type StatementLine = BankLine & { bank: string | null; documentId: number };
 
-/** Kimlik yoksa farklı ekstrelerdeki aynı satırı tekilleştir, bir dosyadaki eşit tutarlı hareketleri koru. */
-export function distinctStatementLines<T extends StatementLine>(lines: T[]): T[] {
-  const seen = new Map<string, Set<number>>();
+/**
+ * Hesap numarası ya da IBAN'ın saklanan izi: açık numara tutulmaz (son 4 hane + SHA-256'nın ilk 8 hanesi). Aynı hesap
+ * her ekstrede aynı izi verir, iki ayrı hesap ayrılır (B04).
+ */
+export function accountRefOf(raw: string | null | undefined): string | null {
+  const norm = (raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (norm.length < 4) return null;
+  return `…${norm.slice(-4)}#${createHash("sha256").update(norm).digest("hex").slice(0, 8)}`;
+}
+
+/**
+ * Farklı ekstrelerde tekrar eden hareketi bir kez sayar, bir dosyadaki eşit tutarlı ayrı hareketleri korur.
+ *
+ * Anahtar hesap bağlamındadır (B04): iki ayrı hesabın aynı gün, aynı açıklama ve tutarlı hareketleri ayrı kalır.
+ * Hesap kimliği olmayan satır, başka bir hesabın aynı hareketiyle eşleşirse ikisinin aynı hareket olup olmadığı
+ * bilinemez: eksik faturalama yönünde (tek sayılır) karar verilir ve satır `ambiguous` olarak denetçiye gösterilir.
+ */
+export function dedupeStatementLines<T extends StatementLine>(lines: T[]): { lines: T[]; duplicates: number; ambiguous: number; ambiguousAmount: number } {
+  const seen = new Map<string, Map<number, Set<string>>>();
   const occurrences = new Map<number, Map<string, number>>();
-  return lines.filter((line) => {
+  let duplicates = 0;
+  let ambiguous = 0;
+  let ambiguousAmount = 0;
+  const kept = lines.filter((line) => {
     const bank = fold(line.bank?.trim() ?? "");
+    const account = line.accountRef?.trim() || null;
     const ref = line.transactionRef?.trim();
     const signature = JSON.stringify([bank, line.txnDate, line.valueDate, line.kind, line.amount, line.commission,
       line.terminalId, line.merchantTaxNo, fold(line.description.trim()).replace(/\s+/g, " ")]);
     const document = occurrences.get(line.documentId) ?? new Map<string, number>();
     occurrences.set(line.documentId, document);
-    const count = (document.get(signature) ?? 0) + 1;
-    document.set(signature, count);
+    const docKey = JSON.stringify([account ?? "", signature]);
+    const count = (document.get(docKey) ?? 0) + 1;
+    document.set(docKey, count);
     const key = ref ? JSON.stringify([bank, line.txnDate, line.terminalId, line.merchantTaxNo, ref]) : signature;
-    const ordinals = seen.get(key) ?? new Set<number>();
     const ordinal = ref ? 1 : count;
-    if (ordinals.has(ordinal)) return false;
-    ordinals.add(ordinal);
-    seen.set(key, ordinals);
+    const byOrdinal = seen.get(key) ?? new Map<number, Set<string>>();
+    seen.set(key, byOrdinal);
+    const accounts = byOrdinal.get(ordinal) ?? new Set<string>();
+    byOrdinal.set(ordinal, accounts);
+    const id = account ?? "";
+    if (accounts.has(id)) {
+      duplicates++;
+      return false;
+    }
+    // Biri kimliksiz, diğeri kimlikli eşleşme: aynı hareket olabilir; tek sayılır ve işaretlenir.
+    if (accounts.size && (!account || accounts.has(""))) {
+      ambiguous++;
+      ambiguousAmount += Math.abs(line.amount);
+      accounts.add(id);
+      return false;
+    }
+    accounts.add(id);
     return true;
   });
+  return { lines: kept, duplicates, ambiguous, ambiguousAmount: Math.round(ambiguousAmount * 100) / 100 };
+}
+
+/** Tekrar eden hareketler çıkarılmış satırlar (bkz. dedupeStatementLines). */
+export function distinctStatementLines<T extends StatementLine>(lines: T[]): T[] {
+  return dedupeStatementLines(lines).lines;
 }
 
 const fold = (s: string) =>
@@ -65,39 +108,80 @@ const fold = (s: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
-/** Açıklamadan satır türü. */
-export function classify(description: string, amount: number): BankLineKind {
+/**
+ * Açıklamadan satır türü. Alacak (pozitif) hareket POS ya da nakit belirtisi taşıyorsa tahsilattır; açıklamada komisyon
+ * bilgisi geçmesi ("POS tahsilat, kom. 10 TL") onu komisyon satırı yapmaz (B05). Biçimin kendi işlem kodu varsa
+ * (MT940 :61: NCHG/NCOM) o önce gelir.
+ */
+export function classify(description: string, amount: number, code?: string | null): BankLineKind {
   const d = fold(description);
-  if (/komisyon|hizmet bedeli|blokaj ucreti/.test(d)) return "komisyon";
+  if (code && /^(CHG|COM)$/i.test(code)) return "komisyon";
   if (amount > 0 && /(pos|uye isyeri|uye is yeri|uiy|kredi karti tahsilat|vpos|sanal pos|batch)/.test(d)) return "pos";
   if (amount > 0 && /(nakit|para yatir|atm yatir|kasa yatir|yatirilan|hasilat yatir|cash)/.test(d)) return "nakit";
+  if (/komisyon|hizmet bedeli|blokaj ucreti/.test(d)) return "komisyon";
   return "diger";
 }
 
-/** "1.234,56", "1234.56", "-1 234,56" biçimlerini sayıya çevirir. */
+/**
+ * "1.234,56", "1234.56", "1,234.56", "-1 234,56", "1.234,56-", "(1.234,56)" biçimlerini sayıya çevirir. Dilbilgisine
+ * uymayan değer ("1-2", "1,2,3", "12a") NaN döner (B05): satır sessizce başka bir tutar olarak okunmaz.
+ */
 export function parseAmount(raw: string): number {
   let s = raw.trim().replace(/\s|TL|₺|TRY/gi, "");
   if (!s) return NaN;
-  // Eksi başta ("-1.234,56"), sonda ("1.234,56-", bazı banka dökümleri) ya da parantez içinde olabilir.
-  const neg = /^-|-$/.test(s) || /^\(.*\)$/.test(s);
-  s = s.replace(/[()+-]/g, "");
-  if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  else if (s.includes(",")) s = s.replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // 2.500 → binlik ayırıcı
-  const v = Number(s);
+  let neg = false;
+  if (/^\(.+\)$/.test(s)) {
+    neg = true;
+    s = s.slice(1, -1);
+  } else if (/^[+-]/.test(s)) {
+    neg = s[0] === "-";
+    s = s.slice(1);
+  } else if (/-$/.test(s)) {
+    neg = true;
+    s = s.slice(0, -1);
+  }
+  if (!/^\d[\d.,]*$/.test(s) || /[.,]$/.test(s)) return NaN;
+  const grouped = (int: string, sep: "." | ",") => new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(int);
+  let v: number;
+  if (s.includes(",") && s.includes(".")) {
+    const dec = s.lastIndexOf(",") > s.lastIndexOf(".") ? "," : ".";
+    const thou = dec === "," ? "." : ",";
+    const parts = s.split(dec);
+    if (parts.length !== 2 || !/^\d+$/.test(parts[1]) || !grouped(parts[0], thou)) return NaN;
+    v = Number(`${parts[0].split(thou).join("")}.${parts[1]}`);
+  } else if (s.includes(",")) {
+    const parts = s.split(",");
+    if (parts.length === 2) v = Number(`${parts[0]}.${parts[1]}`);
+    else if (grouped(s, ",")) v = Number(parts.join(""));
+    else return NaN;
+  } else if (s.includes(".")) {
+    const parts = s.split(".");
+    // 2.500 → binlik ayırıcı; 2.50 → ondalık
+    if (grouped(s, ".")) v = Number(parts.join(""));
+    else if (parts.length === 2) v = Number(s);
+    else return NaN;
+  } else v = Number(s);
+  if (!Number.isFinite(v)) return NaN;
   return neg ? -v : v;
 }
 
-/** "16.12.2026", "16/12/2026", "2026-12-16", "261216" (MT940) → ISO. */
+/** Takvimde gerçekten var olan gün mü (30 Şubat değil). */
+export function isCalendarDate(iso: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+/** "16.12.2026", "16/12/2026", "2026-12-16", "261216" (MT940) → ISO. Takvimde olmayan gün (30.02.2026) null döner. */
 export function parseDate(raw: string): string | null {
   const s = raw.trim();
+  let iso: string | null = null;
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  m = s.match(/^(\d{2})(\d{2})(\d{2})$/);
-  if (m) return `20${m[1]}-${m[2]}-${m[3]}`;
-  return null;
+  if (m) iso = `${m[1]}-${m[2]}-${m[3]}`;
+  else if ((m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/))) iso = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  else if ((m = s.match(/^(\d{2})(\d{2})(\d{2})$/))) iso = `20${m[1]}-${m[2]}-${m[3]}`;
+  return iso && isCalendarDate(iso) ? iso : null;
 }
 
 export function splitCsvLine(line: string, sep: string): string[] {
@@ -131,13 +215,14 @@ const HEADER_KEYS: Record<keyof Omit<BankLine, "kind"> | "kind" | "credit" | "de
   terminalId: /^(terminal|terminal no|uye isyeri no|isyeri no)/,
   merchantTaxNo: /^(vkn|vergi no|uye isyeri vkn|tckn\/vkn)/,
   transactionRef: /^(islem (no|numarasi|referansi)|referans|dekont no|transaction id)/,
+  accountRef: /^(iban|hesap no|hesap numarasi|hesap)$/,
   kind: /^(tur|islem turu|tip)/,
 };
 
 /** Başlıklı CSV. Ayırıcı (; , sekme) kendiliğinden bulunur. */
-export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {}): { lines: BankLine[]; errors: string[] } {
+export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {}): ParsedStatement {
   const rows = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
-  if (rows.length < 2) return { lines: [], errors: ["Dosyada başlık ve en az bir satır olmalı."] };
+  if (rows.length < 2) return { lines: [], errors: ["Dosyada başlık ve en az bir satır olmalı."], errorCount: 1 };
   const sep = [";", "\t", ","].sort((a, b) => rows[0].split(b).length - rows[0].split(a).length)[0];
   const header = splitCsvLine(rows[0], sep).map(fold);
   const col = (k: keyof typeof HEADER_KEYS) => header.findIndex((h) => HEADER_KEYS[k].test(h));
@@ -145,35 +230,44 @@ export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {})
   const errors: string[] = [];
   if (idx.txnDate < 0 && idx.valueDate < 0) errors.push("Tarih sütunu bulunamadı (İşlem tarihi veya Valör).");
   if (idx.amount < 0 && idx.credit < 0) errors.push("Tutar sütunu bulunamadı (Tutar veya Alacak).");
-  if (errors.length) return { lines: [], errors };
+  if (errors.length) return { lines: [], errors, errorCount: errors.length };
   const lines: BankLine[] = [];
   rows.slice(1).forEach((r, i) => {
     const c = splitCsvLine(r, sep);
     const get = (k: keyof typeof HEADER_KEYS) => (idx[k] >= 0 ? (c[idx[k]] ?? "") : "");
-    const txn = parseDate(get("txnDate"));
-    const val = parseDate(get("valueDate"));
-    const amount = idx.amount >= 0 ? parseAmount(get("amount")) : parseAmount(get("credit") || "0") - (idx.debit >= 0 ? parseAmount(get("debit") || "0") || 0 : 0);
-    if ((!txn && !val) || !Number.isFinite(amount)) {
-      errors.push(`${i + 2}. satır okunamadı`);
-      return;
-    }
+    const bad = (why: string) => errors.push(`${i + 2}. satır: ${why}`);
+    // Dolu ama okunamayan hücre satırı hataya gönderir; başka bir değere (valör, 0) sessizce düşülmez (B05).
+    const txnRaw = get("txnDate").trim();
+    const valRaw = get("valueDate").trim();
+    const txn = txnRaw ? parseDate(txnRaw) : null;
+    const val = valRaw ? parseDate(valRaw) : null;
+    if ((txnRaw && !txn) || (valRaw && !val)) return bad(`tarih geçersiz (${txnRaw && !txn ? txnRaw : valRaw})`);
+    if (!txn && !val) return bad("tarih yok");
+    const cell = (k: "amount" | "credit" | "debit" | "commission") => {
+      const raw = get(k).trim();
+      return raw ? parseAmount(raw) : 0;
+    };
+    const amount = idx.amount >= 0 ? (get("amount").trim() ? cell("amount") : NaN) : cell("credit") - (idx.debit >= 0 ? cell("debit") : 0);
+    if (!Number.isFinite(amount)) return bad(`tutar okunamadı (${get("amount") || get("credit") || get("debit") || "boş"})`);
+    const commissionRaw = cell("commission");
+    if (!Number.isFinite(commissionRaw)) return bad(`komisyon okunamadı (${get("commission")})`);
     const description = get("description");
     const typeCell = fold(get("kind"));
     const kind: BankLineKind = /pos/.test(typeCell) ? "pos" : /nakit/.test(typeCell) ? "nakit" : /komisyon/.test(typeCell) ? "komisyon" : classify(`${typeCell} ${description}`, amount);
-    const commission = Math.abs(parseAmount(get("commission") || "0") || 0);
     lines.push({
       txnDate: txn ?? addDays(val!, -(opts.valueLagDays ?? 1)),
       valueDate: val ?? txn!,
       kind,
       amount,
-      commission,
+      commission: Math.abs(commissionRaw),
       terminalId: get("terminalId") || null,
       merchantTaxNo: get("merchantTaxNo").replace(/\D/g, "") || null,
       description,
       transactionRef: get("transactionRef").slice(0, 160) || null,
+      accountRef: accountRefOf(get("accountRef")),
     });
   });
-  return { lines, errors: errors.slice(0, 20) };
+  return { lines, errors: errors.slice(0, 20), errorCount: errors.length };
 }
 
 /**
@@ -189,42 +283,66 @@ export function entryDate(valueDate: string, mmdd: string): string {
 }
 
 /**
- * MT940: :61: satırı YYMMDD[MMDD]C|D[RC]tutar…, :86: açıklama. İşlem tarihi yoksa valörden
- * `valueLagDays` gün geri gidilir. Açıklamadaki "VKN 1234567890" ve "TERM T123" kalıpları okunur.
+ * MT940: :61: satırı YYMMDD[MMDD]C|D[RC][fon kodu]tutar[işlem tipi][referans], :86: açıklama, :25: hesap. İşlem tarihi
+ * yoksa valörden `valueLagDays` gün geri gidilir. Açıklamadaki "VKN 1234567890" ve "TERM T123" kalıpları okunur. Tutar
+ * SWIFT biçiminde (virgül ondalık, tek virgül) olmalıdır; "1,2,3" gibi tutar ya da takvimde olmayan tarih satırı hataya
+ * gönderir (B05). İşlem tipi (NCHG/NCOM komisyon) açıklamadan önce gelir.
  */
-export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): { lines: BankLine[]; errors: string[] } {
+export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): ParsedStatement {
   const lines: BankLine[] = [];
   const errors: string[] = [];
   const blocks = text.replace(/\r/g, "").split(/\n(?=:\d{2}[A-Z]?:)/);
-  let pending: { value: string; entry: string | null; amount: number; transactionRef: string | null } | null = null;
+  let account: string | null = null;
+  let pending: { value: string; entry: string | null; amount: number; transactionRef: string | null; code: string | null } | null = null;
   const flush = (desc: string) => {
     if (!pending) return;
     const txn = pending.entry ? entryDate(pending.value, pending.entry) : addDays(pending.value, -(opts.valueLagDays ?? 1));
     const vkn = desc.match(/VKN[:\s]*(\d{10,11})/i)?.[1] ?? null;
     const term = desc.match(/TERM(?:INAL)?[:\s]*([A-Z0-9]{2,})/i)?.[1] ?? null;
     const commission = Math.abs(parseAmount(desc.match(/KOM(?:ISYON)?[:\s]*([\d.,]+)/i)?.[1] ?? "0") || 0);
-    lines.push({ txnDate: txn, valueDate: pending.value, kind: classify(desc, pending.amount), amount: pending.amount, commission, terminalId: term, merchantTaxNo: vkn, description: desc.trim(), transactionRef: pending.transactionRef });
+    lines.push({
+      txnDate: txn, valueDate: pending.value, kind: classify(desc, pending.amount, pending.code), amount: pending.amount, commission, terminalId: term,
+      merchantTaxNo: vkn, description: desc.trim(), transactionRef: pending.transactionRef, accountRef: account,
+    });
     pending = null;
   };
   for (const b of blocks) {
     const tag = b.match(/^:(\d{2}[A-Z]?):/)?.[1];
     const body = b.replace(/^:\d{2}[A-Z]?:/, "");
-    if (tag === "61") {
+    if (tag === "25") {
       flush("");
-      const m = body.match(/^(\d{6})(\d{4})?(R?[CD])[A-Z]?([\d,]+)/);
-      if (!m) {
-        errors.push(`:61: satırı okunamadı: ${body.slice(0, 30)}`);
+      account = accountRefOf(body.split("\n")[0]);
+    } else if (tag === "61") {
+      flush("");
+      const m = body.match(/^(\d{6})(\d{4})?(R?[CD])[A-Z]?([\d,]+)([NSF][A-Z0-9]{3})?/);
+      const value = m ? parseDate(m[1]) : null;
+      const entry = m?.[2] ?? null;
+      const amountOk = !!m && /^\d+(,\d*)?$/.test(m[4]);
+      if (!m || !value || !amountOk || (entry && !isCalendarDate(entryDate(value, entry)))) {
+        errors.push(`:61: satırı okunamadı (${!m ? "biçim" : !value || entry ? "tarih" : "tutar"}): ${body.slice(0, 30)}`);
         continue;
       }
-      const value = parseDate(m[1])!;
       const amt = parseAmount(m[4]);
+      if (!Number.isFinite(amt)) {
+        errors.push(`:61: satırı okunamadı (tutar): ${body.slice(0, 30)}`);
+        continue;
+      }
       const bankRef = body.split("\n")[0].match(/\/\/([^\s/]{1,16})/)?.[1] ?? null;
-      pending = { value, entry: m[2] ?? null, amount: m[3].endsWith("D") ? -amt : amt, transactionRef: bankRef };
+      pending = { value, entry, amount: m[3].endsWith("D") ? -amt : amt, transactionRef: bankRef, code: m[5]?.slice(1) ?? null };
     } else if (tag === "86") flush(body.replace(/\n/g, " "));
   }
   flush("");
   if (!lines.length && !errors.length) errors.push("MT940 dosyasında hareket (:61:) bulunamadı.");
-  return { lines, errors };
+  return { lines, errors: errors.slice(0, 20), errorCount: errors.length };
+}
+
+export type ParsedStatement = { lines: BankLine[]; errors: string[]; errorCount: number };
+
+/** Dosyanın finansal özeti (önizleme): alacak, borç ve net toplam, hesap izleri. */
+export function statementSummary(lines: BankLine[]) {
+  const credit = lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0);
+  const debit = lines.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0);
+  return { credit: r2(credit), debit: r2(debit), net: r2(credit + debit), accounts: [...new Set(lines.map((l) => l.accountRef).filter((x): x is string => !!x))] };
 }
 
 export function parseBankFile(text: string, opts: { valueLagDays?: number } = {}) {

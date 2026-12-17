@@ -37,11 +37,11 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
   const basis = (param(sp, "dayanak") ?? "en_yuksek") as Basis;
   const rec = await getReconciliation(user, unitId, { basis, leaseId: toId(param(sp, "sozlesme")) ?? undefined });
   if (!rec) notFound();
-  const { unit, result, pos, cash, docs, lines, receiptDocs, head } = rec;
+  const { unit, result, pos, cash, docs, lines, receiptDocs, head, bankDuplicates } = rec;
   const canEdit = can(user.role, "mutabakat.yonet");
   const sourceKinds = [...new Set(result.months.flatMap((m) => m.sources.filter((s) => s.role === "kaynak").map((s) => s.kind)))];
   const findings = result.months.flatMap((m) => m.findings);
-  const active = result.months.filter((m) => m.declared != null || m.sources.length || m.additions.length);
+  const active = result.months.filter((m) => m.declared != null || m.sources.length || m.additions.length || m.excluded.length);
   const highlight = param(sp, "ay");
   const q = (b: string) => `?dayanak=${b}&sozlesme=${unit.leaseId}`;
   const manualDocs = docs.filter((d) => d.kind !== "banka_ekstresi" && d.kind !== "fis_dokumu");
@@ -155,6 +155,11 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                               ))}
                             </span>
                           ) : null}
+                          {m.excluded.map((x) => (
+                            <span key={`haric-${x.kind}-${x.label}`} className="mt-0.5 block text-[11px] leading-snug text-ink-3" title={x.reason}>
+                              Hariç: {x.label} {formatTL(x.net)} ({x.reason})
+                            </span>
+                          ))}
                         </TD>
                         <TD className="min-w-[220px] text-[12px]">
                           {m.sources.length ? (
@@ -230,7 +235,15 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
 
           {lines.length ? (
             <Card>
-              <CardHeader title="Banka hareketleri" description={`${formatNumber(lines.length)} satır · ${statements.length} ekstre`} />
+              <CardHeader
+                title="Banka hareketleri"
+                description={`${formatNumber(lines.length)} satır · ${statements.length} ekstre${bankDuplicates.duplicates ? ` · ${formatNumber(bankDuplicates.duplicates)} tekrar eden hareket bir kez sayıldı` : ""}`}
+              />
+              {bankDuplicates.ambiguous ? (
+                <Callout className="mx-4 my-3" tone="warn" title={`${formatNumber(bankDuplicates.ambiguous)} hareket hesap kimliği olmadan eşleşti`}>
+                  Ekstrelerden birinde hesap numarası ya da IBAN yok. Aynı gün, aynı tutar ve açıklamalı bu hareketler ({formatTL(bankDuplicates.ambiguousAmount)}) tek sayıldı. İki ayrı hesabın hareketiyse ekstreyi hesap numarası sütunuyla yeniden yükleyin.
+                </Callout>
+              ) : null}
               <div className="grid gap-0 lg:grid-cols-2">
                 <div className="border-b border-line lg:border-r lg:border-b-0">
                   <p className="border-b border-line bg-surface-2 px-4 py-1.5 text-[12px] font-semibold text-ink-3">POS tahsilatı ↔ Z kart satışı (KDV dahil)</p>

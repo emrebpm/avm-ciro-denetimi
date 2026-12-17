@@ -130,7 +130,15 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
                           {f.brand ? <span className="text-ink-2"> · {f.brand}</span> : null}
                           {f.how ? <span className="block text-[11.5px] text-ink-3">{t(HOW[f.how])}</span> : null}
                         </TD>
-                        <TD numeric>{f.duplicate ? "—" : fmt(f.lines ?? 0)}</TD>
+                        <TD numeric>
+                          {f.duplicate ? "—" : fmt(f.lines ?? 0)}
+                          {!f.duplicate && f.net != null ? <span className="block text-[11.5px] text-ink-3">{t("Net {tutar} TL", { tutar: f.net.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</span> : null}
+                          {!f.duplicate && f.skipped ? (
+                            <span className="block text-[11.5px] text-serious" title={(f.errors ?? []).join("\n")}>
+                              {t("{n} satır okunamadı", { n: f.skipped })}
+                            </span>
+                          ) : null}
+                        </TD>
                         <TD className="whitespace-nowrap">{f.from && f.to ? `${trDate(f.from)} – ${trDate(f.to)}` : "—"}</TD>
                         <TD>
                           {f.duplicate ? (

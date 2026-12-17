@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approveAccruals } from "@/server/actions/rent";
+import { approvalFingerprint } from "@/server/services/approval-check";
 
 const mocks = vi.hoisted(() => {
   const candidates = vi.fn();
@@ -18,7 +19,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/scoped", () => ({ withScope: (_scope: unknown, work: (tx: typeof mocks.tx) => unknown) => work(mocks.tx) }));
 vi.mock("@/lib/auth/session", () => ({ requirePermission: async () => ({ id: 1, mallIds: [1], scope: {} }) }));
 vi.mock("@/server/audit", () => ({ audit: mocks.audit }));
-vi.mock("@/server/services/penalty", () => ({ freezePenalties: mocks.freeze, PENALTY_SELECT: "" }));
+vi.mock("@/server/services/penalty", () => ({ freezePenalties: mocks.freeze, previewPenalties: async () => new Map(), PENALTY_SELECT: "" }));
 vi.mock("@/server/services/accruals", async (original) => ({
   ...(await original<typeof import("@/server/services/accruals")>()),
   lockAccrualYear: mocks.lock,
@@ -80,5 +81,29 @@ describe("tahakkuk finans onayı", () => {
     mocks.locked.mockResolvedValue([oldAudit]);
     expect(await approveAccruals({}, selectAccrual("denetim_farki"))).toMatchObject({ error: expect.stringContaining("eski hesap") });
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("ters kayıt özgün kaydın tam tersi değilse onaylanmaz (B01)", async () => {
+    const reversal = { ...yearEnd, id: 12, kind: "duzeltme", origin: "ters_kayit", refAccrualId: 5, additionalRent: 90_000, turnover: -100_000, alreadyInvoiced: 0 };
+    mocks.candidates.mockResolvedValue([reversal]);
+    mocks.locked.mockResolvedValue([reversal]);
+    mocks.current.mockImplementation((resolve: (rows: unknown[]) => unknown) => resolve([{ kind: "aylik", status: "aktarildi", additionalRent: 45_751.11 }]));
+    expect(await approveAccruals({}, selectAccrual("duzeltme"))).toMatchObject({ error: expect.stringContaining("eşleşmiyor") });
+    expect(mocks.update).not.toHaveBeenCalled();
+    const exact = { ...reversal, additionalRent: -45_751.11 };
+    mocks.candidates.mockResolvedValue([exact]);
+    mocks.locked.mockResolvedValue([exact]);
+    mocks.updated.mockResolvedValue([exact]);
+    expect(await approveAccruals({}, selectAccrual("duzeltme"))).toMatchObject({ ok: true });
+  });
+
+  it("toplu onay, ekranda görülen satırların parmak izi değiştiyse durur (B08)", async () => {
+    const seen = (billable: number) => approvalFingerprint([{ id: 11, billable, turnover: yearEnd.turnover, alreadyInvoiced: yearEnd.alreadyInvoiced, penalty: 0 }]);
+    const form = selectAccrual("yil_sonu", false);
+    form.set("expectedHash", seen(25_000));
+    expect(await approveAccruals({}, form)).toMatchObject({ error: expect.stringContaining("değişti") });
+    expect(mocks.update).not.toHaveBeenCalled();
+    form.set("expectedHash", seen(30_000));
+    expect(await approveAccruals({}, form)).toMatchObject({ ok: true });
   });
 });

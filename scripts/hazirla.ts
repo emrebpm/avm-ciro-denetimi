@@ -20,6 +20,7 @@ import { APP_ROLE, appRolePassword } from "../src/db/url";
 import { DEMO_DATA_VERSION } from "./seed/version";
 import { ensureReferenceData } from "./referans";
 import { demoWipeAllowed } from "./seed/guard";
+import { checkEvidenceIndexes, describeIndexChecks } from "./dizin-kontrol";
 
 async function ensureAppRole(sql: postgres.Sql, password: string) {
   const [role] = await sql<{ rolsuper: boolean; rolbypassrls: boolean }[]>`
@@ -76,6 +77,8 @@ async function main() {
     } else {
       await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });
       console.log(ready ? "• Veritabanı hazır, yeni göçler uygulandı." : "• Boş veritabanına şema kuruldu (demo verisi yüklenmedi).");
+      // Göç 0020 tekrar varken tekillik dizinini atlayabilir; dizin yoksa tekrar sayısı yazılır, tekrar kalmadıysa kurulur.
+      for (const line of describeIndexChecks(await checkEvidenceIndexes(sql))) console.log(line);
       // Gerçek müşteri ortamı: kategori, kural kataloğu ve ulusal takvim (eksikse). İlk yönetici /kurulum ekranından açılır.
       if (process.env.DEMO_MODE !== "true") await ensureReferenceData(sql);
     }

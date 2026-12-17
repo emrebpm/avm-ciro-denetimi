@@ -18,6 +18,8 @@ type Totals = {
   draftNoCaseSum: number;
   draftNoCaseBillable: number;
   draftNoCasePenalty: number;
+  draftHash: string;
+  draftNoCaseHash: string;
 };
 
 function Result({ state }: { state: FormState }) {
@@ -60,6 +62,7 @@ export function ApproveBox({ action, kind, month, mallIds, scopeLabel, totals, o
       <input type="hidden" name="mallIds" value={mallIds} />
       <input type="hidden" name="expected" value={n} />
       <input type="hidden" name="expectedTotal" value={bill.toFixed(2)} />
+      <input type="hidden" name="expectedHash" value={skip ? totals.draftNoCaseHash : totals.draftHash} />
       <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-5">
         <div className="sm:col-span-2">
           <dt className="text-ink-3">Kapsam</dt>
@@ -106,7 +109,7 @@ export function ApproveBox({ action, kind, month, mallIds, scopeLabel, totals, o
 }
 
 /** Satır işlemleri: tek satır onayı, ret (gerekçeyle) ve ters kayıt. Gerekçe alanı yalnız açılınca görünür. */
-export function RowActions({ id, status, kind, approve, reject, reverse, approvalBlocked }: { id: number; status: string; kind: string; approve: Action; reject: Action; reverse: Action; approvalBlocked?: boolean }) {
+export function RowActions({ id, status, kind, approve, reject, reverse, approvalBlocked, fingerprint }: { id: number; status: string; kind: string; approve: Action; reject: Action; reverse: Action; approvalBlocked?: boolean; fingerprint?: string }) {
   const [mode, setMode] = useState<"" | "ret" | "ters">("");
   const { state: aState, onSubmit: aSubmit, pending: aPending, ref: aRef } = useKeepForm(approve, {} as FormState);
   const { state: rejState, onSubmit: rejSubmit, pending: rejPending, ref: rejRef } = useKeepForm(reject, {} as FormState);
@@ -124,6 +127,7 @@ export function RowActions({ id, status, kind, approve, reject, reverse, approva
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="kind" value={kind} />
             <input type="hidden" name="mallIds" value="0" />
+            {fingerprint ? <input type="hidden" name="expectedHash" value={fingerprint} /> : null}
             <button type="submit" disabled={aPending} className={buttonClass("secondary", "sm")} title="Yalnız bu satırı onayla">
               Onayla
             </button>

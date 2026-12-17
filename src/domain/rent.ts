@@ -45,13 +45,17 @@ export function calculateRent(turnover: number, minRent: number, tiers: RentTier
   };
 }
 
-/** Yıllık mutabakatta kira koşulunun geçerli olduğu ardışık aylar. `weight`: dönemin ciro payı (beyan yoksa ay sayısı). */
-export type AnnualSegment = { months: number; tiers: RentTier[]; weight: number };
+/**
+ * Yıllık mutabakatta kira koşulunun geçerli olduğu ardışık aylar. `weight`: dönemin ciro payı (beyan yoksa ay sayısı).
+ * `extra`: ayı bilinen ve bu koşul dönemine ait ek ciro (denetim farkı); ağırlıkla dağıtılmaz, doğrudan bu döneme eklenir.
+ */
+export type AnnualSegment = { months: number; tiers: RentTier[]; weight: number; extra?: number };
 
 /**
  * Yıl sonu kirası, yıl içinde kira koşulu değişse de doğru: kademe oranları aynıysa eşikler ay ay toplanır
- * (Oca–Haz 1 mn, Tem–Ara 1,3 mn → yıllık 13,8 mn). Oranlar da değiştiyse yıl koşul dönemlerine bölünür ve ciro
- * dönemlere ağırlıklarıyla dağıtılır. Asgari kira zaten ay ay toplanmış gelir.
+ * (Oca–Haz 1 mn, Tem–Ara 1,3 mn → yıllık 13,8 mn). Oranlar da değiştiyse yıl koşul dönemlerine bölünür: ayı bilinmeyen
+ * ciro (yıllık beyan) dönemlere ağırlıklarıyla dağıtılır, ayı bilinen ek ciro (`extra`) kendi dönemine eklenir (B03).
+ * `turnover` ek ciroyu da içeren yıllık toplamdır. Asgari kira zaten ay ay toplanmış gelir.
  */
 export function annualRent(turnover: number, minRent: number, segments: AnnualSegment[]): RentResult {
   if (!segments.length) throw new Error("Yıllık hesap için kira koşulu gerekli");
@@ -62,10 +66,14 @@ export function annualRent(turnover: number, minRent: number, segments: AnnualSe
     const merged = sorted[0].map((t, i) => ({ rate: t.rate, from: round2(sorted.reduce((sum, s, k) => sum + s[i].from * segments[k].months, 0)) }));
     return calculateRent(turnover, minRent, merged);
   }
+  const extras = segments.map((s) => Math.max(0, s.extra ?? 0));
+  const extraSum = extras.reduce((a, b) => a + b, 0);
   const total = segments.reduce((s, x) => s + Math.max(0, x.weight), 0);
   const months = segments.reduce((s, x) => s + x.months, 0);
-  const t = Math.max(0, turnover);
-  const tr = round2(segments.reduce((sum, s, k) => sum + turnoverRent(t * (total > 0 ? Math.max(0, s.weight) / total : s.months / months), sorted[k], s.months), 0));
+  const base = Math.max(0, turnover - extraSum);
+  const tr = round2(
+    segments.reduce((sum, s, k) => sum + turnoverRent(base * (total > 0 ? Math.max(0, s.weight) / total : s.months / months) + extras[k], sorted[k], s.months), 0),
+  );
   return { turnover: round2(turnover), minRent: round2(minRent), turnoverRent: tr, payableRent: round2(Math.max(minRent, tr)), additionalRent: round2(Math.max(0, tr - minRent)) };
 }
 

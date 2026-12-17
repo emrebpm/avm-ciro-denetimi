@@ -13,6 +13,21 @@ import type { RentTier, TurnoverDefinition } from "@/db/schema";
 import type { Certainty } from "@/domain/analytics/types";
 import { DOC_KINDS, docNet, type AuditDoc, type DocKind } from "./documents";
 import { possessive } from "@/lib/tr";
+import { channelPolicy, CHANNEL_INFO, type Channel, type ChannelDefinition } from "@/domain/omnichannel";
+
+/**
+ * Ek satış belgesinin sözleşmedeki satış kanalı (B02). Kanalı olan belge, sözleşmenin kanal hükmüne (omnikanal ekranındaki
+ * açık hüküm, yoksa varsayılan) göre matraha girer ya da girmez. Kanalı olmayan belge (ÖKC dışı fatura, başka unvanla
+ * kesilen mağaza satışı, yemek kartı) mağazada gerçekleşen satıştır ve her zaman matraha girer.
+ */
+const DOC_CHANNEL: Partial<Record<DocKind, Channel>> = { paket_servis: "paket_servis" };
+
+/** Belgenin sözleşmeye göre kira matrahına girip girmediği; hariçse nedeni. */
+export function docChannelExclusion(kind: DocKind, definition: TurnoverDefinition): string | null {
+  const channel = DOC_CHANNEL[kind];
+  if (!channel) return null;
+  return channelPolicy(definition as ChannelDefinition)[channel] ? null : `Sözleşmeye göre ${CHANNEL_INFO[channel].short.toLocaleLowerCase("tr-TR")} satışı ciroya dahil değil`;
+}
 
 export type MonthDeclared = { net: number; refunds: number; discounts: number; vat: number; cash: number; card: number; other: number };
 export type MonthZ = { net: number; card: number; cash: number; other: number; days: number; openDays: number };
@@ -66,6 +81,8 @@ export type RecalcMonth = {
   /** Yeniden hesabın başladığı tutar: Z toplamı ya da (Z kapsamı eksik ve beyan daha yüksekse) beyan. */
   recalcBase: { label: string; net: number } | null;
   additions: { kind: DocKind | "banka_pos" | "banka_nakit" | "yabanci_pos"; label: string; net: number }[];
+  /** Sözleşmenin kanal hükmüyle matrah dışında kalan ek satış belgeleri (eklenmez, bilgi için gösterilir). */
+  excluded: { kind: DocKind; label: string; net: number; reason: string }[];
   recalculated: number | null;
   sources: { kind: DocKind; label: string; net: number; diff: number | null; role: string }[];
   audited: number | null;
@@ -113,6 +130,7 @@ export function recalculate(args: {
     // Eklemeler (ÖKC dışı satış ve banka farkları)
     const documentSources = new Map<DocKind, RecalcMonth["additions"]>();
     const documentKeys = new Set<string>();
+    const excluded: RecalcMonth["excluded"] = [];
     for (const doc of docs) {
       const spec = DOC_KINDS[doc.kind];
       const net = docNet(doc, args.vatRate);
@@ -120,11 +138,18 @@ export function recalculate(args: {
       const additive = spec.role === "ek_satis" && (doc.kind !== "paket_servis" || doc.outsideOkc);
       const cardAdd = doc.kind === "yemek_karti" && doc.outsideOkc;
       if ((!additive && !cardAdd) || net <= 0) continue;
+      const label = doc.counterparty ? `${spec.label} (${doc.counterparty})` : spec.label;
+      // Sözleşmenin ciro tanımı bu kanalı dışarıda bırakıyorsa belge ek kira doğurmaz (B02).
+      const reason = docChannelExclusion(doc.kind, args.definition);
+      if (reason) {
+        excluded.push({ kind: doc.kind, label, net: round2(net), reason });
+        continue;
+      }
       const key = JSON.stringify([doc.kind, doc.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? "", round2(net)]);
       if (documentKeys.has(key)) continue;
       documentKeys.add(key);
       const source = documentSources.get(doc.kind) ?? [];
-      source.push({ kind: doc.kind, label: doc.counterparty ? `${spec.label} (${doc.counterparty})` : spec.label, net: round2(net) });
+      source.push({ kind: doc.kind, label, net: round2(net) });
       documentSources.set(doc.kind, source);
     }
     const bankAdditions: RecalcMonth["additions"] = [];
@@ -183,7 +208,7 @@ export function recalculate(args: {
       const declRate = d.refunds / Math.max(1, d.net + d.refunds + d.discounts);
       if (rate610 > Math.max(0.08, declRate * 1.5)) flag("M02", `610 İadeler 600 hesabın ${possessive(`%${(rate610 * 100).toFixed(1).replace(".", ",")}`)}; beyandaki iade oranı %${(declRate * 100).toFixed(1).replace(".", ",")}.`, 0);
     }
-    for (const doc of docs.filter((x) => x.kind === "paket_servis")) {
+    for (const doc of docs.filter((x) => x.kind === "paket_servis" && !docChannelExclusion(x.kind, args.definition))) {
       const net = docNet(doc, args.vatRate) ?? 0;
       if (doc.outsideOkc && declaredNet != null && z && declaredNet < z.net + net - tol(declaredNet))
         flag("M09", `${doc.counterparty ?? "Platform"} hakedişi ${tl(net)} (KDV hariç) ÖKC dışında; beyan Z toplamı + platform satışını karşılamıyor.`, Math.min(net, z.net + net - declaredNet));
@@ -236,6 +261,7 @@ export function recalculate(args: {
       zMissingDays,
       recalcBase,
       additions,
+      excluded,
       recalculated,
       sources,
       audited: chosen ? round2(chosen.value) : null,

@@ -447,6 +447,8 @@ export const EN: Record<string, string> = {
   "Nasıl kullanılır?": "How to use",
   "Neden belge?": "Why documents?",
   "Net ciro": "Net sales",
+  "Net {tutar} TL": "Net TRY {tutar}",
+  "{n} satır okunamadı": "{n} rows could not be read",
   "Net ciro (KDV hariç)": "Net sales (excl. VAT)",
   "Net ciro / kiralanan net m², ay başına": "Net sales / net leased m², per month",
   "Net m²": "Net m²",

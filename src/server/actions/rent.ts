@@ -6,9 +6,10 @@ import { accruals, erpBatches, malls } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
-import { freezePenalties } from "@/server/services/penalty";
-import { AUDIT_CALCULATION_VERSION, lockAccrualYear, recalcPeriod, reverseAccrual, syncYearEndAccrual } from "@/server/services/accruals";
-import { batchRef, batchTotal, buildErpCsv, ERP_STATUS_LABELS, sha256 } from "@/server/services/erp";
+import { freezePenalties, previewPenalties } from "@/server/services/penalty";
+import { AUDIT_CALCULATION_VERSION, lockAccrualYear, recalcPeriod, reverseAccrual, syncMonthlyAccrual, syncYearEndAccrual } from "@/server/services/accruals";
+import { approvalFingerprint } from "@/server/services/approval-check";
+import { batchRef, batchTotal, buildErpCsv, ERP_STATUS_LABELS, partialRejection, sha256 } from "@/server/services/erp";
 import { getAccruals, ACCRUAL_KINDS, type AccrualKind } from "@/server/queries/rent";
 import { todayIstanbul } from "@/lib/dates";
 import { formatMonth, formatTL } from "@/lib/format";
@@ -32,6 +33,7 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
   const expected = formData.get("expected") ? Number(formData.get("expected")) : null;
   // Ekranda görülen faturalanacak toplam: arada bir taslak değiştiyse adet aynı kalsa da onay durur (F11).
   const expectedTotal = formData.get("expectedTotal") ? Number(formData.get("expectedTotal")) : null;
+  const expectedHash = String(formData.get("expectedHash") ?? "").trim();
   const res = await withScope(user.scope, async (tx) => {
     const where = and(
       eq(accruals.status, "taslak"),
@@ -51,7 +53,7 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
     }
     for (const { leaseId, year } of years.values()) await lockAccrualYear(tx, leaseId, year);
     const refreshError = { error: "Tahakkuk veya mahsup değişti. Sayfayı yenileyip tutarı yeniden kontrol edin." };
-    const approvedIds: number[] = [];
+    const approvedRows: (typeof candidates)[number][] = [];
     for (const candidate of candidates) {
       const [a] = await tx.select().from(accruals).where(and(where, eq(accruals.id, candidate.id))).for("update");
       if (!a) return refreshError;
@@ -59,7 +61,17 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
         if (id) return { error: "Bu denetim farkı eski hesapla üretildi. Mutabakat veya vaka kaydından yeniden hesaplayın." };
         continue;
       }
-      const [parent] = a.refAccrualId ? await tx.select({ kind: accruals.kind }).from(accruals).where(eq(accruals.id, a.refAccrualId)) : [];
+      const [parent] = a.refAccrualId
+        ? await tx.select({ kind: accruals.kind, status: accruals.status, additionalRent: accruals.additionalRent }).from(accruals).where(eq(accruals.id, a.refAccrualId))
+        : [];
+      if (a.origin === "ters_kayit") {
+        // Ters kayıt özgün kaydın tam tersidir ve özgün kayıt hâlâ onaylı ya da aktarılmış olmalıdır (B01).
+        const matches = parent && (parent.status === "onaylandi" || parent.status === "aktarildi") && Math.abs(a.additionalRent + parent.additionalRent) < 0.005;
+        if (!matches) {
+          if (id) return { error: `Ters kayıt #${a.id}, özgün kayıtla (#${a.refAccrualId ?? "?"}) eşleşmiyor: ters kayıt ${formatTL(a.additionalRent)}, özgün ${formatTL(parent?.additionalRent ?? 0)}. Ters kaydı reddedip yeniden açın.` };
+          continue;
+        }
+      }
       const annual = a.kind === "yil_sonu" || (a.kind === "duzeltme" && parent?.kind === "yil_sonu" && a.origin !== "ters_kayit");
       if (annual) {
         const refreshed = await syncYearEndAccrual(tx, a.leaseId, Number(a.periodStart.slice(0, 4)), { origin: "onay_kontrolu" });
@@ -70,26 +82,42 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
         const [current] = await tx.select().from(accruals).where(eq(accruals.id, a.id));
         if (current?.status !== "taslak" || current.declarationMissing || current.turnover !== candidate.turnover ||
             current.additionalRent !== candidate.additionalRent || current.alreadyInvoiced !== candidate.alreadyInvoiced) return refreshError;
+      } else if (a.kind === "duzeltme" && a.origin !== "ters_kayit" && parent?.kind === "aylik") {
+        // Bekleyen düzeltme onaydan önce güncel beyan ve ters kayıtlarla yeniden hesaplanır: arada ters kayıt açıldıysa ya da
+        // reddedildiyse fark değişir ve onay yeniden teyit ister.
+        await syncMonthlyAccrual(tx, a.leaseId, a.periodStart, { origin: "onay_kontrolu" });
+        const [current] = await tx.select().from(accruals).where(eq(accruals.id, a.id));
+        if (current?.status !== "taslak" || current.turnover !== candidate.turnover || current.additionalRent !== candidate.additionalRent) return refreshError;
       }
       if (a.declarationMissing) continue;
       if (a.additionalRent !== candidate.additionalRent || a.turnover !== candidate.turnover) return refreshError;
-      approvedIds.push(a.id);
+      approvedRows.push(a);
     }
+    const approvedIds = approvedRows.map((a) => a.id);
     if (expected != null && !id && approvedIds.length !== expected) {
       return { error: `Onaylanacak satır sayısı değişti (${expected} → ${approvedIds.length}). Sayfayı yenileyip toplamı yeniden kontrol edin.` };
     }
     if (!approvedIds.length) return { error: "Onaylanacak taslak tahakkuk yok." };
     if (expectedTotal != null && Number.isFinite(expectedTotal) && !id) {
-      const now = Math.round(candidates.filter((c) => approvedIds.includes(c.id)).reduce((s, c) => s + c.additionalRent, 0) * 100) / 100;
+      const now = Math.round(approvedRows.reduce((s, c) => s + c.additionalRent, 0) * 100) / 100;
       if (Math.abs(now - expectedTotal) > 0.01) {
         return { error: `Faturalanacak toplam değişti (${formatTL(expectedTotal)} → ${formatTL(now)}). Sayfayı yenileyip toplamı yeniden kontrol edin.` };
       }
+    }
+    // Teyit, ekranda görülen satır kümesine bağlıdır (B08): adet ve toplam aynı kalsa da satır tutarı, önceki fatura ya da
+    // geç beyan cezası değiştiyse onay durur.
+    const penalties = await previewPenalties(tx, approvedIds);
+    if (expectedHash) {
+      const now = approvalFingerprint(
+        approvedRows.map((a) => ({ id: a.id, billable: a.additionalRent, turnover: a.turnover, alreadyInvoiced: a.alreadyInvoiced, penalty: penalties.get(a.id)?.amount ?? 0 })),
+      );
+      if (now !== expectedHash) return { error: "Onay listesi ekranı açtığınızdan sonra değişti (satır, tutar ya da geç beyan cezası). Sayfayı yenileyip yeniden kontrol edin." };
     }
     const updated = await tx.update(accruals).set({ status: "onaylandi", approvedBy: user.id, approvedAt: new Date() })
       .where(and(where, inArray(accruals.id, approvedIds), eq(accruals.declarationMissing, false)))
       .returning({ id: accruals.id, additionalRent: accruals.additionalRent });
     if (!updated.length) return { error: "Onaylanacak taslak tahakkuk yok." } as ActionState;
-    const penalty = await freezePenalties(tx, updated.map((u) => u.id));
+    const penalty = await freezePenalties(tx, updated.map((u) => u.id), penalties);
     if (kind === "aylik" || kind === "duzeltme") {
       for (const { leaseId, year } of years.values()) await syncYearEndAccrual(tx, leaseId, Number(year), { origin: "aylik_mahsup" });
     }
@@ -217,31 +245,36 @@ export async function updateErpBatch(_p: ActionState, formData: FormData): Promi
   const hashCheck = String(formData.get("sha") ?? "").trim().toLowerCase();
   if (!id) return { error: "Parti bulunamadı" };
   const res = await withScope(user.scope, async (tx) => {
-    const [b] = await tx.select().from(erpBatches).where(eq(erpBatches.id, id)).limit(1);
+    // Parti satırı kilitlenir (B09): aynı partiye eşzamanlı iki karar sıraya girer, ikincisi güncel durumu görür.
+    const [b] = await tx.select().from(erpBatches).where(eq(erpBatches.id, id)).limit(1).for("update");
     if (!b) return { error: "Parti bulunamadı" } as ActionState;
     const now = new Date();
+    const changed = { error: "Parti durumu bu arada değişti. Sayfayı yenileyin." } as ActionState;
+    // Geçiş yalnız beklenen eski durumdan yapılır; durum, tahakkuk satırları ve denetim izi aynı işlemde tamamlanır.
+    const move = (from: string, set: Partial<typeof erpBatches.$inferInsert>) =>
+      tx.update(erpBatches).set(set).where(and(eq(erpBatches.id, id), eq(erpBatches.status, from))).returning({ id: erpBatches.id });
     if (step === "iletildi") {
       if (b.status !== "hazir") return { error: `Parti zaten "${ERP_STATUS_LABELS[b.status]}" durumunda.` } as ActionState;
       if (formData.get("teyit") !== "on") return { error: "Dosyanın ERP'ye yüklendiğini işaretleyin." } as ActionState;
       if (hashCheck && !b.sha256.startsWith(hashCheck)) return { error: "Dosya özeti bu partiyle eşleşmiyor: ERP'ye yüklenen dosya farklı olabilir." } as ActionState;
-      await tx.update(erpBatches).set({ status: "iletildi", sentBy: user.id, sentAt: now, note }).where(eq(erpBatches.id, id));
+      if (!(await move("hazir", { status: "iletildi", sentBy: user.id, sentAt: now, note })).length) return changed;
       await tx.update(accruals).set({ status: "aktarildi", exportedAt: now, erpRef: b.ref }).where(and(eq(accruals.erpBatchId, id), eq(accruals.status, "onaylandi")));
     } else if (step === "kabul" || step === "kismi" || step === "ret") {
       if (b.status !== "iletildi") return { error: "Önce partiyi \"ERP'ye iletildi\" olarak işaretleyin." } as ActionState;
       if (step !== "ret" && !receiverRef) return { error: "ERP'deki fiş / işlem numarasını yazın." } as ActionState;
       // Kısmi kabulde reddedilen satırlar tahakkuk numarasıyla yazılır (virgüllü). Bu satırlar partiden çıkar, yeniden partilenebilir.
-      const rejected =
-        step === "ret"
-          ? b.accrualIds
-          : step === "kismi"
-            ? String(formData.get("rejected") ?? "").split(/[^0-9]+/).map(Number).filter((x) => b.accrualIds.includes(x))
-            : [];
-      if (step === "kismi" && !rejected.length) return { error: "Reddedilen satırların tahakkuk numaralarını yazın (dosyadaki tahakkuk_no sütunu)." } as ActionState;
-      await tx.update(erpBatches).set({ status: step, receiverRef, rejectedIds: rejected.length ? rejected : null, decidedBy: user.id, decidedAt: now, note: note ?? b.note }).where(eq(erpBatches.id, id));
+      let rejected: number[] = [];
+      if (step === "ret") rejected = b.accrualIds;
+      else if (step === "kismi") {
+        const parsed = partialRejection(String(formData.get("rejected") ?? ""), b.accrualIds);
+        if ("error" in parsed) return { error: parsed.error } as ActionState;
+        rejected = parsed.ids;
+      }
+      if (!(await move("iletildi", { status: step, receiverRef, rejectedIds: rejected.length ? rejected : null, decidedBy: user.id, decidedAt: now, note: note ?? b.note })).length) return changed;
       if (rejected.length) await tx.update(accruals).set({ status: "onaylandi", erpBatchId: null, erpRef: null, exportedAt: null }).where(and(inArray(accruals.id, rejected), eq(accruals.erpBatchId, id)));
     } else if (step === "iptal") {
       if (b.status !== "hazir") return { error: "Yalnız henüz iletilmemiş parti iptal edilir." } as ActionState;
-      await tx.update(erpBatches).set({ status: "iptal", decidedBy: user.id, decidedAt: now, note }).where(eq(erpBatches.id, id));
+      if (!(await move("hazir", { status: "iptal", decidedBy: user.id, decidedAt: now, note })).length) return changed;
       await tx.update(accruals).set({ erpBatchId: null }).where(eq(accruals.erpBatchId, id));
     } else return { error: "Geçersiz adım" } as ActionState;
     await audit(tx, user, { action: `erp.${step}`, entity: "erp_batches", entityId: b.ref, mallId: b.mallId, after: { alici: receiverRef, not: note }, reason: note });

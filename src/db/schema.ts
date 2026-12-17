@@ -975,6 +975,8 @@ export const bankLines = pgTable(
     unitId: integer("unit_id").notNull(),
     documentId: integer("document_id").notNull().references(() => auditDocuments.id),
     transactionRef: text("transaction_ref"),
+    /** Hesap izi (son 4 hane + özet, açık numara tutulmaz); bkz. domain/reconciliation/bank accountRefOf. */
+    accountRef: text("account_ref"),
     bank: text("bank"),
     txnDate: day("txn_date").notNull(),
     valueDate: day("value_date").notNull(),

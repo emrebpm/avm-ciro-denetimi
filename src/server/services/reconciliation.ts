@@ -6,7 +6,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { eachDay, eachMonth, monthEnd } from "@/lib/dates";
-import { distinctStatementLines, reconcileCash, reconcilePos, type BankLine, type ZDay } from "@/domain/reconciliation/bank";
+import { dedupeStatementLines, reconcileCash, reconcilePos, type BankLine, type ZDay } from "@/domain/reconciliation/bank";
 import { recalculate, type Basis, type MonthBank, type MonthDeclared, type MonthZ } from "@/domain/reconciliation/recalc";
 import type { AuditDoc, DocKind } from "@/domain/reconciliation/documents";
 import type { ReceiptAnalysis } from "@/domain/reconciliation/receipts";
@@ -119,7 +119,10 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
     .innerJoin(s.auditDocuments, eq(s.bankLines.documentId, s.auditDocuments.id))
     .where(and(eq(s.auditDocuments.leaseId, unit.leaseId), eq(s.bankLines.tenantId, unit.tenantId), gte(s.bankLines.txnDate, start), lte(s.bankLines.txnDate, end)))
     .orderBy(asc(s.bankLines.documentId), asc(s.bankLines.id));
-  const lines = distinctStatementLines(lineRows.map(({ line }) => ({ ...line, kind: line.kind as BankLine["kind"] })));
+  // Tekrar eden hareketler hesap bağlamında bir kez sayılır; hesap kimliği olmayan eşleşmeler ekranda ayrıca gösterilir (B04).
+  const deduped = dedupeStatementLines(lineRows.map(({ line }) => ({ ...line, kind: line.kind as BankLine["kind"] })));
+  const lines = deduped.lines;
+  const bankDuplicates = { duplicates: deduped.duplicates, ambiguous: deduped.ambiguous, ambiguousAmount: deduped.ambiguousAmount };
   const pos = reconcilePos(lines, zDays, { ownTaxNo: unit.taxNo, onlyZDays: true });
   const cash = reconcileCash(lines, zDays);
   const bank = new Map<string, MonthBank>();
@@ -147,7 +150,7 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
   }
 
   const result = recalculate({ months: months.filter((m) => m <= end), declared, z, docs, bank, receiptFlags, structuring, vatRate, definition: unit.definition, termsFor: unit.termsFor, basis: opts.basis });
-  return { unit, months, vatRate, docs: docRows, lines, pos, cash, receiptDocs, result };
+  return { unit, months, vatRate, docs: docRows, lines, bankDuplicates, pos, cash, receiptDocs, result };
 }
 
 /** Kesin bulgular R33'e, güçlü bulgular R34'e gider (zayıf bulgular yalnız mutabakat ekranında kalır). */

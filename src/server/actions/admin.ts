@@ -76,6 +76,21 @@ const userSchema = z.object({
   mallId: z.string().optional(),
 });
 
+/**
+ * Yöneticinin AVM kısıtı: null ise kuruluşun tüm AVM'leri. Kısıtlı yönetici kendisinden geniş kapsamlı kullanıcı açamaz,
+ * kapsamı kendi AVM'lerini aşan kullanıcının şifresini sıfırlayamaz, onu devre dışı bırakamaz.
+ */
+async function adminMallLimit(tx: Tx, adminId: number): Promise<number[] | null> {
+  const [me] = await tx.select({ mallIds: users.mallIds }).from(users).where(eq(users.id, adminId)).limit(1);
+  return me?.mallIds?.length ? me.mallIds : null;
+}
+
+/** Hedef kullanıcı bu yöneticinin kapsamında mı (kısıtsız yönetici herkesi yönetir). */
+function withinAdmin(limit: number[] | null, target: { mallIds: number[] | null }) {
+  if (!limit) return true;
+  return !!target.mallIds?.length && target.mallIds.every((m) => limit.includes(m));
+}
+
 /** Kullanıcı oluşturur; geçici şifre bir kez gösterilir. Kiracı rolleri bir kiracıya bağlanmalıdır. */
 export async function createUser(_p: AdminState, formData: FormData): Promise<AdminState> {
   const admin = await requirePermission("kullanici.yonet");
@@ -93,6 +108,9 @@ export async function createUser(_p: AdminState, formData: FormData): Promise<Ad
   return withScope(admin.scope, async (tx) => {
     const [exists] = await tx.select({ id: users.id }).from(users).where(eq(users.email, v.email)).limit(1);
     if (exists) return { error: "Bu e-posta ile kullanıcı var" };
+    // AVM'ye kısıtlı yönetici "Tüm AVM'ler" kapsamı veremez: kapsam kendi AVM'leriyle sınırlanır.
+    const limit = await adminMallLimit(tx, admin.id);
+    if (limit && !mallIds) mallIds = limit;
     if (storeRole) {
       const check = await tenantUnits(tx, v.tenantId!, unitIds, admin.mallIds);
       if ("error" in check) return check;
@@ -126,6 +144,8 @@ export async function setUserUnits(_p: AdminState, formData: FormData): Promise<
   return withScope(admin.scope, async (tx) => {
     const [u] = await tx.select({ id: users.id, role: users.role, tenantId: users.tenantId, unitIds: users.unitIds, email: users.email }).from(users).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).limit(1);
     if (!u || u.role !== "kiraci_magaza" || !u.tenantId) return { error: "Yalnız mağaza kullanıcısına mağaza atanır" };
+    const [t] = await tx.select({ mallIds: users.mallIds }).from(users).where(eq(users.id, id)).limit(1);
+    if (!withinAdmin(await adminMallLimit(tx, admin.id), { mallIds: t?.mallIds ?? null })) return { error: "Bu kullanıcının kapsamı AVM yetkinizi aşıyor" };
     const check = await tenantUnits(tx, u.tenantId, unitIds, admin.mallIds);
     if ("error" in check) return check;
     await tx.update(users).set({ unitIds, mallIds: check.mallIds }).where(eq(users.id, id));
@@ -142,6 +162,8 @@ export async function setUserActive(formData: FormData) {
   const active = formData.get("active") === "1";
   if (id === admin.id) return;
   await withScope(admin.scope, async (tx) => {
+    const [t] = await tx.select({ mallIds: users.mallIds }).from(users).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).limit(1);
+    if (!t || !withinAdmin(await adminMallLimit(tx, admin.id), t)) return;
     const [u] = await tx.update(users).set({ isActive: active }).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).returning({ id: users.id, email: users.email });
     if (u) {
       if (!active) await tx.execute(sql`delete from sessions where user_id = ${id}`);
@@ -158,6 +180,9 @@ export async function resetUserPassword(_p: AdminState, formData: FormData): Pro
   if (id === admin.id) return { error: "Kendi şifrenizi Hesabım sayfasından değiştirin" };
   const password = `Gc-${randomBytes(6).toString("base64url")}!`;
   return withScope(admin.scope, async (tx) => {
+    const [t] = await tx.select({ mallIds: users.mallIds }).from(users).where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`).limit(1);
+    if (!t) return { error: "Kullanıcı bulunamadı" };
+    if (!withinAdmin(await adminMallLimit(tx, admin.id), t)) return { error: "Bu kullanıcının kapsamı AVM yetkinizi aşıyor; şifresini kuruluşun tüm AVM'lerine yetkili yönetici sıfırlar" };
     const [u] = await tx
       .update(users)
       .set({ passwordHash: await bcrypt.hash(password, 10) })

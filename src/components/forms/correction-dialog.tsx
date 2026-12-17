@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useKeepForm } from "./use-keep-form";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertOctagon, CheckCircle2, X } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -30,7 +32,7 @@ const fmt = (n: number, int = false) => n.toLocaleString("tr-TR", { minimumFract
  */
 export function CorrectionDialog({ action, target, variant = "link" }: { action: (s: PortalState, f: FormData) => Promise<PortalState>; target: CorrectionTarget; variant?: "link" | "button" }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState(action, {});
+  const { state, onSubmit, pending, ref } = useKeepForm(action, {} as PortalState);
   const initial = useMemo(() => Object.fromEntries(F.map(([k, , src]) => [k, fmt(target[src], k === "fisAdedi")])) as Record<Key, string>, [target]);
   const [v, setV] = useState(initial);
   useEffect(() => {
@@ -76,10 +78,11 @@ export function CorrectionDialog({ action, target, variant = "link" }: { action:
       >
         Düzeltme iste
       </button>
-      {open ? (
+      {/* Diyalog body'ye taşınır: beyan formunun içinden açıldığında iç içe form olmaz (iç form gönderilemezdi). */}
+      {open ? createPortal(
         <div className="fixed inset-0 z-50 flex justify-end font-normal whitespace-normal" role="dialog" aria-modal="true" aria-label={`Düzeltme talebi: ${target.label}`}>
           <button type="button" aria-label="Kapat" className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />
-          <form action={formAction} className="relative flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-line bg-surface text-left shadow-[var(--shadow-pop)]">
+          <form ref={ref} onSubmit={onSubmit} className="relative flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-line bg-surface text-left shadow-[var(--shadow-pop)]">
             <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
               <div>
                 <h2 className="text-[15px] font-semibold text-ink">Düzeltme talebi</h2>
@@ -153,7 +156,8 @@ export function CorrectionDialog({ action, target, variant = "link" }: { action:
               <span className="ml-auto text-[11.5px] text-ink-3">{calc.changed === 0 ? "Değişiklik yok" : `${calc.changed} alan değişti`}</span>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

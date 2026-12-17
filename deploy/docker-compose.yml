@@ -7,7 +7,8 @@ name: avm-ciro-denetimi
 x-ortam: &ortam
   DATABASE_OWNER_URL: postgres://avm_owner:${AVM_OWNER_PASSWORD:?AVM_OWNER_PASSWORD gerekli}@db:5432/avm_ciro
   AVM_APP_PASSWORD: ${AVM_APP_PASSWORD:?AVM_APP_PASSWORD gerekli}
-  DEMO_MODE: ${DEMO_MODE:-true}
+  # Varsayılan false: gerçek kurulum. true yalnız tanıtım ortamı içindir (demo verisi yüklenir, her gece sıfırlanır).
+  DEMO_MODE: ${DEMO_MODE:-false}
   DEMO_TODAY: ${DEMO_TODAY:-}
   DEMO_API_KEY: ${DEMO_API_KEY:-}
   PRIVILEGED_IDLE_MINUTES: ${PRIVILEGED_IDLE_MINUTES:-15}

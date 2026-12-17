@@ -10,7 +10,8 @@ Platform Railway'de çalışır (Hobby planı, EU West / Amsterdam). Canlı adre
   (`scripts/hazirla.ts`), sonra `next start` ile web sunucusunu açar.
 - Hazırlık her açılışta güvenle çalışır ve veriyi silmez:
   1. `avm_app` rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
-  2. Veritabanı boşsa ve `DEMO_MODE=true` ise demo verisini yükler; doluysa yalnız yeni göçleri uygular.
+  2. Veritabanı boşsa ve `DEMO_MODE=true` ise demo verisini yükler; doluysa yalnız yeni göçleri uygular. Demo verisi yalnız
+     boş ya da demo kaydı (`demo_meta`) olan veritabanında yeniden üretilir; gerçek veri `DEMO_MODE=true` ile de silinmez.
 - Sağlık denetimi: `/api/v1/saglik`.
 
 ## Railway ayarları
@@ -22,7 +23,7 @@ Servis değişkenleri:
 | Değişken | Değer |
 | --- | --- |
 | `DATABASE_OWNER_URL` | `${{Postgres.DATABASE_URL}}` (Railway'in kendi referansı) |
-| `DEMO_MODE` | `true` (giriş ekranında demo hesapları görünür; gerçek müşteri verisinde `false`) |
+| `DEMO_MODE` | Yalnız demo serviste `true` (demo verisi yüklenir, gece sıfırlanır, giriş ekranında demo hesapları görünür); gerçek müşteri verisinde `false` |
 | `DEMO_TODAY` | Tanımsız: demo verisi her gece o günün tarihine göre yeniden üretilir. Bir tarihe sabitlemek için `2026-12-16` gibi bir değer verin. |
 | `DATABASE_POOL_SIZE` | `8` |
 | `TZ` | `Europe/Istanbul` |

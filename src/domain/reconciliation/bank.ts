@@ -78,7 +78,8 @@ export function classify(description: string, amount: number): BankLineKind {
 export function parseAmount(raw: string): number {
   let s = raw.trim().replace(/\s|TL|₺|TRY/gi, "");
   if (!s) return NaN;
-  const neg = /^-|\($/.test(s) || /^\(.*\)$/.test(s);
+  // Eksi başta ("-1.234,56"), sonda ("1.234,56-", bazı banka dökümleri) ya da parantez içinde olabilir.
+  const neg = /^-|-$/.test(s) || /^\(.*\)$/.test(s);
   s = s.replace(/[()+-]/g, "");
   if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
   else if (s.includes(",")) s = s.replace(",", ".");
@@ -176,6 +177,18 @@ export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {})
 }
 
 /**
+ * MT940 işlem tarihi (MMDD) valörün yılını taşımaz: valör yeni yıla geçmişse (31.12 işlem, 02.01 valör) işlem bir önceki
+ * yıla aittir; tersi (işlem ocak, valör aralık) olağan değildir ama simetrik ele alınır.
+ */
+export function entryDate(valueDate: string, mmdd: string): string {
+  const year = Number(valueDate.slice(0, 4));
+  const vMonth = Number(valueDate.slice(5, 7));
+  const eMonth = Number(mmdd.slice(0, 2));
+  const y = eMonth - vMonth > 6 ? year - 1 : vMonth - eMonth > 6 ? year + 1 : year;
+  return `${y}-${mmdd.slice(0, 2)}-${mmdd.slice(2, 4)}`;
+}
+
+/**
  * MT940: :61: satırı YYMMDD[MMDD]C|D[RC]tutar…, :86: açıklama. İşlem tarihi yoksa valörden
  * `valueLagDays` gün geri gidilir. Açıklamadaki "VKN 1234567890" ve "TERM T123" kalıpları okunur.
  */
@@ -186,7 +199,7 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
   let pending: { value: string; entry: string | null; amount: number; transactionRef: string | null } | null = null;
   const flush = (desc: string) => {
     if (!pending) return;
-    const txn = pending.entry ? `${pending.value.slice(0, 4)}-${pending.entry.slice(0, 2)}-${pending.entry.slice(2, 4)}` : addDays(pending.value, -(opts.valueLagDays ?? 1));
+    const txn = pending.entry ? entryDate(pending.value, pending.entry) : addDays(pending.value, -(opts.valueLagDays ?? 1));
     const vkn = desc.match(/VKN[:\s]*(\d{10,11})/i)?.[1] ?? null;
     const term = desc.match(/TERM(?:INAL)?[:\s]*([A-Z0-9]{2,})/i)?.[1] ?? null;
     const commission = Math.abs(parseAmount(desc.match(/KOM(?:ISYON)?[:\s]*([\d.,]+)/i)?.[1] ?? "0") || 0);
@@ -224,13 +237,14 @@ export function parseBankFile(text: string, opts: { valueLagDays?: number } = {}
 
 export type ZDay = { date: string; card: number; cash: number; other: number };
 
-export type PosDay = { date: string; zCard: number; bankGross: number; diff: number; covered: boolean };
+/** `unmatched`: valör penceresindeki Z kartıyla açıklanamayan banka tutarı (fazla sayılan kısım). */
+export type PosDay = { date: string; zCard: number; bankGross: number; diff: number; covered: boolean; unmatched: number };
 
 /**
  * Gün gün POS mutabakatı (Z kart satışı KDV dahil, banka brüt = tahsilat + komisyon). `onlyZDays`: Z raporu olmayan günlerin tahsilatı fazla sayılmaz (beyan o günleri zaten kapsar;
  * Z'si eksik gün "Z'de olmayan satış" kanıtı değildir), ayda `uncovered` olarak ayrıca gösterilir.
  */
-export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: number; ownTaxNo?: string; onlyZDays?: boolean } = {}) {
+export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: number; ownTaxNo?: string; onlyZDays?: boolean; windowDays?: number } = {}) {
   const bank = new Map<string, number>();
   const foreign = new Map<string, { amount: number; days: Set<string>; terminals: Set<string> }>();
   const own = (opts.ownTaxNo ?? "").replace(/\D/g, "");
@@ -251,14 +265,33 @@ export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: n
   const zMap = new Map(z.map((d) => [d.date, d]));
   const dates = [...new Set([...bank.keys()])].sort();
   const tol = opts.tolerance ?? 0.01;
+  // Valör kayması (F1): kartlı satış bankaya birkaç gün sonra (hafta sonu, ay sonu) yansıyabilir. Her banka tutarı önce son
+  // `windowDays` gündeki karşılanmamış Z kartını tüketir; yalnız açıklanamayan kalan fazla sayılır. Ay sınırını da aşar.
+  const window = opts.windowDays ?? 3;
+  const pending: { date: string; left: number }[] = [];
+  const unmatched = new Map<string, number>();
+  for (const d of [...new Set([...bank.keys(), ...zMap.keys()])].sort()) {
+    const zc = zMap.get(d)?.card ?? 0;
+    if (zc > 0) pending.push({ date: d, left: zc });
+    const earliest = addDays(d, -window);
+    while (pending.length && (pending[0].date < earliest || pending[0].left <= 0.005)) pending.shift();
+    let b = bank.get(d) ?? 0;
+    for (const p of pending) {
+      if (b <= 0) break;
+      const take = Math.min(p.left, b);
+      p.left -= take;
+      b -= take;
+    }
+    if (bank.has(d)) unmatched.set(d, b);
+  }
   const days: PosDay[] = dates.map((d) => {
     const zd = zMap.get(d);
     const zc = zd?.card ?? 0;
     const b = bank.get(d) ?? 0;
-    return { date: d, zCard: r2(zc), bankGross: r2(b), diff: r2(b - zc), covered: !!zd };
+    return { date: d, zCard: r2(zc), bankGross: r2(b), diff: r2(b - zc), covered: !!zd, unmatched: r2(unmatched.get(d) ?? 0) };
   });
   const counted = (d: PosDay) => !opts.onlyZDays || d.covered;
-  const isOver = (d: PosDay) => counted(d) && d.diff > Math.max(50, d.zCard * tol);
+  const isOver = (d: PosDay) => counted(d) && d.unmatched > Math.max(50, d.bankGross * tol);
   const over = days.filter(isOver);
   const byMonth = new Map<string, { zCard: number; bank: number; over: number; days: number; uncovered: number }>();
   for (const d of days) {
@@ -267,14 +300,14 @@ export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: n
     v.zCard += d.zCard;
     v.bank += d.bankGross;
     v.days++;
-    if (isOver(d)) v.over += d.diff;
+    if (isOver(d)) v.over += d.unmatched;
     if (!counted(d)) v.uncovered += d.bankGross;
     byMonth.set(k, v);
   }
   return {
     days,
     overDays: over.length,
-    overAmount: r2(over.reduce((s, d) => s + d.diff, 0)),
+    overAmount: r2(over.reduce((s, d) => s + d.unmatched, 0)),
     months: [...byMonth].map(([month, v]) => ({ month, zCard: r2(v.zCard), bank: r2(v.bank), over: r2(v.over), days: v.days, uncovered: r2(v.uncovered) })),
     foreign: [...foreign].map(([taxNo, f]) => ({ taxNo, amount: r2(f.amount), days: f.days.size, terminals: [...f.terminals] })),
   };

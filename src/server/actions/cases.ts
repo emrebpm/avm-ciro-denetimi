@@ -16,6 +16,7 @@ import { parseAmount } from "@/lib/number";
 import { formatMonth, formatTL } from "@/lib/format";
 import { documentedGap, openCaseTx, requestDocumentsTx } from "@/server/services/cases";
 import { AccrualBasisError, auditDifferenceByMonth, reverseAccrual, writeAuditDifference } from "@/server/services/accruals";
+import { rows } from "@/server/queries/common";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -192,6 +193,16 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
       }
       additionalRent = round2(additionalRent);
     }
+    // Vaka aylarındaki vakasız mutabakat taslakları karara uyar (F4): vaka üstlenmediyse iptal edilir, "doğrulanmadı"
+    // kararından sonra mutabakat taslağı toplu onayla faturalanamaz. Mutabakat yeniden çalışsa da kapalı vakanın ayına yazmaz.
+    const dropped = await rows<{ id: number }>(
+      tx,
+      sql`update accruals set status = 'iptal', cancelled_by = ${user.id}, cancelled_at = now(),
+                 note = ${`Vaka #${caseId} kararı (${decision === "dogrulanmadi" ? "doğrulanmadı" : "vaka tutarı esas"}) mutabakat taslağının yerine geçti.`}
+          where lease_id = ${c.leaseId} and kind = 'denetim_farki' and status = 'taslak' and case_id is null
+            and period_start >= ${c.month} and period_start <= ${monthTo} returning id`,
+    );
+    const droppedCount = dropped.length;
     const sameHands = c.openedBy === user.id && additionalRent > 0;
     await tx.update(cases).set({ status: "kapandi", decision, decisionNote: note, additionalTurnover, additionalRent, closedAt: new Date() }).where(eq(cases.id, caseId));
     // Karar bekleyen belge taleplerini kapatır: kiracının talepler listesinde "Bekleniyor" olarak kalmaz.
@@ -203,7 +214,7 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
       : null;
     await tx.insert(caseEvents).values({
       caseId, mallId: c.mallId, tenantId: c.tenantId, kind: "karar", body: basis ? `${note}\nDayanak: ${basis}` : note,
-      data: { decision, additionalTurnover, additionalRent, basis, belgeliFark: doc?.gap ?? null, belgeliDayanak: doc?.basis ?? null, tahakkuk: accrualNote, ayniKisi: sameHands, asimTeyidi: formData.get("teyitAsim") === "on" },
+      data: { decision, additionalTurnover, additionalRent, basis, belgeliFark: doc?.gap ?? null, belgeliDayanak: doc?.basis ?? null, tahakkuk: accrualNote, iptalEdilenMutabakatTaslagi: droppedCount, ayniKisi: sameHands, asimTeyidi: formData.get("teyitAsim") === "on" },
       createdBy: user.id,
     });
     await audit(tx, user, { action: "vaka.karar", entity: "cases", entityId: caseId, mallId: c.mallId, before: { status: c.status }, after: { decision, additionalTurnover, additionalRent, dayanak: basis, belgeliFark: doc?.gap ?? null, tahakkuk: accrualNote } });
@@ -211,7 +222,7 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
     msg =
       additionalRent > 0
         ? `Vaka kapandı. ${formatTL(writes.reduce((s, w) => s + w.amount, 0))} ek ciro kirası taslak tahakkuk olarak finans onayına gönderildi${covered ? ` (${covered} ay mevcut tahakkukla karşılandı, ikinci kez yazılmadı)` : ""}.${sameHands ? " Vakayı açan ve karar veren aynı kişi: finans onayı ikinci kontroldür." : ""}`
-        : "Vaka kapandı.";
+        : `Vaka kapandı.${droppedCount ? ` Aynı aylardaki ${droppedCount} mutabakat taslağı iptal edildi.` : ""}`;
   });
   revalidatePath(`/vakalar/${caseId}`);
   revalidatePath("/ciro-kirasi");

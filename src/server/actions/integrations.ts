@@ -15,10 +15,13 @@ export type SimState = { ok?: boolean; error?: string; message?: string };
 
 /**
  * Entegrasyon simülatörü: seçilen cihaz için, API ile aynı servis katmanından geçen bir Z raporu
- * veya POS gün sonu üretir. Tutar, mağazanın son aylık beyanının günlük ortalamasından ±%3 sapmayla türetilir (demo amaçlı).
+ * veya POS gün sonu üretir. Tutar, mağazanın son aylık beyanının günlük ortalamasından ±%3 sapmayla türetilir.
+ * Yalnız DEMO_MODE=true iken çalışır; ekranda da yalnız demoda görünür.
  */
 export async function simulateDevice(_p: SimState, formData: FormData): Promise<SimState> {
   const user = await requirePermission("entegrasyon.yonet");
+  // Yalnız demo: gerçek ortamda uydurma Z/POS kaydı, beyanı "doğrulayan" sahte belge olur ve cihazın gerçek raporunu 409'a düşürür.
+  if (process.env.DEMO_MODE !== "true") return { error: "Cihaz simülatörü yalnız demo ortamında çalışır." };
   const deviceId = toId(formData.get("deviceId")) ?? 0;
   const date = String(formData.get("date") ?? addDays(todayIstanbul(), -1));
   return withScope(user.scope, async (tx) => {

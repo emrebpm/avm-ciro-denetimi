@@ -5,8 +5,9 @@
  *   1. avm_app rolünü oluşturur ya da şifresini günceller (tablo sahibi değil, RLS'yi aşamaz).
  *   2. Veritabanı boşsa: DEMO_MODE=true ise demo verisini yükler (scripts/seed), değilse göçleri ve referans
  *      verisini (kategori, kural kataloğu, ulusal takvim: scripts/referans.ts) uygular; ilk yönetici /kurulum'dan açılır.
- *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. Demo modunda eski günlük beyan şeması bulunursa
- *      ya da kayıtlı demo sürümü scripts/seed/version.ts'den farklıysa demo verisi yeniden üretilir.
+ *   3. Veritabanı doluysa: yalnız yeni göçleri uygular. Demo modunda kayıtlı demo sürümü scripts/seed/version.ts'den
+ *      farklıysa demo verisi yeniden üretilir; bu yalnız demo_meta kayıtlı (ya da boş) veritabanında olur.
+ *      Gerçek veri bulunan veritabanı DEMO_MODE=true verilse bile silinmez (scripts/seed/guard.ts).
  *
  * Kullanım: npm run db:hazirla   (DATABASE_OWNER_URL yeter; avm_app şifresi src/db/url.ts kurallarıyla bulunur)
  */
@@ -18,6 +19,7 @@ import postgres from "postgres";
 import { APP_ROLE, appRolePassword } from "../src/db/url";
 import { DEMO_DATA_VERSION } from "./seed/version";
 import { ensureReferenceData } from "./referans";
+import { demoWipeAllowed } from "./seed/guard";
 
 async function ensureAppRole(sql: postgres.Sql, password: string) {
   const [role] = await sql<{ rolsuper: boolean; rolbypassrls: boolean }[]>`
@@ -57,14 +59,19 @@ async function main() {
     await ensureAppRole(sql, password);
     const [{ ready, periodic }] = await sql<{ ready: boolean; periodic: boolean }[]>`
       select to_regclass('public.organizations') is not null as ready, to_regclass('public.declarations') is not null as periodic`;
-    if (!ready && process.env.DEMO_MODE === "true") {
-      seed = true;
-    } else if (ready && !periodic && process.env.DEMO_MODE === "true") {
-      // Demo veritabanı günlük beyan dönemine ait: dönemsel beyan modeline geçişte demo verisi yeniden üretilir.
-      console.log("• Demo veritabanı eski (günlük beyan) şemada: demo verisi dönemsel beyanlarla yeniden üretilecek.");
-      seed = true;
-    } else if (ready && process.env.DEMO_MODE === "true" && (await demoVersion(sql)) !== DEMO_DATA_VERSION) {
-      console.log(`• Demo verisi sürümü değişti (${DEMO_DATA_VERSION}): demo verisi yeniden üretilecek.`);
+    // Demo verisi yüklemek şemayı sıfırlar: yalnız boş ya da demo_meta kayıtlı veritabanında (scripts/seed/guard.ts).
+    const wantSeed =
+      process.env.DEMO_MODE === "true" && (!ready || !periodic || (await demoVersion(sql)) !== DEMO_DATA_VERSION);
+    const wipe = wantSeed ? await demoWipeAllowed(sql) : null;
+    if (wipe && !wipe.ok) console.error(`• UYARI: demo verisi yüklenmedi. ${wipe.reason}`);
+    if (wipe?.ok) {
+      console.log(
+        !ready
+          ? "• Boş veritabanına demo verisi yüklenecek."
+          : !periodic
+            ? "• Demo veritabanı eski (günlük beyan) şemada: demo verisi dönemsel beyanlarla yeniden üretilecek."
+            : `• Demo verisi sürümü değişti (${DEMO_DATA_VERSION}): demo verisi yeniden üretilecek (${wipe.reason}).`,
+      );
       seed = true;
     } else {
       await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });

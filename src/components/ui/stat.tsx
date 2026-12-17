@@ -34,7 +34,7 @@ export function Stat({
   explain?: ReactNode;
   /** Eski çağrılarla uyum için kabul edilir; göstergelerde ikon kullanılmaz. */
   icon?: ReactNode;
-  tone?: "alarm";
+  tone?: "alarm" | "warn";
 }) {
   const hasDelta = delta != null && Number.isFinite(delta);
   const good = hasDelta && (delta! >= 0) === upIsGood;
@@ -44,7 +44,7 @@ export function Stat({
         {tx(label)}
         {explain}
       </p>
-      <p className={cn("num mt-0.5 text-[20px] leading-tight font-semibold", tone === "alarm" ? "text-critical" : "text-ink")}>{value}</p>
+      <p className={cn("num mt-0.5 text-[20px] leading-tight font-semibold", tone === "alarm" ? "text-critical" : tone === "warn" ? "text-warn" : "text-ink")}>{value}</p>
       {hasDelta || deltaLabel || hint ? (
         <p className="mt-0.5 text-[12px] leading-snug text-ink-3">
           {hasDelta ? (

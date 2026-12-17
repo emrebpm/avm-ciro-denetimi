@@ -30,6 +30,8 @@ function annualTx(opts: { monthly?: ReturnType<typeof declaration>[]; annual?: n
     }
     if (sql.includes("from declarations") && sql.includes("'yillik'")) return opts.annual == null ? [] : [declaration("2025-01-01", opts.annual)];
     if (sql.includes("sum(case when kind")) return [{ v: 110_000, pending: opts.pending ?? 0 }];
+    // Aynı yılın önceki denetim farkları (birikimli matrah ve yıl sonu mahsubu): bu senaryolarda yok.
+    if (sql.includes("from accruals a") && sql.includes("'denetim_farki'")) return [];
     if (sql.includes("from accruals") && sql.includes("'yil_sonu'")) return opts.existing ? [{ id: 42, status: "taslak" }] : [];
     if (sql.includes("insert into accruals") || sql.includes("update accruals")) {
       writes.push({ sql, params });

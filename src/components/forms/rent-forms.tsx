@@ -59,6 +59,7 @@ export function ApproveBox({ action, kind, month, mallIds, scopeLabel, totals, o
       {month ? <input type="hidden" name="month" value={month} /> : null}
       <input type="hidden" name="mallIds" value={mallIds} />
       <input type="hidden" name="expected" value={n} />
+      <input type="hidden" name="expectedTotal" value={bill.toFixed(2)} />
       <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-5">
         <div className="sm:col-span-2">
           <dt className="text-ink-3">Kapsam</dt>

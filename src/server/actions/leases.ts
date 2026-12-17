@@ -30,14 +30,17 @@ export async function addLeaseTerm(_p: ActionState, formData: FormData): Promise
   for (let i = 0; i < 3; i++) {
     const from = formData.get(`tierFrom${i}`);
     const rate = formData.get(`tierRate${i}`);
-    if (rate === null || rate === "") continue;
-    const f = Number(from ?? 0);
-    const r = Number(String(rate).replace(",", ".")) / 100;
-    if (!Number.isFinite(f) || !Number.isFinite(r) || r <= 0 || r > 0.5) return { error: `Kademe ${i + 1}: oran %0–50 aralığında olmalı` };
-    tiers.push({ from: i === 0 ? 0 : f, rate: r });
+    if (rate === null || String(rate).trim() === "") continue;
+    const f = parseAmount(String(from ?? "0")) ?? Number.NaN;
+    const r = Number(String(rate).trim().replace("%", "").replace(",", ".")) / 100;
+    if (!Number.isFinite(r) || r < 0 || r > 0.5) return { error: `Kademe ${i + 1}: oran %0–50 aralığında olmalı` };
+    if (tiers.length && (!Number.isFinite(f) || f <= 0)) return { error: `Kademe ${i + 1}: başlangıç cirosunu girin` };
+    // İlk kaydedilen kademe her zaman 0 TL'den başlar (kademe 1 boş bırakılsa da), yoksa hesap çalışmaz (F10).
+    tiers.push({ from: tiers.length === 0 ? 0 : f, rate: r });
   }
   if (!tiers.length) return { error: "En az bir ciro kirası oranı girin" };
   if (tiers.some((t, i) => i > 0 && t.from <= tiers[i - 1].from)) return { error: "Kademe başlangıçları artan sırada olmalı" };
+  if (!tiers.some((t) => t.rate > 0)) return { error: "En az bir kademenin oranı %0'dan büyük olmalı" };
   const { leaseId, validFrom, minRent, note } = parsed.data;
 
   return withScope(user.scope, async (tx) => {

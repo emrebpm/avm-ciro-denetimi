@@ -51,11 +51,14 @@ export function scoreUnitMonth(args: {
   if (hasCertain) p = Math.max(p, 0.9 + 0.09 * maxCertain);
   const probability = Math.round(p * 1000) / 10;
 
-  // Kesin bulguların farkı belgeye dayanır; istatistiksel farklar arasından en büyüğü alınır, toplanmaz.
-  const gaps = active.map((f) => f.gapAmount ?? 0).filter((g) => g > 0);
+  // Kesin bulgu varsa fark yalnız belgeye dayalı (kesin) bulgulardan alınır; model tahmini bunu büyütemez (A1). Kesin bulgu
+  // yoksa istatistiksel farklar arasından en büyüğü alınır, toplanmaz.
+  const documented = active.filter((f) => f.certainty === "kesin" && (f.gapAmount ?? 0) > 0);
+  const basisFindings = documented.length ? documented : active;
+  const gaps = basisFindings.map((f) => f.gapAmount ?? 0).filter((g) => g > 0);
   const gap = gaps.length ? Math.max(...gaps) : 0;
   // Dönem farkı gibi birden çok aya yayılan bulguda kira etkisi ay ay hesaplanmıştır (kademe her ayın kendi beyanına göre).
-  const top = active.find((f) => (f.gapAmount ?? 0) === gap && f.rentImpact != null);
+  const top = basisFindings.find((f) => (f.gapAmount ?? 0) === gap && f.rentImpact != null);
   const loss = top ? top.rentImpact! : rentLoss(args.declaredTurnover, gap, args.minRent, args.tiers);
 
   explanation.sort((a, b) => b.contribution - a.contribution);
@@ -105,7 +108,9 @@ export function pickRandomSample(
   capacity: number,
   share: number,
 ): Set<number> {
-  const k = Math.max(1, Math.round(capacity * share));
+  // Kapasite ya da pay sıfırsa örneklem yoktur (K12).
+  if (!(capacity > 0) || !(share > 0) || !candidates.length) return new Set();
+  const k = Math.min(capacity, Math.max(1, Math.round(capacity * share)));
   const top = new Set(
     [...candidates].sort((a, b) => b.priority - a.priority).slice(0, capacity - k).map((c) => c.unitId),
   );
@@ -114,16 +119,23 @@ export function pickRandomSample(
   const strata = new Map<string, number[]>();
   for (const c of pool) strata.set(c.categoryCode, [...(strata.get(c.categoryCode) ?? []), c.unitId]);
   const cats = [...strata.keys()].sort();
-  const picked = new Set<number>();
-  while (picked.size < k && cats.length) {
-    const ci = Math.floor(rnd() * cats.length);
-    const list = strata.get(cats[ci])!.filter((u) => !picked.has(u));
-    if (!list.length) {
-      cats.splice(ci, 1);
-      continue;
-    }
-    picked.add(list[Math.floor(rnd() * list.length)]);
-    cats.splice(ci, 1); // her kategoriden en fazla bir mağaza
+  // Orantılı tabakalama: her kategorinin kotası mağaza sayısıyla orantılıdır (en büyük kalan yöntemi), böylece her
+  // mağazanın seçilme olasılığı yaklaşık eşittir. Kota dolmazsa kalan yer havuzdan rastgele tamamlanır.
+  const target = Math.min(k, pool.length);
+  const raw = cats.map((c) => ({ c, q: (target * strata.get(c)!.length) / Math.max(1, pool.length), tie: rnd() }));
+  const quota = new Map(raw.map((x) => [x.c, Math.floor(x.q)]));
+  let left = target - [...quota.values()].reduce((s, v) => s + v, 0);
+  for (const x of [...raw].sort((a, b) => (b.q - Math.floor(b.q)) - (a.q - Math.floor(a.q)) || a.tie - b.tie)) {
+    if (left <= 0) break;
+    quota.set(x.c, quota.get(x.c)! + 1);
+    left--;
   }
+  const picked = new Set<number>();
+  const draw = (list: number[], n: number) => {
+    const rest = list.filter((u) => !picked.has(u));
+    for (let i = 0; i < n && rest.length; i++) picked.add(rest.splice(Math.floor(rnd() * rest.length), 1)[0]);
+  };
+  for (const c of cats) draw(strata.get(c)!, quota.get(c) ?? 0);
+  if (picked.size < target) draw(pool.map((c) => c.unitId), target - picked.size);
   return picked;
 }

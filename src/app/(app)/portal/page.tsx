@@ -23,7 +23,8 @@ import { Tx } from "@/components/ui/tx";
 
 export const metadata = { title: "Özet" };
 
-const MONTH_LETTER = ["O", "Ş", "M", "N", "M", "H", "T", "A", "E", "E", "K", "A"];
+// Üç harfli ay adı (W8): tek harf (M = Mart/Mayıs, E = Eylül/Ekim) okunamıyordu.
+const MONTH_SHORT = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 
 export default async function PortalHome() {
   const user = await requirePermission("portal.gor");
@@ -138,7 +139,7 @@ export default async function PortalHome() {
                     {u.strip.map((x) => (
                       <div key={x.month} className="flex flex-col items-center gap-1">
                         <Cell status={x.status} />
-                        <span className="text-[10px] text-ink-3" title={formatMonth(x.month)}>{MONTH_LETTER[Number(x.month.slice(5, 7)) - 1]}</span>
+                        <span className="text-[9.5px] leading-none tracking-tight text-ink-3" title={formatMonth(x.month)}>{MONTH_SHORT[Number(x.month.slice(5, 7)) - 1]}</span>
                       </div>
                     ))}
                   </div>

@@ -67,7 +67,7 @@ export function HowCalc({ topic, rows, note, className }: { topic: ExplainTopic;
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         title={t("Bu rakam nasıl hesaplandı?")}
-        className={cn("no-print inline-flex size-4 shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-brand-500", open && "text-brand-500", className)}
+        className={cn("no-print relative inline-flex size-4 shrink-0 items-center justify-center rounded-full text-ink-3 before:absolute before:-inset-1.5 before:content-[''] hover:text-brand-500", open && "text-brand-500", className)}
       >
         <CircleHelp className="size-3.5" strokeWidth={2} aria-hidden />
         <span className="sr-only">{t("Bu rakam nasıl hesaplandı?")}</span>

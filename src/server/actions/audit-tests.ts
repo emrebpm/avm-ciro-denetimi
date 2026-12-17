@@ -116,7 +116,7 @@ export async function createMysteryVisit(_s: AuditActionState, fd: FormData): Pr
       const ctx = await contextOrFail(tx, unitId, { from: visitDate });
       const ev = evaluateMysteryVisit(v, { registeredRegisters: ctx.registeredRegisters, registeredPos: ctx.registeredPos, tenantTaxNo: ctx.taxNo, tenantName: ctx.legalName });
       const fileIds: number[] = [];
-      for (const f of photos) fileIds.push((await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id }, f)).id);
+      for (const f of photos) fileIds.push((await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id, internal: true }, f)).id);
       const [row] = await tx
         .insert(fieldVisits)
         .values({ mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, leaseId: ctx.leaseId, visitDate, visitTime, data: { ...v, fotograflar: fileIds }, findings: ev.findings, score: ev.score, createdBy: user.id })
@@ -269,7 +269,7 @@ export async function addAuditDocument(_s: AuditActionState, fd: FormData): Prom
     }
     await withScope(user.scope, async (tx) => {
       const ctx = await contextOrFail(tx, unitId, { from: `${month}-01`, to: monthEnd(`${month}-01`), leaseId: toId(fd.get("leaseId")) ?? undefined, overlaps: true });
-      const fileId = files[0] ? (await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id }, files[0])).id : null;
+      const fileId = files[0] ? (await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id, internal: true }, files[0])).id : null;
       const [row] = await tx
         .insert(auditDocuments)
         .values({

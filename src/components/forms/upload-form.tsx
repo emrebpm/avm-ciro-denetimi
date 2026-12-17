@@ -1,16 +1,20 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useEffect } from "react";
+import { useKeepForm } from "./use-keep-form";
 import { AlertOctagon, CheckCircle2, Loader2, Upload } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import type { PortalState } from "@/server/actions/portal";
 
 /** Dosya yükleme. Başarı iletisi yalnız yüklenen parti hâlâ onay bekliyorsa gösterilir (onay veya iptal sonrası kalkar). */
 export function UploadForm({ action, accept, label, limit, pendingBatchId }: { action: (s: PortalState, f: FormData) => Promise<PortalState>; accept: string; label: string; limit: string; pendingBatchId?: number | null }) {
-  const [state, formAction, pending] = useActionState(action, {});
-  const ref = useRef<HTMLFormElement>(null);
+  // Hata dönünce seçilen dosya silinmez (React 19 form sıfırlaması); kullanıcı aynı dosyayı yeniden seçmek zorunda kalmaz.
+  const { state, onSubmit, pending, ref } = useKeepForm(action, {} as PortalState);
+  useEffect(() => {
+    if (state.ok) ref.current?.reset();
+  }, [state, ref]);
   return (
-    <form ref={ref} action={formAction} className="space-y-3">
+    <form ref={ref} onSubmit={onSubmit} className="space-y-3">
       <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--radius-card)] border-2 border-dashed border-line-strong bg-surface-2 px-6 py-8 text-center hover:border-brand-500">
         <Upload className="size-6 text-ink-3" aria-hidden />
         <span className="text-sm font-medium">{label}</span>

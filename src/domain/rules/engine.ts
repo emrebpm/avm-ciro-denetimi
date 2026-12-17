@@ -144,7 +144,17 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
     const posCard = ctx.pos.filter((p) => common.includes(p.date)).reduce((s, p) => s + p.card, 0);
     const zCard = common.reduce((s, d) => s + zByDate.get(d)!.reduce((a, z) => a + z.card, 0), 0);
     const diff = zCard > 0 ? (posCard - zCard) / zCard : 0;
-    if (common.length && diff > r03.params.tolerans) {
+    if (common.length && zCard <= 0 && posCard > 1000) {
+      // Z'de hiç kart satışı yokken bankada kartlı tahsilat: ÖKC dışı POS'un en açık hâli (A4).
+      emit("R03", {
+        severity: 1,
+        metric: 1,
+        threshold: r03.params.tolerans,
+        gapAmount: posCard / (1 + vatRatio),
+        message: `Z raporlarında kart satışı yok, ama aynı günlerde bankada ${formatTL(posCard)} POS kart tahsilatı var; ÖKC dışı POS kullanımı olabilir.`,
+        details: { posKart: r2(posCard), zKart: 0, gun: common.length },
+      });
+    } else if (common.length && diff > r03.params.tolerans) {
       emit("R03", {
         severity: clamp(0.5 + diff * 3, 0.5, 1),
         metric: diff,
@@ -274,7 +284,9 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
 
   /* R08: Nakit payı emsalin çok altında / karttan ima edilen ciro */
   const r08 = active("R08");
-  if (r08 && rows.length && ctx.peers.cashShare.length >= 8) {
+  const r25 = active("R25");
+  // R25 (karttan ima edilen açık) R08'den bağımsızdır: R08 kapatılsa da çalışır (A7).
+  if ((r08 || r25) && rows.length && ctx.peers.cashShare.length >= 8) {
     const cash = rows.reduce((s, r) => s + r.cash, 0);
     const card = rows.reduce((s, r) => s + r.card, 0);
     const other = rows.reduce((s, r) => s + r.other, 0);
@@ -288,7 +300,7 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
       const implied = (cardBase + other) / Math.max(0.05, 1 - catCash);
       const gapRatio = (implied - collected) / collected;
       // R08 yalnız düşük nakit payında tetiklenir; karttan ima edilen açık ayrı kuraldır (R25).
-      if (M < r08.params.mEsigi) {
+      if (r08 && M < r08.params.mEsigi) {
         emit("R08", {
           severity: clamp(Math.abs(M) / 7, 0.3, 1),
           metric: M,
@@ -298,7 +310,6 @@ export function evaluateRules(ctx: UnitMonthContext, rules: RuleConfig[]): Findi
           details: { nakitPayi: share, kategoriMedyani: catCash, M },
         });
       }
-      const r25 = active("R25");
       if (r25 && gapRatio > r25.params.imaEdilenAcik) {
         emit("R25", {
           severity: clamp(gapRatio * 5, 0.3, 1),

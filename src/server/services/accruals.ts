@@ -12,7 +12,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db/scoped";
 import type { RentTier, TurnoverDefinition } from "@/db/schema";
-import { calculateRent, contractTurnover, round2 } from "@/domain/rent";
+import { annualRent, calculateRent, contractTurnover, round2, type AnnualSegment } from "@/domain/rent";
 import { eachMonth, monthEnd, monthStart, todayIstanbul } from "@/lib/dates";
 import { rows, one } from "@/server/queries/common";
 import type { recalculate } from "@/domain/reconciliation/recalc";
@@ -109,6 +109,23 @@ export async function syncMonthlyAccrual(tx: Tx, leaseId: number, month: string,
       additionalRent: yearly ? 0 : calc.additionalRent,
       declarationMissing: false,
     };
+    if (!yearly) {
+      // Aynı ayın denetim farkı ayrıca faturalanıyor (F2): beyan düzeltmesi o farkı ikinci kez yazmaz. Ayın ek kirası en az
+      // denetim anındaki beyana göre ek kiradır; düzeltme ancak denetim farkını aşan kısmı ekler.
+      const audits = await effectiveAudits(tx, leaseId, month, monthEnd(month));
+      const auditRent = round2(audits.reduce((s, a) => s + shareOf(a, month), 0));
+      if (Math.abs(auditRent) >= 0.01) {
+        const atAudit = await one<{ net: number; refunds: number; discounts: number }>(
+          tx,
+          sql`select net::float8, refunds::float8, discounts::float8 from declarations where lease_id = ${leaseId} and period_type = 'aylik' and period_start = ${month}
+                and submitted_at <= ${audits[0].created_at}::timestamptz order by version desc limit 1`,
+        );
+        const base = calculateRent(contractTurnover(atAudit ?? decl, lease.definition), minRent, term.tiers).additionalRent;
+        const additional = round2(Math.max(calc.additionalRent - auditRent, base));
+        values.additionalRent = additional;
+        values.payableRent = round2(calc.minRent + additional);
+      }
+    }
   }
 
   if (!existing) {
@@ -180,29 +197,56 @@ async function writeDifference(
  * Yıllık mutabakatlı sözleşmenin yıl sonu tahakkuku: yıllık beyan (yoksa aylık beyanların sözleşme matrahı toplamı),
  * yılın asgari kiraları toplamı ve 12 ile ölçeklenen kademeler; önceki faturalar (onaylı aylık + düzeltme) düşülür.
  */
-async function loadAnnualBasis(tx: Tx, lease: LeaseRow, terms: TermRow[], year: number) {
+async function loadAnnualBasis(tx: Tx, lease: LeaseRow, terms: TermRow[], year: number, asOf?: string) {
   const yStart = `${year}-01-01`;
   const yEnd = `${year}-12-31`;
   const months = eachMonth(lease.start_date > yStart ? monthStart(lease.start_date) : yStart, lease.end_date < yEnd ? monthStart(lease.end_date) : `${year}-12-01`);
   const last = months.at(-1);
   if (!last) return null;
+  // asOf verilirse beyanların o andaki sürümü okunur (denetim farkının hangi beyana göre hesaplandığını bulmak için).
+  const version = asOf ? sql`submitted_at <= ${asOf}::timestamptz` : sql`is_current`;
   const monthly = await rows<{ m: string; net: number; refunds: number; discounts: number }>(
     tx,
-    sql`select period_start::text as m, net::float8, refunds::float8, discounts::float8 from declarations
-        where lease_id = ${lease.id} and period_type = 'aylik' and is_current and period_start between ${months[0]} and ${last}`,
+    sql`select distinct on (period_start) period_start::text as m, net::float8, refunds::float8, discounts::float8 from declarations
+        where lease_id = ${lease.id} and period_type = 'aylik' and ${version} and period_start between ${months[0]} and ${last}
+        order by period_start, version desc`,
   );
   const yearly = await one<{ net: number; refunds: number; discounts: number }>(
     tx,
-    sql`select net::float8, refunds::float8, discounts::float8 from declarations where lease_id = ${lease.id} and period_type = 'yillik' and is_current and period_start = ${yStart} limit 1`,
+    sql`select net::float8, refunds::float8, discounts::float8 from declarations where lease_id = ${lease.id} and period_type = 'yillik' and ${version} and period_start = ${yStart}
+        order by version desc limit 1`,
   );
   const byMonth = new Map(monthly.map((r) => [r.m, r]));
   const missingMonths = months.filter((m) => !byMonth.has(m)).length;
   const turnover = yearly ? contractTurnover(yearly, lease.definition) : monthly.reduce((s, r) => s + contractTurnover(r, lease.definition), 0);
   const monthlyTerms = months.map((month) => termFor(terms, month));
-  const lastTerm = monthlyTerms.at(-1);
-  if (!lastTerm || monthlyTerms.some((t) => !t)) return null;
+  if (monthlyTerms.some((t) => !t)) return null;
   const minRent = monthlyTerms.reduce((sum, t) => sum + (t?.min_rent ?? 0), 0);
-  return { turnover, missingMonths, declarationMissing: !yearly && missingMonths > 0, minRent, tiers: lastTerm.tiers, scale: months.length };
+  // Kira koşulu yıl içinde değiştiyse her koşul kendi aylarının eşiğini taşır (F5); ağırlık o ayların beyanı.
+  const segments: AnnualSegment[] = [];
+  monthlyTerms.forEach((t, i) => {
+    const last = segments.at(-1) as (AnnualSegment & { term?: TermRow }) | undefined;
+    const w = byMonth.has(months[i]) ? contractTurnover(byMonth.get(months[i])!, lease.definition) : 0;
+    if (last && last.term === t) {
+      last.months++;
+      last.weight += w;
+    } else segments.push({ months: 1, tiers: t!.tiers, weight: w, term: t! } as AnnualSegment & { term: TermRow });
+  });
+  return { turnover, missingMonths, declarationMissing: !yearly && missingMonths > 0, minRent, segments: segments.map(({ months: m, tiers, weight }) => ({ months: m, tiers, weight })) };
+}
+
+/** Ters kaydı (iptal edilmemiş) olan tahakkuk artık geçerli sayılmaz. */
+const NOT_REVERSED = sql`not exists (select 1 from accruals r where r.ref_accrual_id = a.id and r.origin = 'ters_kayit' and r.status <> 'iptal')`;
+
+/** Dönemin geçerli denetim farkları: iptal edilmemiş, ters kayıtla kapatılmamış (taslaklar dahil, temkinli). */
+async function effectiveAudits(tx: Tx, leaseId: number, from: string, to: string) {
+  return rows<AccrualRef & { created_at: string }>(
+    tx,
+    sql`select a.id, a.status::text, a.kind::text, a.case_id, a.period_start::text, a.period_end::text, a.additional_rent::float8, a.turnover::float8, a.origin,
+               a.created_at::text
+        from accruals a where a.lease_id = ${leaseId} and a.kind = 'denetim_farki' and a.status <> 'iptal'
+          and a.period_start <= ${to} and a.period_end >= ${from} and ${NOT_REVERSED} order by a.created_at, a.id`,
+  );
 }
 
 export async function syncYearEndAccrual(tx: Tx, leaseId: number, year: number, opts: { origin?: string } = {}): Promise<SyncResult & { missingMonths?: number; approvalBlocked?: boolean }> {
@@ -215,7 +259,7 @@ export async function syncYearEndAccrual(tx: Tx, leaseId: number, year: number, 
   const basis = await loadAnnualBasis(tx, lease, await loadTerms(tx, leaseId), year);
   if (!basis) return { action: "yok" };
   const { missingMonths, declarationMissing } = basis;
-  const calc = calculateRent(basis.turnover, basis.minRent, basis.tiers, basis.scale);
+  const calc = annualRent(basis.turnover, basis.minRent, basis.segments);
   const invoiced = await one<{ v: number; pending: number }>(
     tx,
     sql`select coalesce(sum(case when kind = 'aylik' then payable_rent else additional_rent end)
@@ -230,7 +274,17 @@ export async function syncYearEndAccrual(tx: Tx, leaseId: number, year: number, 
   const note = declarationMissing ? `${missingMonths} ayın beyanı eksik. Yıllık beyan veya tüm aylık beyanlar tamamlanmalı.`
     : pendingMonthly ? `${pendingMonthly} aylık kayıt henüz onaylanmadı. Mahsup bu kayıtlar onaylanınca güncellenir.` : null;
   const blocked = declarationMissing || pendingMonthly > 0;
-  const additional = round2(calc.payableRent - already);
+  // Aynı yılın denetim farkları yıl sonunda yeniden faturalanmaz (F2): kiracı beyanını farka göre düzelttiyse yıllık kira
+  // en az "denetim anındaki beyana göre kira + denetim farkı" olur, yıl sonu kaydı yalnız bunun üstünü yazar.
+  const audits = await effectiveAudits(tx, leaseId, yStart, yEnd);
+  const auditRent = round2(audits.reduce((s, a) => s + eachMonth(monthStart(a.period_start), monthStart(a.period_end)).filter((m) => m.startsWith(`${year}-`)).reduce((x, m) => x + shareOf(a, m), 0), 0));
+  let due = calc.payableRent;
+  if (Math.abs(auditRent) >= 0.01) {
+    const atAudit = await loadAnnualBasis(tx, lease, await loadTerms(tx, leaseId), year, audits[0].created_at);
+    const basePayable = atAudit && !atAudit.declarationMissing ? annualRent(atAudit.turnover, atAudit.minRent, atAudit.segments).payableRent : calc.payableRent;
+    due = Math.max(calc.payableRent, round2(basePayable + auditRent));
+  }
+  const additional = round2(due - already - auditRent);
   const existing = await one<AccrualRef>(
     tx,
     sql`select id, status::text, kind::text, case_id, period_start::text, period_end::text, additional_rent::float8, turnover::float8, origin
@@ -334,11 +388,20 @@ export async function writeAuditDifference(
   month = monthStart(month);
   amount = round2(amount);
   await lockKey(tx, `denetim_farki:${lease.leaseId}:${month}`);
+  if (opts.caseId == null) {
+    // Ay için karara bağlanmış vaka varsa (doğrulandı, kısmen ya da doğrulanmadı) mutabakat o kararı geçersiz kılamaz (F4).
+    const decided = await one<{ id: number }>(
+      tx,
+      sql`select id from cases where lease_id = ${lease.leaseId} and status = 'kapandi' and month <= ${month} and coalesce(month_to, month) >= ${month} order by id desc limit 1`,
+    );
+    if (decided) return { month, amount: 0, turnoverGap, action: "kapsandi", id: null, coveredBy: [] };
+  }
+  // Ters kaydı olan (vaka yeniden açılınca sıfırlanan) kayıt farkı artık karşılamaz (F3).
   const existing = await rows<AccrualRef>(
     tx,
-    sql`select id, status::text, kind::text, case_id, period_start::text, period_end::text, additional_rent::float8, turnover::float8, origin
-        from accruals where lease_id = ${lease.leaseId} and kind = 'denetim_farki' and status <> 'iptal'
-          and period_start <= ${monthEnd(month)} and period_end >= ${month} order by id`,
+    sql`select a.id, a.status::text, a.kind::text, a.case_id, a.period_start::text, a.period_end::text, a.additional_rent::float8, a.turnover::float8, a.origin
+        from accruals a where a.lease_id = ${lease.leaseId} and a.kind = 'denetim_farki' and a.status <> 'iptal'
+          and a.period_start <= ${monthEnd(month)} and a.period_end >= ${month} and ${NOT_REVERSED} order by a.id`,
   );
   const single = (a: AccrualRef) => a.period_start === month && a.period_end === monthEnd(month);
   const mine = existing.find((a) => a.status === "taslak" && single(a) && (a.case_id == null || a.case_id === opts.caseId));
@@ -440,10 +503,16 @@ export async function auditRentForGaps(
       if (!annual.has(year)) {
         const basis = await loadAnnualBasis(tx, lease, terms, Number(year));
         if (!basis || basis.declarationMissing) throw new AccrualBasisError(`${year} yılı kira farkı için sözleşme koşulları ve yıllık beyan veya tüm aylık beyanlar tamamlanmalı.`);
-        annual.set(year, { basis, cumulative: 0 });
+        // Aynı yılın başka aylarında daha önce doğrulanan farklar yıllık matraha birikimli eklenir (F7); şimdi fiyatlanan
+        // ayların eski kayıtları sayılmaz, onları yeni karar karşılar ya da üstlenir.
+        const priced = new Set(gaps.map((g) => g.month));
+        const prior = (await effectiveAudits(tx, lease.id, `${year}-01-01`, `${year}-12-31`)).filter((a) => !priced.has(monthStart(a.period_start)) && a.period_start.startsWith(`${year}-`));
+        const byMonth = new Map<string, number>();
+        for (const a of prior) byMonth.set(a.period_start, Math.max(byMonth.get(a.period_start) ?? 0, a.turnover));
+        annual.set(year, { basis, cumulative: round2([...byMonth.values()].reduce((x, v) => x + Math.max(0, v), 0)) });
       }
       const { basis, cumulative } = annual.get(year)!;
-      const payable = (extra: number) => calculateRent(basis.turnover + extra, basis.minRent, basis.tiers, basis.scale).payableRent;
+      const payable = (extra: number) => annualRent(basis.turnover + extra, basis.minRent, basis.segments).payableRent;
       const next = round2(cumulative + turnoverGap);
       rent = payable(next) - payable(cumulative);
       annual.set(year, { basis, cumulative: next });

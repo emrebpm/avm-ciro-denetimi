@@ -94,7 +94,16 @@ export function recalculate(args: {
   const out: RecalcMonth[] = args.months.map((month) => {
     const d = args.declared.get(month) ?? null;
     const z = args.z.get(month) ?? null;
-    const docs = args.docs.filter((x) => x.month === month);
+    // Belgeler aylık toplamdır: aynı tür ve karşı taraf için ikinci yükleme ya da yeni sürüm öncekinin yerine geçer,
+    // toplanmaz (K3). Aynı mizan iki kez yüklense de kaynak tutarı ve ek ciro değişmez.
+    const latest = new Map<string, AuditDoc>();
+    for (const x of args.docs) {
+      if (x.month !== month) continue;
+      const key = JSON.stringify([x.kind, x.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? ""]);
+      const prev = latest.get(key);
+      if (!prev || x.id > prev.id) latest.set(key, x);
+    }
+    const docs = [...latest.values()];
     const bank = args.bank.get(month);
     const findings: RecalcFinding[] = [];
     const declaredNet = d?.net ?? null;

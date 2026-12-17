@@ -22,7 +22,8 @@ export default async function AuditTrailPage({ searchParams }: { searchParams: S
   const email = param(sp, "kullanici") ?? "";
   const daysParam = param(sp, "gun") ?? "";
   const days = Number(daysParam) || undefined;
-  const page = Math.max(1, Number(param(sp, "sayfa") ?? 1) || 1);
+  const askedPage = Number(param(sp, "sayfa") ?? 1);
+  const page = Number.isSafeInteger(askedPage) && askedPage >= 1 ? Math.min(askedPage, 1_000_000) : 1;
   const [{ list, total, actions, users }, chain] = await Promise.all([getAuditTrail(user, { action, email: email || undefined, days, page }), verifyAuditChain(user)]);
   const pages = Math.max(1, Math.ceil(total / 50));
   const filterQs = new URLSearchParams({ ...(action ? { islem: action } : {}), ...(email ? { kullanici: email } : {}), ...(days ? { gun: String(days) } : {}) });

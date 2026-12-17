@@ -127,6 +127,13 @@
       "when": 1797600000000,
       "tag": "0019_banka_islem_referansi",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797610000000,
+      "tag": "0020_dosya_kokeni_tekillik",
+      "breakpoints": true
     }
   ]
 }

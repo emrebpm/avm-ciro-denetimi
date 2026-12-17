@@ -11,6 +11,7 @@ import type { AccrualRow } from "@/server/queries/rent";
 import { billable } from "./accruals";
 import { round2 } from "@/domain/rent";
 import { rows } from "@/server/queries/common";
+import { csvCell } from "@/lib/csv";
 
 export const ERP_HEADER = [
   "belge_tarihi", "donem_bas", "donem_bit", "sozlesme_no", "vkn", "unvan", "avm", "birim", "tur", "matrah_ciro", "asgari_kira", "ciro_kirasi",
@@ -27,7 +28,8 @@ export const ERP_STATUS_LABELS: Record<string, string> = {
 };
 
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
-const esc = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+// Metin alanları (unvan, AVM, birim kodu) formül enjeksiyonuna karşı korunur; tutarlar sayı olarak kalır.
+const esc = (s: string) => csvCell(s);
 
 /** CSV (noktalı virgül, ondalık virgül, UTF-8 BOM). Faturalanacak tutar tek tanımdan (billable) gelir; yıl sonu farkı ikinci kez düşülmez. */
 export function buildErpCsv(list: AccrualRow[], docDate: string, ref: string): string {

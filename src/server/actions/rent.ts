@@ -30,6 +30,8 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
   if (!id && formData.get("teyit") !== "on") return { error: "Satır adedini ve toplamı kontrol ettiğinizi işaretleyin" };
   const skipOpenCases = formData.get("acikVakaHaric") === "on";
   const expected = formData.get("expected") ? Number(formData.get("expected")) : null;
+  // Ekranda görülen faturalanacak toplam: arada bir taslak değiştiyse adet aynı kalsa da onay durur (F11).
+  const expectedTotal = formData.get("expectedTotal") ? Number(formData.get("expectedTotal")) : null;
   const res = await withScope(user.scope, async (tx) => {
     const where = and(
       eq(accruals.status, "taslak"),
@@ -77,6 +79,12 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
       return { error: `Onaylanacak satır sayısı değişti (${expected} → ${approvedIds.length}). Sayfayı yenileyip toplamı yeniden kontrol edin.` };
     }
     if (!approvedIds.length) return { error: "Onaylanacak taslak tahakkuk yok." };
+    if (expectedTotal != null && Number.isFinite(expectedTotal) && !id) {
+      const now = Math.round(candidates.filter((c) => approvedIds.includes(c.id)).reduce((s, c) => s + c.additionalRent, 0) * 100) / 100;
+      if (Math.abs(now - expectedTotal) > 0.01) {
+        return { error: `Faturalanacak toplam değişti (${formatTL(expectedTotal)} → ${formatTL(now)}). Sayfayı yenileyip toplamı yeniden kontrol edin.` };
+      }
+    }
     const updated = await tx.update(accruals).set({ status: "onaylandi", approvedBy: user.id, approvedAt: new Date() })
       .where(and(where, inArray(accruals.id, approvedIds), eq(accruals.declarationMissing, false)))
       .returning({ id: accruals.id, additionalRent: accruals.additionalRent });

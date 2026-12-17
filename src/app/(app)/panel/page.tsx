@@ -24,6 +24,7 @@ import { HowCalc } from "@/components/ui/how-calc";
 import { Segmented } from "@/components/ui/tabs";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
 import { param, type SearchParams } from "@/lib/utils";
+import { eachMonth } from "@/lib/dates";
 
 export const metadata = { title: "Genel bakış" };
 
@@ -106,7 +107,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           label={`${formatMonth(d.month)} net ciro`}
           value={formatTLCompact(d.kpi.monthNet)}
           delta={d.kpi.monthYoy}
-          deltaLabel="geçen yılın aynı ayına göre"
+          deltaLabel="tüm mağazalar, geçen yılın aynı ayına göre"
           explain={
             d.kpi.monthYoy != null ? (
               <HowCalc
@@ -123,7 +124,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
         <Stat
           label={`${formatMonth(d.month)} aylık beyanları`}
           value={`${d.kpi.declared} / ${d.kpi.expected}`}
-          hint={`${d.kpi.expected - d.kpi.declared} eksik · ${d.kpi.late} geç · son gün ${formatDate(d.kpi.dueDate)}`}
+          hint={`${d.kpi.expected - d.kpi.declared} eksik · ${d.kpi.late} geç · son gün sözleşmeye göre (genel ${formatDate(d.kpi.dueDate)})`}
         />
         <Stat
           label="Z raporu olan ciro payı"
@@ -143,7 +144,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
               ]}
             />
           }
-          tone={d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? "alarm" : undefined}
+          // Hedefin 1 puan altına kadar amber, daha aşağısı kırmızı (W19).
+          tone={d.kpi.onTimeShare == null || d.kpi.onTimeShare >= 0.95 ? undefined : d.kpi.onTimeShare >= 0.94 ? "warn" : "alarm"}
           hint={`${d.kpi.onTime} / ${d.kpi.expected} yükümlü mağaza · hedef %95${d.kpi.onTimeShare != null && d.kpi.onTimeShare < 0.95 ? " (altında)" : ""}`}
         />
       </StatGrid>
@@ -423,8 +425,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
   );
 }
 
-type CertainRow = { unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number };
-type CertainGroup = { unit_id: number; brand: string; unit_code: string; mall: string; months: string[]; rule_codes: string[]; message: string; findings: number; rent_loss: number; top_month: string };
+type CertainRow = { unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number; open_case_id: number | null };
+type CertainGroup = { unit_id: number; brand: string; unit_code: string; mall: string; months: string[]; rule_codes: string[]; message: string; findings: number; rent_loss: number; top_month: string; open_case_id: number | null };
 
 const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
 const ORDER_HINT: Record<PriorityOrder, string> = {
@@ -439,7 +441,7 @@ function groupCertain(rows: CertainRow[]): CertainGroup[] {
   for (const r of rows) {
     const g = by.get(r.unit_id);
     if (!g) {
-      by.set(r.unit_id, { unit_id: r.unit_id, brand: r.brand, unit_code: r.unit_code, mall: r.mall, months: [r.month], rule_codes: [...r.rule_codes], message: r.message, findings: r.finding_count, rent_loss: r.rent_loss, top_month: r.month });
+      by.set(r.unit_id, { unit_id: r.unit_id, brand: r.brand, unit_code: r.unit_code, mall: r.mall, months: [r.month], rule_codes: [...r.rule_codes], message: r.message, findings: r.finding_count, rent_loss: r.rent_loss, top_month: r.month, open_case_id: r.open_case_id });
       continue;
     }
     g.months.push(r.month);
@@ -455,8 +457,13 @@ function groupCertain(rows: CertainRow[]): CertainGroup[] {
   return [...by.values()].sort((a, b) => b.rent_loss - a.rent_loss);
 }
 
-const monthSpan = (months: string[]) =>
-  months.length === 1 ? formatMonth(months[0]) : `${months.length} ay · ${formatMonth(months[0], true)} – ${formatMonth(months[months.length - 1], true)}`;
+/** Aylar aralıksa "5 ay", boşluk varsa "5 aylık aralıkta 4 ay" (W6): okuyan aralığı bulgu sayısıyla karıştırmaz. */
+const monthSpan = (months: string[]) => {
+  if (months.length === 1) return formatMonth(months[0]);
+  const range = eachMonth(months[0], months[months.length - 1]).length;
+  const count = range === months.length ? `${months.length} ay` : `${range} aylık aralıkta ${months.length} ay`;
+  return `${count} · ${formatMonth(months[0], true)} – ${formatMonth(months[months.length - 1], true)}`;
+};
 
 /** Kesin bulgu kuyruğu: mağaza başına tek satır; kural adı kodun yanında yazılır, aylar aralık olarak görünür. */
 function CertainGroups({ groups, canOpen }: { groups: CertainGroup[]; canOpen: boolean }) {
@@ -488,9 +495,15 @@ function CertainGroups({ groups, canOpen }: { groups: CertainGroup[]; canOpen: b
               {formatTL(g.rent_loss)}
               {g.months.length > 1 ? <span className="block text-[11px] text-ink-3">{g.months.length} ay toplamı</span> : null}
             </span>
-            <LinkButton href={`/magazalar/${g.unit_id}?ay=${g.months[g.months.length - 1]}`} size="sm">
-              {canOpen ? "Vaka aç" : "İncele"}
-            </LinkButton>
+            {g.open_case_id ? (
+              <LinkButton href={`/vakalar/${g.open_case_id}`} size="sm" title="Mağazanın açık vakası var; bu aylar o vakaya eklenebilir, ikinci vaka açmayın.">
+                Açık vaka #{g.open_case_id}
+              </LinkButton>
+            ) : (
+              <LinkButton href={`/magazalar/${g.unit_id}?ay=${g.months[g.months.length - 1]}`} size="sm">
+                {canOpen ? "Vaka aç" : "İncele"}
+              </LinkButton>
+            )}
           </span>
         </li>
       ))}

@@ -560,6 +560,7 @@ export const EN: Record<string, string> = {
   "geçen yıla göre (364 gün)": "vs last year (364 days)",
   "geçen yılın aynı ayı × yıllık değişim": "same month last year × annual change",
   "geçen yılın aynı ayına göre": "vs same month last year",
+  "tüm mağazalar, geçen yılın aynı ayına göre": "all stores, vs same month last year",
   "m² verimi": "Sales per m²",
   "m² verimi (aylık)": "Sales per m² (monthly)",
   "nominal, geçen yıla göre": "nominal, vs last year",

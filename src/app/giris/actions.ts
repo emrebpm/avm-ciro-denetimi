@@ -8,6 +8,7 @@ import { appDb } from "@/db/client";
 import { users } from "@/db/schema";
 import { clientInfo, createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { homePath, type Role } from "@/lib/auth/rbac";
+import { safeReturnPath } from "@/lib/auth/return-path";
 
 /** field: hatanın bağlı olduğu alan (ekran okuyucu ve kırmızı çerçeve için). */
 export type LoginState = { error?: string; email?: string; field?: "email" | "password" | "both" };
@@ -18,8 +19,15 @@ const schema = z.object({
   donus: z.string().optional(),
 });
 
-const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
+/** Aynı e-posta ve aynı IP'den ardışık hatalı deneme sınırı. */
+const MAX_FAILED_PAIR = 5;
+/** Aynı IP'den (hesaplardan bağımsız) hatalı deneme sınırı: tek kaynaktan hesap taramasını keser. */
+const MAX_FAILED_IP = 60;
+/** Aynı hesaba farklı IP'lerden toplam hatalı deneme sınırı (dağıtık deneme); tek IP'nin hesabı kilitlemesine yetmez. */
+const MAX_FAILED_EMAIL = 50;
+/** Bilinmeyen e-postada da bcrypt çalışsın: yanıt süresinden kayıtlı e-posta çıkarılamasın. */
+const DUMMY_HASH = "$2b$10$.xDP8OWfxKFsaeRRH/6lgOsQ/nj5QyULQDZDoK0jS6/ktqk5UD2WW";
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = schema.safeParse(Object.fromEntries(formData));
@@ -30,14 +38,17 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const { email, password, donus } = parsed.data;
   const { ip } = await clientInfo();
 
-  // Ardışık başarısız denemelerde hesap geçici olarak kilitlenir.
-  const [{ failed }] = await appDb.execute<{ failed: number }>(sql`select app.failed_login_count(${email}, ${LOCK_MINUTES}) as failed`);
-  if (failed >= MAX_FAILED) {
+  // Ardışık başarısız denemelerde giriş geçici olarak durur: e-posta + IP, IP ve (yüksek eşikle) e-posta bazında.
+  const [f] = await appDb.execute<{ by_pair: number; by_ip: number; by_email: number }>(
+    sql`select * from app.failed_login_stats(${email}, ${ip}, ${LOCK_MINUTES})`,
+  );
+  if (f && (f.by_pair >= MAX_FAILED_PAIR || f.by_ip >= MAX_FAILED_IP || f.by_email >= MAX_FAILED_EMAIL)) {
     return { error: `Çok sayıda başarısız deneme. ${LOCK_MINUTES} dakika sonra yeniden deneyin.`, email };
   }
 
   const [user] = await appDb.select().from(users).where(eq(users.email, email)).limit(1);
-  const ok = user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
+  const match = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+  const ok = user && user.isActive && match;
   if (!ok) {
     await logAuthEvent(user?.orgId ?? null, user?.id ?? null, email, null, "oturum.basarisiz", ip);
     return { error: "E-posta veya şifre hatalı.", email, field: "both" };
@@ -46,7 +57,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   await createSession(user.id);
   await appDb.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await logAuthEvent(user.orgId, user.id, user.email, user.role, "oturum.ac", ip);
-  const target = donus && donus.startsWith("/") && !donus.startsWith("//") ? donus : homePath(user.role as Role);
+  const target = safeReturnPath(donus) ?? homePath(user.role as Role);
   redirect(target);
 }
 

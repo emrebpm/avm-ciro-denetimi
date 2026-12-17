@@ -13,8 +13,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["exceljs", "pptxgenjs", "docx"],
-  // Belge yükleme sınırı 5 MB (src/server/services/files.ts); form alanlarıyla birlikte sığsın.
-  experimental: { serverActions: { bodySizeLimit: "25mb" } },
+  // Belge yükleme sınırı dosya başına 5 MB (src/server/services/files.ts); birden çok dosya ve form alanlarıyla birlikte sığsın.
+  // Proxy (src/proxy.ts) isteği bellekte tamponlar: sınırı aynı tutulmazsa 10 MB'ı aşan gövde kesilir.
+  experimental: { serverActions: { bodySizeLimit: "25mb" }, proxyClientMaxBodySize: "25mb" },
   turbopack: {
     rules: {
       "*.css": {

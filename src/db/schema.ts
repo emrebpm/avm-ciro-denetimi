@@ -679,6 +679,8 @@ export const storedFiles = pgTable(
     content: bytea("content").notNull(),
     uploadedBy: integer("uploaded_by"),
     uploadedAt: ts("uploaded_at").notNull().defaultNow(),
+    /** AVM tarafının iç dosyası (denetim belgesi, gizli müşteri fotoğrafı): RLS kiracıya göstermez (göç 0020). */
+    internal: boolean("internal").notNull().default(false),
   },
   (t) => [index("stored_files_tenant_idx").on(t.tenantId, t.uploadedAt)],
 );

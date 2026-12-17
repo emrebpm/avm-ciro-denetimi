@@ -1,4 +1,5 @@
 import "server-only";
+import { attachmentHeader } from "@/lib/content-disposition";
 import ExcelJS from "exceljs";
 
 export type SheetColumn = { header: string; key: string; width?: number; format?: "tl" | "pct" | "int" | "date" | "text" };
@@ -45,7 +46,7 @@ export function xlsxResponse(buf: Buffer, filename: string) {
   return new Response(new Uint8Array(buf), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Disposition": attachmentHeader(filename),
       "Cache-Control": "no-store",
     },
   });

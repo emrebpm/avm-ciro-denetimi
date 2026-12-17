@@ -18,8 +18,9 @@ const TYPES = {
 export default async function NewFieldTestPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("saha.yonet");
   const sp = await searchParams;
-  const tur = (param(sp, "tur") ?? "gizli-musteri") as keyof typeof TYPES;
-  const type = TYPES[tur] ?? TYPES["gizli-musteri"];
+  const rawTur = param(sp, "tur") ?? "gizli-musteri";
+  const tur = (Object.hasOwn(TYPES, rawTur) ? rawTur : "gizli-musteri") as keyof typeof TYPES;
+  const type = TYPES[tur];
   const unitId = toId(param(sp, "birim"));
   const { ids } = await getSelectedMallIds(user);
   const units = await getUnitOptions(user, ids);

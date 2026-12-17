@@ -26,6 +26,7 @@ import { buildCalendar, type CalendarEvent } from "./calendar";
 import { DEMO_DATA_VERSION } from "./version";
 import { seedChannelSales, seedExtras } from "./ekler";
 import { seedAuditTests, seedObservations } from "./denetim-testleri";
+import { demoWipeAllowed } from "./guard";
 
 
 /** Demo sözleşmelerinde geç beyan cezası biçimleri (sırayla dağıtılır). */
@@ -91,6 +92,12 @@ async function main() {
     types: { numeric: { to: 1700, from: [1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) } },
   });
 
+  // Yanlışlıkla gerçek bir veritabanına karşı çalıştırılırsa hiçbir şey silmeden durur (gece sıfırlaması da buradan geçer).
+  const wipe = await demoWipeAllowed(sqlc);
+  if (!wipe.ok) {
+    await sqlc.end();
+    throw new Error(`Demo verisi yüklenmedi: ${wipe.reason}`);
+  }
   console.log("• Şema sıfırlanıyor ve göçler uygulanıyor…");
   await sqlc.unsafe(`DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA IF EXISTS app CASCADE; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;`);
   await migrate(drizzle(sqlc), { migrationsFolder: "./drizzle" });

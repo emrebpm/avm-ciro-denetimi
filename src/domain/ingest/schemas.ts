@@ -7,6 +7,7 @@ import { z } from "zod";
 import { alignPeriodStart, PERIOD_LABELS, type PeriodType } from "@/domain/periods";
 import { formatTL } from "@/lib/format";
 import { parseAmount } from "@/lib/number";
+import { addDays, todayIstanbul } from "@/lib/dates";
 
 /** Tutar alanı: Türkçe yazım okunur; boş alan zorunluysa "gerekli", isteğe bağlıysa 0 sayılır. */
 const amount = (label: string, emptyAs: 0 | undefined, int = false) => {
@@ -14,7 +15,8 @@ const amount = (label: string, emptyAs: 0 | undefined, int = false) => {
   if (int) n = n.int(`${label} tam sayı olmalı`);
   return z.preprocess(
     (v) => (v == null || (typeof v === "string" && v.trim() === "") ? emptyAs : typeof v === "string" ? (parseAmount(v) ?? Number.NaN) : v),
-    n.min(0, `${label} negatif olamaz`).max(int ? 1e6 : 1e9, `${label} çok büyük`),
+    // Üst sınır numeric(18,2) ile uyumlu: yıllık beyanı milyarları aşan hipermarket reddedilmesin.
+    n.min(0, `${label} negatif olamaz`).max(int ? 1e8 : 1e13, `${label} çok büyük`),
   );
 };
 const money = (label: string) => amount(label, undefined);
@@ -29,6 +31,9 @@ export const isoDate = z
     const d = new Date(`${s}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
   }, "Geçersiz tarih");
+
+/** Z raporu ve POS gün sonu iş günü: gelecekteki tarih (ör. 2062 yazım hatası) sonraki tüm gerçek kayıtları kilitlerdi. */
+export const businessDate = isoDate.refine((s) => s <= addDays(todayIstanbul(), 1), "İş günü gelecekte olamaz");
 
 export const TOLERANCE_TL = 1;
 
@@ -117,7 +122,7 @@ export const correctionSchema = z
 
 export const zReportSchema = z.object({
   cihazSeriNo: z.string().trim().min(4, "ÖKC seri numarası gerekli").max(40),
-  isGunu: isoDate,
+  isGunu: businessDate,
   zNo: count("Z no"),
   kumulatifToplam: money("Kümülatif toplam"),
   kdvHaricToplam: money("KDV hariç toplam"),
@@ -134,7 +139,7 @@ export type ZReportInput = z.infer<typeof zReportSchema>;
 
 export const posEodSchema = z.object({
   terminalId: z.string().trim().min(4, "Terminal kimliği gerekli").max(40),
-  isGunu: isoDate,
+  isGunu: businessDate,
   kartToplam: money("Kart toplam"),
   islemAdedi: count("İşlem adedi"),
   iadeToplam: moneyOr0("İade toplam"),

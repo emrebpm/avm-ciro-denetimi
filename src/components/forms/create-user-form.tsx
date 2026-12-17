@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useKeepForm } from "./use-keep-form";
+import { useEffect, useState } from "react";
 import { AlertOctagon } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
 import { createUser, setUserUnits, type AdminState } from "@/server/actions/admin";
@@ -25,11 +26,11 @@ function UnitPicker({ units, selected }: { units: UnitOpt[]; selected?: number[]
 
 /** Mevcut mağaza kullanıcısının mağaza atamasını değiştirme kutusu. */
 export function UserUnitsForm({ id, units, selected }: { id: number; units: UnitOpt[]; selected: number[] }) {
-  const [state, action, pending] = useActionState<AdminState, FormData>(setUserUnits, {});
+  const { state, onSubmit, pending, ref } = useKeepForm<AdminState>(setUserUnits, {});
   return (
     <details className="mt-1 text-[12.5px]">
       <summary className="cursor-pointer text-brand-600 hover:underline">{selected.length ? `${selected.length} mağaza · değiştir` : "Mağaza atanmamış · ata"}</summary>
-      <form action={action} className="mt-2 w-72 space-y-2">
+      <form ref={ref} onSubmit={onSubmit} className="mt-2 w-72 space-y-2">
         <input type="hidden" name="id" value={id} />
         <UnitPicker units={units} selected={selected} />
         <div className="flex items-center gap-2">
@@ -55,7 +56,11 @@ const ROLES: [string, string][] = [
 ];
 
 export function CreateUserForm({ tenants, malls, units }: { tenants: { id: number; name: string }[]; malls: { id: number; name: string }[]; units: UnitOpt[] }) {
-  const [state, action, pending] = useActionState<AdminState, FormData>(createUser, {});
+  // Sunucu hatasında (ör. e-posta zaten kayıtlı) girilen alanlar silinmez.
+  const { state, onSubmit, pending, ref } = useKeepForm<AdminState>(createUser, {});
+  useEffect(() => {
+    if (state.ok) ref.current?.reset();
+  }, [state, ref]);
   const [role, setRole] = useState("denetci");
   const [tenantId, setTenantId] = useState<number | null>(tenants[0]?.id ?? null);
   const tenantRole = role.startsWith("kiraci") || role === "dis_denetci";
@@ -70,7 +75,7 @@ export function CreateUserForm({ tenants, malls, units }: { tenants: { id: numbe
           </p>
         </div>
       ) : null}
-      <form action={action} className="space-y-3">
+      <form ref={ref} onSubmit={onSubmit} className="space-y-3">
         <label className="block">
           <span className="mb-1.5 block font-medium text-ink-2">Ad soyad</span>
           <input name="name" required className={control} />

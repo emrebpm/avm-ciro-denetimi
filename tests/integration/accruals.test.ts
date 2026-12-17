@@ -10,7 +10,9 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/db/schema";
 import type { Tx } from "@/db/scoped";
-import { reverseAccrual, syncMonthlyAccrual, syncYearEndAccrual, writeAuditDifference } from "@/server/services/accruals";
+import { auditRentForGaps, reverseAccrual, syncMonthlyAccrual, syncYearEndAccrual, writeAuditDifference } from "@/server/services/accruals";
+import { contractTurnover } from "@/domain/rent";
+import type { TurnoverDefinition } from "@/db/schema";
 
 const ownerUrl = process.env.DATABASE_OWNER_URL;
 const run = ownerUrl ? describe : describe.skip;
@@ -140,6 +142,103 @@ run("tahakkuk defteri", () => {
             and status in ('onaylandi', 'aktarildi') and extract(year from period_start) = ${y.year}`,
       );
       expect(row.already_invoiced).toBeGreaterThanOrEqual(monthly - 0.01);
+    });
+  });
+
+  /** Beyanın yeni sürümü (uygulamadaki düzeltme onayı gibi): eski sürüm güncel olmaktan çıkar, yeni sürüm sonra gönderilmiş sayılır. */
+  const newVersion = async (tx: Tx, leaseId: number, month: string, addNet: number, minutesLater: number) => {
+    await tx.execute(sql`alter table declarations disable trigger user`);
+    const [cur] = await q<{ id: number }>(tx, sql`select id from declarations where lease_id = ${leaseId} and period_type = 'aylik' and period_start = ${month} and is_current`);
+    await tx.execute(sql`update declarations set is_current = false where id = ${cur.id}`);
+    await tx.execute(sql`insert into declarations (mall_id, tenant_id, unit_id, lease_id, period_type, period_start, period_end, gross, refunds, discounts, net, vat, cash, card, other,
+                                                  receipt_count, source, status, version, is_current, is_late, submitted_at, first_submitted_at, submitted_by, batch_id, note)
+                         select mall_id, tenant_id, unit_id, lease_id, period_type, period_start, period_end, gross + ${addNet}, refunds, discounts, net + ${addNet}, vat, cash, card, other,
+                                receipt_count, source, status, version + 1, true, is_late, now() + make_interval(mins => ${minutesLater}), first_submitted_at, submitted_by, batch_id, 'test düzeltmesi'
+                         from declarations where id = ${cur.id}`);
+  };
+
+  /** Ayın sözleşme matrahı ve bir ek cironun kira etkisi (aylık mutabakatlı sözleşme). */
+  const rentFor = async (tx: Tx, leaseId: number, month: string, gap: number) => {
+    const [d] = await q<{ net: number; refunds: number; discounts: number; def: TurnoverDefinition }>(
+      tx,
+      sql`select d.net::float8, d.refunds::float8, d.discounts::float8, l.turnover_definition as def from declarations d join leases l on l.id = d.lease_id
+          where d.lease_id = ${leaseId} and d.period_type = 'aylik' and d.period_start = ${month} and d.is_current`,
+    );
+    const [r] = await auditRentForGaps(tx, leaseId, [{ month, turnoverGap: gap, declaredBase: contractTurnover(d, d.def) }]);
+    return r.rent;
+  };
+
+  it("denetim farkı, kiracı beyanını aynı tutarla düzeltince ikinci kez faturalanmaz (F2)", async () => {
+    await inTx(async (tx) => {
+      const a = await exportedMonthly(tx);
+      const lease = { leaseId: a.lease_id, mallId: a.mall_id, tenantId: a.tenant_id, unitId: a.unit_id };
+      await tx.execute(sql`delete from accruals where lease_id = ${a.lease_id} and kind in ('denetim_farki', 'duzeltme')`);
+      const gap = 1_000_000;
+      const rent = await rentFor(tx, a.lease_id, a.month, gap);
+      expect(rent).toBeGreaterThan(0);
+      const rentDouble = await rentFor(tx, a.lease_id, a.month, gap * 2);
+      const audit = await writeAuditDifference(tx, lease, a.month, rent, gap, { caseId: -1, origin: "vaka" });
+      await tx.execute(sql`update accruals set status = 'onaylandi' where id = ${audit.id}`);
+      // Kiracı farkı beyanına ekledi: aylık kayıt için yeni fark yazılmaz.
+      await newVersion(tx, a.lease_id, a.month, gap, 1);
+      const same = await syncMonthlyAccrual(tx, a.lease_id, a.month, { origin: "duzeltme" });
+      expect(same.action).toBe("degismedi");
+      // Denetim farkını aşan düzeltmede yalnız aşan kısım yazılır.
+      await newVersion(tx, a.lease_id, a.month, gap, 2);
+      const more = await syncMonthlyAccrual(tx, a.lease_id, a.month, { origin: "duzeltme" });
+      expect(more.action).toBe("fark");
+      expect(more.delta!).toBeCloseTo(rentDouble - rent, 1);
+    });
+  });
+
+  it("yeniden açılan vakanın ters kayıtla kapanan farkı yeni kararı karşılamaz (F3)", async () => {
+    await inTx(async (tx) => {
+      const a = await exportedMonthly(tx);
+      const lease = { leaseId: a.lease_id, mallId: a.mall_id, tenantId: a.tenant_id, unitId: a.unit_id };
+      await tx.execute(sql`delete from accruals where lease_id = ${a.lease_id} and kind = 'denetim_farki'`);
+      const first = await writeAuditDifference(tx, lease, a.month, 16_000, 200_000, { caseId: -1, origin: "vaka" });
+      await tx.execute(sql`update accruals set status = 'onaylandi' where id = ${first.id}`);
+      const rev = await reverseAccrual(tx, first.id!, "Test: vaka yeniden açıldı");
+      expect("id" in rev).toBe(true);
+      const again = await writeAuditDifference(tx, lease, a.month, 16_000, 200_000, { caseId: -1, origin: "vaka" });
+      expect(again.action).toBe("olusturuldu");
+      expect(again.amount).toBeCloseTo(16_000, 2);
+    });
+  });
+
+  it("karara bağlanmış vakanın ayına mutabakat yeni taslak yazmaz (F4)", async () => {
+    await inTx(async (tx) => {
+      const [c] = await q<{ id: number; lease_id: number; mall_id: number; tenant_id: number; unit_id: number; month: string }>(
+        tx,
+        sql`select id, lease_id, mall_id, tenant_id, unit_id, month::text from cases order by id limit 1`,
+      );
+      expect(c).toBeTruthy();
+      await tx.execute(sql`update cases set status = 'kapandi', decision = 'dogrulanmadi' where id = ${c.id}`);
+      const lease = { leaseId: c.lease_id, mallId: c.mall_id, tenantId: c.tenant_id, unitId: c.unit_id };
+      const w = await writeAuditDifference(tx, lease, c.month, 10_000, 100_000, { caseId: null, origin: "mutabakat" });
+      expect(w.action).toBe("kapsandi");
+      expect(w.id).toBeNull();
+    });
+  });
+
+  it("yıllık sözleşmede aynı yılın önceki farkı birikimli matraha girer (F7)", async () => {
+    await inTx(async (tx) => {
+      const [y] = await q<{ lease_id: number; mall_id: number; tenant_id: number; unit_id: number; year: number }>(
+        tx,
+        sql`select a.lease_id, a.mall_id, a.tenant_id, a.unit_id, extract(year from a.period_start)::int as year from accruals a join leases l on l.id = a.lease_id
+            where a.kind = 'yil_sonu' and l.reconciliation = 'yillik' order by a.period_start desc limit 1`,
+      );
+      expect(y).toBeTruthy();
+      await tx.execute(sql`delete from accruals where lease_id = ${y.lease_id} and kind = 'denetim_farki'`);
+      const march = `${y.year}-03-01`;
+      const june = `${y.year}-06-01`;
+      const gap = 2_000_000;
+      const both = await auditRentForGaps(tx, y.lease_id, [{ month: march, turnoverGap: gap, declaredBase: 0 }, { month: june, turnoverGap: gap, declaredBase: 0 }]);
+      const total = both.reduce((s, r) => s + r.rent, 0);
+      const [juneAlone] = await auditRentForGaps(tx, y.lease_id, [{ month: june, turnoverGap: gap, declaredBase: 0 }]);
+      await writeAuditDifference(tx, { leaseId: y.lease_id, mallId: y.mall_id, tenantId: y.tenant_id, unitId: y.unit_id }, june, juneAlone.rent || 1, gap, { caseId: -1, origin: "vaka" });
+      const [marchAfter] = await auditRentForGaps(tx, y.lease_id, [{ month: march, turnoverGap: gap, declaredBase: 0 }]);
+      expect(marchAfter.rent).toBeCloseTo(total - juneAlone.rent, 2);
     });
   });
 });

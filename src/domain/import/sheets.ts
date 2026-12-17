@@ -154,12 +154,21 @@ export function parseDate(v: Cell): string | undefined {
   return undefined;
 }
 
-/** Oran: 8, "8", "%8", "8,5" → 0.08 / 0.085. 1'den küçük sayı zaten oran kabul edilir (Excel yüzde biçimi: 0,08). */
+/**
+ * Oran: 8, "8", "%8", "8,5", "%0,5" → 0.08 / 0.085 / 0.005. "%" yazılmışsa değer her zaman yüzdedir.
+ * "%" yoksa 1'den küçük sayı zaten oran kabul edilir (Excel yüzde biçimi: 0,08 ya da "0.045").
+ * Oranda binlik ayracı yoktur: "0.045" 0,045'tir (45 değil).
+ */
 export function parseRate(v: Cell): number | undefined {
   if (blank(v)) return undefined;
-  const n = typeof v === "number" ? v : parseAmount(String(v).replace("%", "").trim());
-  if (n == null || !Number.isFinite(n) || n < 0) return Number.NaN;
-  return n < 1 ? n : n / 100;
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? (v < 1 ? v : v / 100) : Number.NaN;
+  const raw = String(v).replace(/\s/g, "");
+  const percent = raw.includes("%");
+  const t = raw.replace("%", "").replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(t)) return Number.NaN;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 0) return Number.NaN;
+  return percent ? n / 100 : n < 1 ? n : n / 100;
 }
 
 export function parseBool(v: Cell, fallback: boolean): boolean | undefined {

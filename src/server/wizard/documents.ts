@@ -1,4 +1,5 @@
 import "server-only";
+import { attachmentHeader } from "@/lib/content-disposition";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -624,7 +625,7 @@ export function fileResponse(buf: Buffer, filename: string, kind: keyof typeof M
   return new Response(new Uint8Array(buf), {
     headers: {
       "Content-Type": MIME[kind],
-      "Content-Disposition": `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      "Content-Disposition": attachmentHeader(filename),
       "Cache-Control": "no-store",
     },
   });

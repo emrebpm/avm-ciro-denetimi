@@ -12,6 +12,7 @@ import { mallIn, rows } from "./common";
 
 export type LeaseRef = {
   lease_id: number;
+  due_day: number;
   unit_id: number;
   tenant_id: number;
   mall_id: number;
@@ -50,7 +51,7 @@ async function loadAll(tx: Tx, orgId: number, mallIds: number[]) {
     tx,
     sql`select l.id as lease_id, l.unit_id, l.tenant_id, l.mall_id, b.name as brand, t.legal_name as tenant, u.code as unit_code, m.name as mall,
                c.code as category, c.name as category_name, u.net_m2, u.floor, l.contract_no, l.start_date::text, l.end_date::text, l.reconciliation,
-               t.tenant_type::text
+               t.tenant_type::text, l.declaration_due_day as due_day
         from leases l join brands b on b.id = l.brand_id join categories c on c.id = b.category_id join tenants t on t.id = l.tenant_id
         join units u on u.id = l.unit_id join malls m on m.id = l.mall_id
         where ${mallIn("l.mall_id", mallIds)} and l.start_date <= ${w.today} and l.end_date >= ${w.from12}
@@ -67,7 +68,7 @@ async function loadAll(tx: Tx, orgId: number, mallIds: number[]) {
   const rents = await rows<RentRow>(
     tx,
     sql`select lease_id, period_start::text as month, sum(payable_rent)::float8 as payable, bool_or(turnover_rent > min_rent) as above
-        from accruals where kind = 'aylik' and ${mallIn("mall_id", mallIds)} and period_start between ${w.from12} and ${w.last}
+        from accruals where kind = 'aylik' and status <> 'iptal' and not declaration_missing and ${mallIn("mall_id", mallIds)} and period_start between ${w.from12} and ${w.last}
         group by lease_id, period_start`,
   );
   const pays = await rows<PayRow>(
@@ -115,7 +116,8 @@ function inputsFor(lease: LeaseRef, data: Awaited<ReturnType<typeof loadAll>>, b
     const r = m.get(mo);
     const active = mo >= monthStart(lease.start_date) && mo <= lease.end_date;
     if (!r) {
-      if (active && periodDueDate("aylik", mo) < w.today && mo >= monthStart(lease.start_date)) missing++;
+      // Sözleşmenin kendi beyan son günü (A11): son günü 20 olan kiracı 15'inde "beyan vermedi" sayılmaz.
+      if (active && periodDueDate("aylik", mo, lease.due_day ?? 10) < w.today && mo >= monthStart(lease.start_date)) missing++;
       continue;
     }
     turnover12 += r.net;

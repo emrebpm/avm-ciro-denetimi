@@ -1,11 +1,13 @@
 #!/bin/sh
-# Konteyner başlangıcı: veritabanını hazırlar (her açılışta güvenle çalışır, veriyi silmez), sonra web sunucusunu açar.
+# Konteyner başlangıcı: veritabanını hazırlar, sonra web sunucusunu açar. Gerçek veriyi silmez; DEMO_MODE=true ise
+# yalnız boş ya da demo kaydı (demo_meta) olan veritabanına demo verisi yükler (scripts/seed/guard.ts).
 # HAZIRLA=false ise hazırlık atlanır (ör. barındırma servisi bunu ayrı bir "pre-deploy" adımında yapıyorsa).
 set -e
 if [ "${HAZIRLA:-true}" = "true" ]; then
   node --import tsx scripts/hazirla.ts
 fi
-# Demo ortamında demo verisi her gece 03:00'te sıfırlanır (DEMO_GECE_SIFIRLA=false ile kapatılır).
+# Demo ortamında demo verisi her gece 03:00'te sıfırlanır (DEMO_GECE_SIFIRLA=false ile kapatılır). Sıfırlama da aynı
+# korumadan geçer: demo kaydı olmayan veritabanına dokunmaz.
 if [ "${DEMO_MODE:-false}" = "true" ] && [ "${DEMO_GECE_SIFIRLA:-true}" = "true" ]; then
   node scripts/gece-sifirla.mjs &
 fi

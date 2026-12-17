@@ -29,9 +29,12 @@ export async function getDashboard(user: AuthUser, mallIds: number[], opts: { or
       tx,
       sql`with d as (
             select d.*,
+                   -- Sözleşmenin kendi son günü (K8): ayın ertesi ayında declaration_due_day, ay sonunu aşmaz.
+                   (date_trunc('month', ${month}::date + interval '1 month')::date
+                     + (least(l.declaration_due_day, extract(day from date_trunc('month', ${month}::date + interval '2 month') - interval '1 day')::int) - 1)) as due_date,
                    exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'z_raporu') as has_z,
                    exists (select 1 from evidence e where e.unit_id = d.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'pos_gun_sonu') as has_pos
-            from declarations d
+            from declarations d join leases l on l.id = d.lease_id
             where d.is_current and d.period_type = 'aylik' and d.period_start = ${month} and ${mallIn("d.mall_id", mallIds)}
           )
           select
@@ -42,9 +45,13 @@ export async function getDashboard(user: AuthUser, mallIds: number[], opts: { or
             count(*) filter (where has_pos and not has_z)::int as pos_units,
             count(*) filter (where not has_z and not has_pos)::int as none_units,
             coalesce(sum(d.net),0)::float8 as total,
-            count(*) filter (where not d.is_late and coalesce(d.first_submitted_at, d.submitted_at) <= (${periodDueDate("aylik", month)}::date + 1)::timestamptz)::int as ontime,
+            count(*) filter (where not d.is_late and coalesce(d.first_submitted_at, d.submitted_at) <= (d.due_date + 1)::timestamptz)::int as ontime,
             count(*)::int as cnt,
-            (select count(*)::int from leases l where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}) as expected
+            -- Beklenen: dönemde etkin sözleşmeler; son günü henüz gelmemiş ve beyan vermemiş olanlar sayılmaz.
+            (select count(*)::int from leases l where l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}
+               and ((date_trunc('month', ${month}::date + interval '1 month')::date
+                     + (least(l.declaration_due_day, extract(day from date_trunc('month', ${month}::date + interval '2 month') - interval '1 day')::int) - 1)) < ${today}::date
+                    or exists (select 1 from declarations x where x.lease_id = l.id and x.is_current and x.period_type = 'aylik' and x.period_start = ${month}))) as expected
           from d`,
     );
 
@@ -74,12 +81,14 @@ export async function getDashboard(user: AuthUser, mallIds: number[], opts: { or
     // Vakası açılmamış kesin bulgular: aydan bağımsız iş kuyruğu (son analiz, bastırılmamış). Aynı mağaza-ayın birden çok kuralı
     // tek satırda toplanır; kira etkisi mağaza-ay başına bir kez sayılır (kural başına değil). Liste sınırsız, ekranda ilk 5 açık.
     const certainQueue = run
-      ? await rows<{ unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number }>(
+      ? await rows<{ unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number; open_case_id: number | null }>(
           tx,
           sql`select f.unit_id, b.name as brand, u.code as unit_code, m.name as mall, f.month::text,
                      array_agg(distinct f.rule_code order by f.rule_code) as rule_codes,
                      (array_agg(f.message order by f.rule_code))[1] as message, count(*)::int as finding_count,
-                     coalesce((select r.est_rent_loss from risk_scores r where r.run_id = ${run.id} and r.unit_id = f.unit_id and r.month = f.month), 0)::float8 as rent_loss
+                     coalesce((select r.est_rent_loss from risk_scores r where r.run_id = ${run.id} and r.unit_id = f.unit_id and r.month = f.month), 0)::float8 as rent_loss,
+                     -- Mağazanın başka aylar için açık vakası (W5): aynı mağazaya ikinci vaka açılmasın, mevcut vaka önerilsin.
+                     (select c.id from cases c where c.unit_id = f.unit_id and c.status <> 'kapandi' order by c.id desc limit 1) as open_case_id
               from findings f join leases l on l.id = f.lease_id join brands b on b.id = l.brand_id join units u on u.id = f.unit_id join malls m on m.id = f.mall_id
               where f.run_id = ${run.id} and f.certainty = 'kesin' and not f.suppressed and ${mallIn("f.mall_id", mallIds)}
                 and not exists (select 1 from cases c where c.unit_id = f.unit_id and f.month between c.month and coalesce(c.month_to, c.month))

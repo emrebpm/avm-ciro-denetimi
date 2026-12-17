@@ -126,8 +126,9 @@ export default async function IntegrationsPage() {
           </Card>
         </div>
         <div className="space-y-4">
+          {process.env.DEMO_MODE === "true" ? (
           <Card>
-            <CardHeader title="Cihaz simülatörü" />
+            <CardHeader title="Cihaz simülatörü" description="Yalnız demo ortamında" />
             <CardBody>
               <ActionForm action={simulateDevice} submitLabel="Gönder" resetOnSuccess={false}>
                 <Field label="Cihaz" htmlFor="dev">
@@ -145,6 +146,7 @@ export default async function IntegrationsPage() {
               </ActionForm>
             </CardBody>
           </Card>
+          ) : null}
           <Card>
             <CardHeader title="Yeni API anahtarı" />
             <CardBody>

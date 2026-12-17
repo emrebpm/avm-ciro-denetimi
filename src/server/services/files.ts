@@ -37,7 +37,11 @@ export const filesOf = (formData: FormData, name: string) => formData.getAll(nam
  * Dosyayı veritabanına yazar (SHA-256 ile). Kayıt değiştirilemez ve silinemez: uygulama rolünün
  * stored_files üzerinde UPDATE/DELETE yetkisi yok. Erişim RLS ile kiracı ve mağaza kapsamına bağlı.
  */
-export async function storeFile(tx: Tx, owner: { mallId: number; tenantId: number; unitId?: number | null; userId: number }, file: File) {
+export async function storeFile(
+  tx: Tx,
+  owner: { mallId: number; tenantId: number; unitId?: number | null; userId: number; /** AVM tarafının iç belgesi: kiracı indiremez. */ internal?: boolean },
+  file: File,
+) {
   const buf = Buffer.from(await file.arrayBuffer());
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
   const [row] = await tx
@@ -52,6 +56,7 @@ export async function storeFile(tx: Tx, owner: { mallId: number; tenantId: numbe
       sizeBytes: buf.length,
       content: buf,
       uploadedBy: owner.userId,
+      internal: owner.internal ?? false,
     })
     .returning({ id: storedFiles.id, sha256: storedFiles.sha256 });
   return row;

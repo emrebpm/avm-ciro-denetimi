@@ -7,6 +7,7 @@ import { rows } from "@/server/queries/common";
 import { audit } from "@/server/audit";
 import { auditCond } from "@/server/queries/admin";
 import { actionLabel, entityLabel } from "@/domain/audit-labels";
+import { csvCell } from "@/lib/csv";
 
 /** Denetim izi CSV dışa aktarımı (dışa aktarma işlemi de denetim izine yazılır). */
 export async function GET(req: NextRequest) {
@@ -26,11 +27,7 @@ export async function GET(req: NextRequest) {
     return r.map((x): Record<string, unknown> => ({ ...x, islem: actionLabel(String(x.action)), kayit: entityLabel(String(x.entity)) }));
   });
   const cols = ["id", "at", "user_email", "role", "ip", "mall_id", "islem", "action", "kayit", "entity", "entity_id", "before", "after", "reason", "prev_hash", "hash"];
-  const esc = (v: unknown) => {
-    if (v == null) return "";
-    const s = v instanceof Date ? v.toISOString() : typeof v === "object" ? JSON.stringify(v) : String(v);
-    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const body = "﻿" + [cols.join(";"), ...list.map((r) => cols.map((c) => esc(r[c])).join(";"))].join("\r\n");
+  // csvCell: Excel'de formül gibi çalışabilecek hücreler (ör. kiracının gerekçesi, IP başlığı) etkisizleştirilir.
+  const body = "﻿" + [cols.join(";"), ...list.map((r) => cols.map((c) => csvCell(r[c])).join(";"))].join("\r\n");
   return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="denetim-izi.csv"`, "Cache-Control": "no-store" } });
 }

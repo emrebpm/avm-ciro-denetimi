@@ -25,7 +25,9 @@ const GROUPS = {
 export default async function ScorecardListPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("karne.gor");
   const sp = await searchParams;
-  const tab = (param(sp, "grup") ?? "tum") as keyof typeof GROUPS | "tum";
+  // Yalnız tanımlı grup adları kabul edilir (?grup=constructor gibi nesne özellikleri hata sayfası açıyordu).
+  const rawTab = param(sp, "grup") ?? "tum";
+  const tab = (Object.hasOwn(GROUPS, rawTab) ? rawTab : "tum") as keyof typeof GROUPS | "tum";
   const { ids } = await getSelectedMallIds(user);
   const { list, window } = await getScorecards(user, ids);
   const sorted = [...list].sort((a, b) => a.card.score - b.card.score);

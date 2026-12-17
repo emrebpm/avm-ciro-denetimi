@@ -99,6 +99,13 @@
       "when": 1797560000000,
       "tag": "0015_tahakkuk_defteri",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797570000000,
+      "tag": "0016_ai_sihirbaz",
+      "breakpoints": true
     }
   ]
 }

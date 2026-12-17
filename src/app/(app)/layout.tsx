@@ -15,6 +15,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
   {
     items: [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
+      { href: "/sihirbaz", label: "Denetim sihirbazı", icon: "Workflow", perm: "sihirbaz.kullan" },
       { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
       { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
       { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
@@ -71,6 +72,7 @@ const TENANT_NAV: { title?: string; items: Item[] }[] = [
       { href: "/portal/excel", label: "Excel ile yükleme", icon: "Upload", perm: "beyan.toplu" },
       { href: "/portal/belgeler", label: "Belgeler", icon: "FolderUp", perm: "belge.yukle" },
       { href: "/portal/talepler", label: "Talepler", icon: "Inbox", perm: "portal.gor" },
+      { href: "/portal/asistan", label: "Beyan asistanı", icon: "LifeBuoy", perm: "portal.gor" },
       { href: "/portal/raporlar", label: "Raporlarım", icon: "BarChart3", perm: "portal.gor" },
       { href: "/portal/entegrasyon", label: "Entegrasyon (API)", icon: "Plug", perm: "api_anahtari.yonet" },
     ],

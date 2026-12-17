@@ -1143,7 +1143,7 @@ export const notifications = pgTable(
     mallId: integer("mall_id"),
     tenantId: integer("tenant_id"),
     userId: integer("user_id").references(() => users.id),
-    kind: text("kind").notNull(), // haftalik_ozet | beyan_hatirlatma | belge_hatirlatma | deneme
+    kind: text("kind").notNull(), // haftalik_ozet | beyan_hatirlatma | belge_hatirlatma | deneme | sihirbaz_eposta
     channel: text("channel").notNull(), // eposta | whatsapp | sms
     recipient: text("recipient").notNull(),
     subject: text("subject"),
@@ -1244,4 +1244,53 @@ export const erpBatches = pgTable(
     decidedAt: ts("decided_at"),
   },
   (t) => [uniqueIndex("erp_batches_ref_idx").on(t.ref)],
+);
+
+/* ------------------------------------------------------------------ */
+/* AI denetim sihirbazı: e-posta taslakları ve onay akışı (göç 0016)   */
+/* ------------------------------------------------------------------ */
+
+export type AiDraftSendLog = { to: string; cc?: string[]; status: string; error?: string; providerId?: string; at: string; attachments?: { file: string; sha256: string; bytes: number }[] }[];
+
+/**
+ * Sihirbazın hazırladığı e-posta. Kendiliğinden gönderilmez: taslak → (onay bekliyor) → kullanıcı onayıyla gönderildi.
+ * Onaylanan konu + metin + alıcıların SHA-256 özeti approved_sha256'da saklanır.
+ */
+export const aiDrafts = pgTable(
+  "ai_drafts",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull(),
+    mallIds: integer("mall_ids").array().notNull(),
+    leaseId: integer("lease_id"),
+    /** bulgu_bildirimi | yonetim_ozeti | belge_talebi | ihtar_on_yazisi | toplanti | serbest */
+    kind: text("kind").notNull(),
+    /** yonetim | kiraci | hukuk | ic */
+    audience: text("audience").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    recipients: text("recipients").array().notNull(),
+    cc: text("cc").array().notNull().default(sql`'{}'`),
+    /** rapor_docx | sunum_pptx | calisma_xlsx | magaza_docx */
+    attachments: text("attachments").array().notNull().default(sql`'{}'`),
+    scope: jsonb("scope").$type<{ mallIds?: number[]; leaseId?: number | null; month?: string }>().notNull().default({}),
+    /** taslak | onay_bekliyor | gonderildi | hata | reddedildi | iptal */
+    status: text("status").notNull().default("taslak"),
+    generator: text("generator").notNull(),
+    createdBy: integer("created_by").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedBy: integer("updated_by"),
+    updatedAt: ts("updated_at"),
+    submittedBy: integer("submitted_by"),
+    submittedAt: ts("submitted_at"),
+    approvedBy: integer("approved_by"),
+    approvedAt: ts("approved_at"),
+    approvedSha256: text("approved_sha256"),
+    sentAt: ts("sent_at"),
+    sendLog: jsonb("send_log").$type<AiDraftSendLog>(),
+    rejectNote: text("reject_note"),
+    rejectedBy: integer("rejected_by"),
+    rejectedAt: ts("rejected_at"),
+  },
+  (t) => [index("ai_drafts_org_status_idx").on(t.orgId, t.status, t.createdAt)],
 );

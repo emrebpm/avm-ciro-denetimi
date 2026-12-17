@@ -42,13 +42,25 @@ async function post(url: string, init: { headers: Record<string, string>; body: 
 
 const fail = (e: unknown): SendResult => ({ status: "hata", error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
 
-export async function sendEmail(m: { to: string; subject: string; html: string; text: string }): Promise<SendResult> {
+export type MailAttachment = { filename: string; content: Buffer };
+
+export async function sendEmail(m: { to: string; subject: string; html: string; text: string; cc?: string[]; replyTo?: string; attachments?: MailAttachment[] }): Promise<SendResult> {
   if (isReservedEmail(m.to)) return { status: "atlandi", error: "Örnek (demo) adres" };
   if (!channelReady.eposta()) return { status: "demo" };
+  const cc = (m.cc ?? []).filter((x) => x.trim() && !isReservedEmail(x));
   try {
     const r = await post("https://api.resend.com/emails", {
       headers: { authorization: `Bearer ${env("RESEND_API_KEY")}` },
-      body: { from: mailFrom(), to: [m.to], subject: m.subject, html: m.html, text: m.text },
+      body: {
+        from: mailFrom(),
+        to: [m.to],
+        subject: m.subject,
+        html: m.html,
+        text: m.text,
+        ...(cc.length ? { cc } : {}),
+        ...(m.replyTo ? { reply_to: m.replyTo } : {}),
+        ...(m.attachments?.length ? { attachments: m.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) } : {}),
+      },
     });
     if (!r.ok) return { status: "hata", error: `Resend ${r.status}: ${String(r.json.message ?? r.json.name ?? "")}`.slice(0, 300) };
     return { status: "gonderildi", providerId: String(r.json.id ?? "") };

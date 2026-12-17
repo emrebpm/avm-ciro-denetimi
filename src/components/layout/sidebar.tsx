@@ -43,6 +43,8 @@ import {
   Users,
   X,
   Mail,
+  Workflow,
+  LifeBuoy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
@@ -82,6 +84,8 @@ const ICONS = {
   Store,
   Upload,
   Users,
+  Workflow,
+  LifeBuoy,
 };
 
 export type NavIcon = keyof typeof ICONS;

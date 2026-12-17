@@ -163,7 +163,7 @@ function Interview({ g }: { g: InterviewRow }) {
                   {qs.map((q) => {
                     const a = g.answers[q.code];
                     return (
-                      <li key={q.code} className={`px-4 py-2.5 text-[13px] ${flagged.has(q.code) ? "bg-[#fff8c566]" : ""}`}>
+                      <li key={q.code} className={`px-4 py-2.5 text-[13px] ${flagged.has(q.code) ? "bg-warn-bg" : ""}`}>
                         <p className="text-ink-3">
                           <span className="code mr-1.5 text-[12px]">{q.code}</span>
                           {q.text}

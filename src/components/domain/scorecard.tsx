@@ -58,7 +58,7 @@ export function ScoreBar({ score, tone, wide = false }: { score: number; tone: T
   return (
     <span className="inline-flex items-center gap-2">
       <span className="num w-7 text-right text-[13px] font-semibold text-ink">{Math.round(score)}</span>
-      <span aria-hidden className={cn("h-[6px] overflow-hidden rounded-full bg-[#d1d9e0]", wide ? "w-28" : "w-12")}>
+      <span aria-hidden className={cn("h-[6px] overflow-hidden rounded-full bg-line", wide ? "w-28" : "w-12")}>
         <span className="block h-full rounded-full" style={{ width: `${v}%`, background: TONE_COLOR[tone] }} />
       </span>
     </span>
@@ -68,7 +68,7 @@ export function ScoreBar({ score, tone, wide = false }: { score: number; tone: T
 /** Açık zeminli durum etiketi (uyarı listeleri için). */
 export function TonePill({ tone, children, href }: { tone: Tone; children: ReactNode; href?: string }) {
   const body = (
-    <span className="inline-flex items-center gap-1.5 rounded-[3px] border px-2 text-[12px] leading-[20px]" style={{ borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 35%, transparent)`, background: TONE_BG[tone] }}>
+    <span className="inline-flex items-center gap-1.5 max-w-full rounded-[5px] border px-2 text-[12px] leading-[20px] font-medium sm:whitespace-nowrap" style={{ borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 22%, transparent)`, background: TONE_BG[tone] }}>
       <span aria-hidden style={{ color: TONE_COLOR[tone] }}>
         {TONE_SHAPE[tone]}
       </span>

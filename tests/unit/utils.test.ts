@@ -21,7 +21,7 @@ describe("girdi doğrulama yardımcıları", () => {
 
 describe("Türkçe biçimlendirme", () => {
   it("para, yüzde ve kısa gösterim", () => {
-    expect(formatTL(1234567)).toMatch(/^₺1\.234\.567$/);
+    expect(formatTL(1234567)).toBe("1.234.567\u00a0₺");
     expect(formatPercent(0.059)).toBe("%5,9");
     expect(formatCompact(600_000_000)).toBe("600 mn");
     expect(formatTL(null)).toBe("—");

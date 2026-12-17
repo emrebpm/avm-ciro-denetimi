@@ -31,7 +31,7 @@ function Findings({ e }: { e: EvidenceView }) {
   return (
     <span className="flex flex-col gap-0.5">
       {e.findings.map((f) => (
-        <ToneMark key={f.code} tone={CERTAINTY_TONE[f.certainty]} label={<span className="truncate">{f.title}</span>} />
+        <ToneMark key={f.code} tone={CERTAINTY_TONE[f.certainty]} className="items-baseline whitespace-normal" label={<span>{f.title}</span>} />
       ))}
     </span>
   );
@@ -41,7 +41,7 @@ function Integrity({ e }: { e: EvidenceView }) {
   const w = worstFlag(e);
   return (
     <span className="block">
-      {w ? <ToneMark tone={w.tone} label={w.text} /> : <ToneMark tone="good" label={e.photo_count ? "Konum, saat ve fotoğraflar tutarlı" : "Konum ve saat tutarlı"} />}
+      {w ? <ToneMark tone={w.tone} className="items-baseline whitespace-normal" label={w.text} /> : <ToneMark tone="good" className="items-baseline whitespace-normal" label={e.photo_count ? "Konum, saat ve fotoğraflar tutarlı" : "Konum ve saat tutarlı"} />}
     </span>
   );
 }
@@ -147,10 +147,10 @@ export default async function FieldEvidencePage({ searchParams }: { searchParams
                         <div className="text-[12px] text-ink-3">{e.mall}</div>
                       </TD>
                       <TD className="whitespace-nowrap">{e.kindLabel}</TD>
-                      <TD className="max-w-[260px]">
+                      <TD className="min-w-[180px] max-w-[240px]">
                         <Findings e={e} />
                       </TD>
-                      <TD className="max-w-[240px]">
+                      <TD className="min-w-[150px] max-w-[200px]">
                         <Integrity e={e} />
                       </TD>
                       <TD numeric>{e.photos_received}</TD>

@@ -6,7 +6,7 @@ import { ocrThreshold } from "@/domain/scorecard";
 import { simpleInterest, DEFAULT_INTEREST_RATE, LEGAL_KIND_INFO } from "@/domain/legal";
 import { getSimulationLeases } from "@/server/wizard/facts";
 import { getLegalOverview } from "@/server/queries/legal";
-import { formatNumber, formatPercent } from "@/lib/format";
+import { formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -84,9 +84,9 @@ export async function SenaryoStep({ user, ids, f, s }: { user: AuthUser; ids: nu
       ) : (
         <>
           <StatGrid cols={4}>
-            <Stat label="Yıllık kira (bugünkü koşullar)" value={tl(sim.rent)} hint={t("{n} sözleşme", { n: sim.leases })} />
-            <Stat label="Senaryoda yıllık kira" value={tl(sim.rentAfter)} delta={base ? null : sim.deltaPct} deltaLabel="bugüne göre" />
-            <Stat label="Fark" value={`${sim.delta >= 0 ? "+" : ""}${tl(sim.delta)}`} tone={sim.delta < 0 ? "alarm" : undefined} />
+            <Stat label="Yıllık kira (bugünkü koşullar)" value={<span title={formatTL(sim.rent)}>{formatTLCompact(sim.rent)}</span>} hint={t("{n} sözleşme", { n: sim.leases })} />
+            <Stat label="Senaryoda yıllık kira" value={<span title={formatTL(sim.rentAfter)}>{formatTLCompact(sim.rentAfter)}</span>} delta={base ? null : sim.deltaPct} deltaLabel="bugüne göre" />
+            <Stat label="Fark" value={<span title={formatTL(sim.delta)}>{`${sim.delta > 0 ? "+" : ""}${formatTLCompact(sim.delta)}`}</span>} tone={sim.delta < 0 ? "alarm" : undefined} />
             <Stat label="Kira yükü kritik mağaza" value={`${sim.stressed} → ${sim.stressedAfter}`} hint={t("Kira/ciro kategori eşiğinin üstünde")} tone={sim.stressedAfter > sim.stressed ? "alarm" : undefined} />
           </StatGrid>
           {base ? (
@@ -97,16 +97,16 @@ export async function SenaryoStep({ user, ids, f, s }: { user: AuthUser; ids: nu
           <Card>
             <CardHeader title="Etkilenen sözleşmeler" description={t("Farkın büyüklüğüne göre ilk {n}", { n: Math.min(25, sim.results.length) })} />
             <TableWrap label="Etkilenen sözleşmeler">
-              <Table>
+              <Table className="text-[12.5px]">
                 <THead>
                   <tr>
                     <TH>Mağaza</TH>
-                    <TH numeric>Ciro, senaryoda (12 ay)</TH>
-                    <TH numeric>Kira, bugün</TH>
-                    <TH numeric>Kira, senaryoda</TH>
+                    <TH numeric className="py-1.5 leading-tight whitespace-normal">Ciro, senaryoda (12 ay)</TH>
+                    <TH numeric className="py-1.5 leading-tight whitespace-normal">Kira, bugün</TH>
+                    <TH numeric className="py-1.5 leading-tight whitespace-normal">Kira, senaryoda</TH>
                     <TH numeric>Fark</TH>
-                    <TH numeric>Kira / ciro, senaryoda</TH>
-                    <TH numeric>Asgari üstü ay</TH>
+                    <TH numeric className="py-1.5 leading-tight whitespace-normal">Kira / ciro, senaryoda</TH>
+                    <TH numeric className="py-1.5 leading-tight whitespace-normal">Asgari üstü ay</TH>
                   </tr>
                 </THead>
                 <tbody>
@@ -115,7 +115,7 @@ export async function SenaryoStep({ user, ids, f, s }: { user: AuthUser; ids: nu
                     const over = r.ocrAfter != null && r.ocrAfter >= ocrThreshold(r.category).critical;
                     return (
                       <TR key={r.leaseId}>
-                        <TD className="max-w-0 min-w-40">{st ? <StoreCell s={st} /> : r.label}</TD>
+                        <TD className="max-w-0 min-w-36">{st ? <StoreCell s={st} /> : r.label}</TD>
                         <TD numeric>{tl(r.turnoverAfter)}</TD>
                         <TD numeric>{tl(r.rent)}</TD>
                         <TD numeric>{tl(r.rentAfter)}</TD>

@@ -34,23 +34,36 @@ export default async function AssistantPage({ searchParams }: { searchParams: Se
     <>
       <PageHeader title="Soru sor" description="Ciro, kira, risk ve beyanla ilgili sorunuzu Türkçe yazın; yanıt tablo ve grafikle gelir." />
 
-      <form action="/asistan" className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-0 flex-1">
-          <span className="sr-only">{t("Sorunuz")}</span>
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
-          <input name="q" defaultValue={q} autoFocus={!q} placeholder={t("Ör. Geçen yıla göre cirosu en çok düşen 5 kiracı hangisi?")} className={cn(controlClass, "h-10 w-full pl-9 text-[14px]")} maxLength={500} />
-        </label>
-        <button type="submit" className={buttonClass("primary", "md", "h-10")}>
-          {t("Sor")}
-        </button>
-      </form>
-      <div className="mb-5 flex flex-wrap items-center gap-1.5">
-        {EXAMPLE_QUESTIONS.map((e) => (
-          <Link key={e} href={`/asistan?q=${encodeURIComponent(e)}`} className="rounded-[3px] border border-line bg-surface px-2.5 py-0.5 text-[12.5px] text-ink-2 hover:border-line-strong hover:bg-hover">
-            {t(e)}
-          </Link>
-        ))}
-      </div>
+      {/* Soru kutusu ve örnek sorular tek kartta; yanıt altında ayrı kart olarak gelir. */}
+      <Card className="mb-4">
+        <CardBody className="space-y-3">
+          <form action="/asistan" className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">{t("Sorunuz")}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+              <input name="q" defaultValue={q} autoFocus={!q} placeholder={t("Ör. Geçen yıla göre cirosu en çok düşen 5 kiracı hangisi?")} className={cn(controlClass, "h-11 w-full pl-10 text-[14.5px]")} maxLength={500} />
+            </label>
+            <button type="submit" className={buttonClass("primary", "md", "h-11 px-5")}>
+              {t("Sor")}
+            </button>
+          </form>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[12.5px] text-ink-3">{t("Örnekler")}:</span>
+            {EXAMPLE_QUESTIONS.map((e) => (
+              <Link
+                key={e}
+                href={`/asistan?q=${encodeURIComponent(e)}`}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[12.5px] transition-colors",
+                  e === q ? "border-brand-500 bg-brand-50 text-brand-700" : "border-line bg-surface text-ink-2 hover:border-brand-500 hover:text-brand-700",
+                )}
+              >
+                {t(e)}
+              </Link>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
 
       {q ? <Result q={q} user={user} mallIds={ids} /> : null}
 
@@ -140,8 +153,8 @@ async function Result({ q, user, mallIds }: { q: string; user: Awaited<ReturnTyp
           </CardBody>
         )}
       </Card>
-      <details className="rounded-[6px] border border-line bg-surface">
-        <summary className="disclosure px-4 py-2.5 text-[13px] font-medium text-ink-2 hover:bg-hover-soft">{t("Soruyu nasıl yorumladım?")}</summary>
+      <details className="rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
+        <summary className="disclosure rounded-[var(--radius-card)] px-4 py-3 text-[13px] font-medium text-ink-2 hover:bg-hover-soft sm:px-5">{t("Soruyu nasıl yorumladım?")}</summary>
         <ul className="list-disc space-y-0.5 border-t border-line px-8 py-3 text-[13px] text-ink-2">
           {describePlan(plan, answer.range).map((l) => (
             <li key={l}>{l}</li>

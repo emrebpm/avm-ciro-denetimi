@@ -1750,4 +1750,8 @@ export const EN: Record<string, string> = {
   "Önceki sayfa": "Previous page",
   "Sonraki sayfa": "Next page",
   "belge yok": "no documents",
+  /* ---- 17.12 tasarım ve işleyiş turu ---- */
+  Örnekler: "Examples",
+  "Tür, cihaz": "Type, device",
+  "tahmini kira etkisi, tüm aylar": "estimated rent impact, all months",
 };

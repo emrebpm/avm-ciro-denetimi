@@ -18,28 +18,39 @@ import type { AnyDb } from "./analysis";
 
 type CaseOrigin = "risk_skoru" | "rastgele_orneklem" | "manuel";
 
-/** Mağaza-ay için vaka açar; o ayı kapsayan vaka varsa onu döndürür (created: false). Toplu işlemde de kullanılır. */
-export async function openCaseTx(tx: Tx, user: AuthUser, unitId: number, month: string, origin: CaseOrigin): Promise<{ id: number; created: boolean }> {
+/**
+ * Mağaza-ay için vaka açar; o ayı kapsayan vaka varsa onu döndürür (created: false). Toplu işlemde de kullanılır.
+ * opts.monthTo verilirse vaka ay aralığını kapsar (çok aylı vaka); aralıkla kesişen vaka varsa o döner.
+ */
+export async function openCaseTx(
+  tx: Tx,
+  user: AuthUser,
+  unitId: number,
+  month: string,
+  origin: CaseOrigin,
+  opts: { monthTo?: string | null; note?: string } = {},
+): Promise<{ id: number; created: boolean }> {
+  const monthTo = opts.monthTo && opts.monthTo > month ? opts.monthTo : null;
   const [existing] = await tx
     .select({ id: cases.id })
     .from(cases)
-    .where(and(eq(cases.unitId, unitId), sql`${month} between ${cases.month} and coalesce(${cases.monthTo}, ${cases.month})`))
+    .where(and(eq(cases.unitId, unitId), sql`${cases.month} <= ${monthTo ?? month} and coalesce(${cases.monthTo}, ${cases.month}) >= ${month}`))
     .orderBy(desc(cases.id))
     .limit(1);
   if (existing) return { id: existing.id, created: false };
   const run = await latestRun(tx, user.orgId);
   const [risk] = run
-    ? await tx.select().from(riskScores).where(and(eq(riskScores.runId, run.id), eq(riskScores.unitId, unitId), eq(riskScores.month, month))).limit(1)
+    ? await tx.select().from(riskScores).where(and(eq(riskScores.runId, run.id), eq(riskScores.unitId, unitId), eq(riskScores.month, monthTo ?? month))).limit(1)
     : [];
   const [info] = await tx
     .select({ leaseId: leases.id, mallId: leases.mallId, tenantId: leases.tenantId, brand: brands.name, code: units.code })
     .from(leases)
     .innerJoin(brands, eq(brands.id, leases.brandId))
     .innerJoin(units, eq(units.id, leases.unitId))
-    .where(and(eq(leases.unitId, unitId), sql`${leases.startDate} <= ${monthEnd(month)} and ${leases.endDate} >= ${month}`))
+    .where(and(eq(leases.unitId, unitId), sql`${leases.startDate} <= ${monthEnd(monthTo ?? month)} and ${leases.endDate} >= ${monthTo ?? month}`))
     .limit(1);
   if (!info) throw new Error("Bu ay için sözleşme bulunamadı");
-  const rules = risk?.explanation.map((e) => e.ruleCode).join(", ");
+  const rules = [...new Set(risk?.explanation.map((e) => e.ruleCode))].join(", ");
   const [c] = await tx
     .insert(cases)
     .values({
@@ -48,7 +59,8 @@ export async function openCaseTx(tx: Tx, user: AuthUser, unitId: number, month: 
       unitId,
       leaseId: info.leaseId,
       month,
-      title: `${info.brand} ${info.code} · ${formatMonth(month)}${rules ? ` · ${rules}` : ""}`,
+      monthTo,
+      title: `${info.brand} ${info.code} · ${monthTo ? `${formatMonth(month)} – ${formatMonth(monthTo)}` : formatMonth(month)}${rules ? ` · ${rules}` : ""}`,
       origin,
       riskProbability: risk?.probability ?? null,
       estRentLoss: risk?.estRentLoss ?? null,
@@ -61,11 +73,13 @@ export async function openCaseTx(tx: Tx, user: AuthUser, unitId: number, month: 
     mallId: info.mallId,
     tenantId: info.tenantId,
     kind: "olusturuldu",
-    body: origin === "rastgele_orneklem" ? "Vaka rastgele örneklemden açıldı." : origin === "manuel" ? "Vaka elle açıldı." : `Vaka risk puanından açıldı (risk puanı ${Math.round(risk?.probability ?? 0)}).`,
+    body:
+      opts.note ??
+      (origin === "rastgele_orneklem" ? "Vaka rastgele örneklemden açıldı." : origin === "manuel" ? "Vaka elle açıldı." : `Vaka risk puanından açıldı (risk puanı ${Math.round(risk?.probability ?? 0)}).`),
     data: { explanation: risk?.explanation ?? [] },
     createdBy: user.id,
   });
-  await audit(tx, user, { action: "vaka.ac", entity: "cases", entityId: c.id, mallId: info.mallId, after: { unitId, month, origin } });
+  await audit(tx, user, { action: "vaka.ac", entity: "cases", entityId: c.id, mallId: info.mallId, after: { unitId, month, monthTo, origin } });
   return { id: c.id, created: true };
 }
 

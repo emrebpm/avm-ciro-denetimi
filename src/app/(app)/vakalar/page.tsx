@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds } from "@/server/context";
 import { getCases } from "@/server/queries/cases";
-import { formatDate, formatMonth, formatPercent, formatTL, formatTLCompact, toIstanbulDateString } from "@/lib/format";
+import { formatDate, formatMonth, formatPeriod, formatPercent, formatTL, formatTLCompact, toIstanbulDateString } from "@/lib/format";
 import { diffDays, todayIstanbul } from "@/lib/dates";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { param, type SearchParams } from "@/lib/utils";
@@ -127,7 +127,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
                         {c.assignee ? ` · ${c.assignee}` : ""}
                       </p>
                     </TD>
-                    <TD className="whitespace-nowrap">{formatMonth(c.month)}</TD>
+                    <TD className="whitespace-nowrap">{c.month_to && c.month_to !== c.month ? formatPeriod(c.month, c.month_to) : formatMonth(c.month)}</TD>
                     <TD>
                       <div className="flex flex-col items-start gap-1">
                         <CaseStatusBadge status={c.status} />

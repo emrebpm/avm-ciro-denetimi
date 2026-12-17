@@ -1296,6 +1296,41 @@ export const aiDrafts = pgTable(
   (t) => [index("ai_drafts_org_status_idx").on(t.orgId, t.status, t.createdAt)],
 );
 
+/** Koşu adımının bir satırı: çeviri anahtarı (Türkçe metin) ve yer tutucu değerleri. */
+export type AiRunLine = { t: string; v?: Record<string, string | number> };
+export type AiRunStep = {
+  key: string;
+  status: "tamam" | "uyari" | "atlandi" | "hata";
+  title: string;
+  lines: AiRunLine[];
+  count?: number | null;
+  href?: string | null;
+  ms: number;
+  at: string;
+};
+
+/** "AI ile yap" koşusu: sihirbazın tüm adımları sırayla çalıştırdığı kayıt (göç 0018). */
+export const aiRuns = pgTable(
+  "ai_runs",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull(),
+    mallIds: integer("mall_ids").array().notNull(),
+    month: day("month").notNull(),
+    /** calisiyor | tamamlandi | hata | iptal */
+    status: text("status").notNull().default("calisiyor"),
+    steps: jsonb("steps").$type<AiRunStep[]>().notNull().default([]),
+    summary: jsonb("summary").$type<{ headline: string; paragraphs: string[]; bullets: string[] }>(),
+    analysisRunId: integer("analysis_run_id"),
+    draftId: integer("draft_id"),
+    generator: text("generator").notNull(),
+    startedBy: integer("started_by").notNull(),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [index("ai_runs_org_idx").on(t.orgId, t.startedAt)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Destek ve yazışma (göç 0016)                                        */
 /* ------------------------------------------------------------------ */

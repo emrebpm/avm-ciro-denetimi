@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 export type CellStatus = "zamaninda" | "gec" | "eksik" | "bekleniyor" | "kapali" | "yok";
 /** [durum, net ciro, sürüm] */
 export type CompactCell = [CellStatus, number | null, number | null];
-export type MatrixRow = { id: number; brand: string; code: string; mall?: string; cells: CompactCell[] };
+/** id: mağaza (bağlantı); rowKey: satırın kimliği (devir varsa birimin her sözleşmesi ayrı satırdır). */
+export type MatrixRow = { id: number; rowKey?: string | number; brand: string; code: string; mall?: string; cells: CompactCell[] };
 export type MatrixColumn = { key: string; label: string; sub: string; due: string; title: string };
 export type MatrixGroup = { label: string; span: number };
 
@@ -141,7 +142,7 @@ export function TrackingMatrix({ columns, groups, rows }: { columns: MatrixColum
               </tr>
             ) : null}
             {shown.map((u, idx) => (
-              <Fragment key={u.id}>
+              <Fragment key={u.rowKey ?? u.id}>
               {grouped && (idx === 0 || shown[idx - 1].mall !== u.mall) ? (
                 <tr className="border-b border-line bg-surface-2">
                   <th scope="rowgroup" colSpan={columns.length + 1} className="sticky left-0 px-4 py-1.5 text-left text-[12px] font-semibold text-ink-2 sm:pl-5">

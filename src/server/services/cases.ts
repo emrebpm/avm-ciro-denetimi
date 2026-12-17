@@ -7,6 +7,7 @@ import { audit } from "@/server/audit";
 import { latestRun } from "@/server/queries/common";
 import { addDays, eachMonth, monthEnd, todayIstanbul } from "@/lib/dates";
 import { leaseForMonth } from "@/domain/leases";
+import { leaseDays } from "@/domain/declaration-split";
 import { formatMonth } from "@/lib/format";
 import { loadReconciliation } from "./reconciliation";
 import type { AnyDb } from "./analysis";
@@ -44,7 +45,16 @@ export async function openCaseTx(
   const submitted = await tx.select({ month: declarations.periodStart, leaseId: declarations.leaseId }).from(declarations)
     .where(and(eq(declarations.unitId, unitId), eq(declarations.isCurrent, true), eq(declarations.periodType, "aylik"),
       sql`${declarations.periodStart} between ${month} and ${monthTo ?? month}`));
-  const declaredLease = new Map(submitted.map((d) => [d.month, d.leaseId]));
+  // Devir ayında iki beyan varsa (B10) analizle aynı sözleşme seçilir: ayın en çok gününü kapsayan (eşitse sonra başlayan).
+  const span = new Map(contracts.map((c) => [c.leaseId, c]));
+  const declaredLease = new Map<string, number>();
+  for (const m of eachMonth(month, monthTo ?? month)) {
+    const ranked = leaseDays(submitted.filter((d) => d.month === m).flatMap((d) => {
+      const c = span.get(d.leaseId);
+      return c ? [{ leaseId: c.leaseId, start: c.leaseStart, end: c.leaseEnd }] : [];
+    }), m, monthEnd(m));
+    if (ranked.length) declaredLease.set(m, ranked[0].leaseId);
+  }
   const matches = eachMonth(month, monthTo ?? month).map((m) => leaseForMonth(contracts, m, declaredLease.get(m)));
   const info = matches[0];
   if (!info || matches.some((m) => m?.leaseId !== info.leaseId)) throw new CaseScopeError("Vaka dönemi için tek bir sözleşme belirlenemedi. Dönemi sözleşme bazında ayırın.");

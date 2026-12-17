@@ -16,6 +16,7 @@ import { reconciliationFindings } from "./reconciliation";
 import { omnichannelFindings } from "./omnichannel";
 import { toIstanbulDateString } from "@/lib/format";
 import { leaseForMonth } from "@/domain/leases";
+import { overlapDays } from "@/domain/declaration-split";
 import type {
   ActivityRow,
   AnalysisInput,
@@ -112,6 +113,7 @@ export async function loadAnalysisInput(
     .select({
       unitId: d.unitId,
       leaseId: d.leaseId,
+      tenantId: d.tenantId,
       type: d.periodType,
       start: d.periodStart,
       end: d.periodEnd,
@@ -139,16 +141,32 @@ export async function loadAnalysisInput(
     m.set(month, v);
     lateAndCorrections.set(unitId, m);
   };
+  // Ay ortası devirde birim-ayın birden çok beyanı olabilir (B10): analiz ayın sözleşmesini ve o sözleşmenin günlerini
+  // kullandığından birim-ay için en çok günü kapsayan sözleşmenin beyanı alınır (eşitse sonra başlayan).
+  const leaseSpan = new Map(unitRows.map((r) => [r.leaseId, { start: r.leaseStart, end: r.leaseEnd }]));
+  const daysIn = (leaseId: number | undefined, month: string) => {
+    const l = leaseId == null ? undefined : leaseSpan.get(leaseId);
+    return l ? overlapDays(l.start, l.end, month, monthEnd(month)) : 0;
+  };
+  const lateSeen = new Set<string>();
   for (const { type, start, end, ...r } of declRows) {
     if (type === "aylik") {
       const m = sales.get(r.unitId) ?? new Map<string, DeclRow>();
-      m.set(start, { month: start, ...r });
+      const prev = m.get(start);
+      const better = !prev || daysIn(r.leaseId, start) > daysIn(prev.leaseId, start)
+        || (daysIn(r.leaseId, start) === daysIn(prev.leaseId, start) && (leaseSpan.get(r.leaseId)?.start ?? "") > (prev.leaseId == null ? "" : (leaseSpan.get(prev.leaseId)?.start ?? "")));
+      if (better) m.set(start, { month: start, ...r });
       sales.set(r.unitId, m);
     } else {
       periods.set(r.unitId, [...(periods.get(r.unitId) ?? []), { type, start, end, leaseId: r.leaseId, net: r.net, gross: r.gross, refunds: r.refunds, discounts: r.discounts, isLate: r.isLate }]);
     }
     // Geç beyan, beyanın son gününün düştüğü aya sayılır.
-    if (r.isLate) bump(r.unitId, monthStart(periodDueDate(type, start)), "late");
+    // Sözleşmelere bölünmüş tek beyan bir kez sayılır.
+    const lateKey = `${r.unitId}|${type}|${start}|${r.tenantId}`;
+    if (r.isLate && !lateSeen.has(lateKey)) {
+      lateSeen.add(lateKey);
+      bump(r.unitId, monthStart(periodDueDate(type, start)), "late");
+    }
   }
   const corrections = await db
     .select({ unitId: s.correctionRequests.unitId, date: s.correctionRequests.requestedAt })

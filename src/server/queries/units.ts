@@ -106,7 +106,12 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
                  l.id as lease_id, l.contract_no, l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.document_protocol, l.audit_right, l.declaration_due_day,
                  b.name as brand, c.name as category, c.code as category_code, t.id as tenant_id, t.legal_name as tenant, t.tax_no
           from units u join malls m on m.id = u.mall_id
-          left join declarations d on d.unit_id = u.id and d.is_current and d.period_type = 'aylik' and d.period_start = ${month}
+          -- Devir ayında birimin birden çok beyanı olabilir (B10): en çok günü kapsayan sözleşmenin beyanı esas alınır.
+          left join lateral (
+            select x.lease_id from declarations x join leases xl on xl.id = x.lease_id
+            where x.unit_id = u.id and x.is_current and x.period_type = 'aylik' and x.period_start = ${month}
+            order by least(xl.end_date, ${mEnd}::date) - greatest(xl.start_date, ${month}::date) desc, xl.start_date desc limit 1
+          ) d on true
           left join leases l on l.unit_id = u.id and l.start_date <= ${mEnd} and l.end_date >= ${month}
             and (l.id = d.lease_id or (d.lease_id is null and not exists (
               select 1 from leases other where other.unit_id = u.id and other.id <> l.id and other.start_date <= ${mEnd} and other.end_date >= ${month}
@@ -126,7 +131,11 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
                    l.id as lease_id, l.tenant_id, greatest(g.month::date,l.start_date) as evidence_from,
                    least((g.month + interval '1 month - 1 day')::date,l.end_date) as evidence_to
             from generate_series(greatest(${from18}::date, (select date_trunc('month', min(start_date))::date from leases where unit_id = ${unitId})), ${month}::date, '1 month') g(month)
-            left join declarations d on d.unit_id = ${unitId} and d.is_current and d.period_type = 'aylik' and d.period_start = g.month::date
+            left join lateral (
+              select x.* from declarations x join leases xl on xl.id = x.lease_id
+              where x.unit_id = ${unitId} and x.is_current and x.period_type = 'aylik' and x.period_start = g.month::date
+              order by least(xl.end_date, (g.month + interval '1 month - 1 day')::date) - greatest(xl.start_date, g.month::date) desc, xl.start_date desc limit 1
+            ) d on true
             left join leases l on l.unit_id = ${unitId} and l.start_date <= g.month + interval '1 month - 1 day' and l.end_date >= g.month
               and (l.id = d.lease_id or (d.lease_id is null and not exists (
                 select 1 from leases other where other.unit_id = l.unit_id and other.id <> l.id

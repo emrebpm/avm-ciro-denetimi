@@ -65,7 +65,7 @@ export default async function DeclarationsPage({ searchParams }: { searchParams:
               { label: "3 aylık", span: t.groups.uc_aylik },
               { label: "Yıllık", span: t.groups.yillik },
             ]}
-            rows={t.matrix.map((u) => ({ id: u.unit_id, brand: u.brand, code: u.unit_code, mall: u.mall, cells: u.cells.map((c) => [c.status, c.net ?? null, c.version ?? null] as CompactCell) }))}
+            rows={t.matrix.map((u) => ({ id: u.unit_id, rowKey: u.lease_id, brand: u.brand, code: u.unit_code, mall: u.mall, cells: u.cells.map((c) => [c.status, c.net ?? null, c.version ?? null] as CompactCell) }))}
           />
         </Card>
       ) : (

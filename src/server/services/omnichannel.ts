@@ -66,7 +66,7 @@ export async function loadChannelMonths(tx: AnyDb, args: { mallIds: number[]; fr
         from channel_sales cs
         join leases l on l.id = cs.lease_id join brands b on b.id = l.brand_id join categories c on c.id = b.category_id
         join units u on u.id = cs.unit_id join malls m on m.id = cs.mall_id
-        left join declarations d on d.unit_id = cs.unit_id and d.period_type = 'aylik' and d.period_start = cs.month and d.is_current
+        left join declarations d on d.lease_id = cs.lease_id and d.period_type = 'aylik' and d.period_start = cs.month and d.is_current
         left join lateral (
           select min_rent_monthly, tiers from lease_terms t
           where t.lease_id = cs.lease_id and t.valid_from <= (cs.month + interval '1 month - 1 day')::date and (t.valid_to is null or t.valid_to >= cs.month)

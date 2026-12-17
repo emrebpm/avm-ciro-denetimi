@@ -49,8 +49,8 @@ export async function getPortalSummary(user: AuthUser) {
     const units = await unitsQuery(tx, today);
     const decls = await rows<DeclLite>(
       tx,
-      sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late from declarations
-          where is_current and period_start >= ${addMonths(lastMonth, -24)}`,
+      sql`select unit_id, period_type::text as type, period_start::text as start, sum(net)::float8 as net, bool_or(is_late) as is_late from declarations
+          where is_current and period_start >= ${addMonths(lastMonth, -24)} group by unit_id, period_type, period_start`,
     );
     const requests = await one<{ n: number }>(tx, sql`select count(*)::int as n from document_requests where status in ('beklemede', 'kismen')`);
     const corrections = await one<{ n: number }>(tx, sql`select count(*)::int as n from correction_requests where status = 'beklemede'`);
@@ -108,11 +108,15 @@ export async function getRecentDeclarations(user: AuthUser, limit = 40) {
   return withScope(user.scope, (tx) =>
     rows<{ id: number; unit_id: number; unit_code: string; brand: string; period_type: PeriodType; period_start: string; gross: number; refunds: number; discounts: number; net: number; vat: number; cash: number; card: number; other: number; receipt_count: number; source: string; status: string; version: number; is_late: boolean; submitted_at: string; pending_correction: boolean }>(
       tx,
-      sql`select d.id, d.unit_id, u.code as unit_code, b.name as brand, d.period_type::text, d.period_start::text, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8,
-                 d.cash::float8, d.card::float8, d.other::float8, d.receipt_count, d.source::text, d.status::text, d.version, d.is_late, d.submitted_at,
-                 exists (select 1 from correction_requests c where c.declaration_id = d.id and c.status = 'beklemede') as pending_correction
+      // Ay ortası yenilemede sözleşmelere bölünen beyan (B10) kiracıya verdiği tek beyan olarak, toplamıyla gösterilir.
+      sql`select min(d.id)::int as id, d.unit_id, u.code as unit_code, (array_agg(b.name order by d.id))[1] as brand, d.period_type::text, d.period_start::text,
+                 sum(d.gross)::float8 as gross, sum(d.refunds)::float8 as refunds, sum(d.discounts)::float8 as discounts, sum(d.net)::float8 as net, sum(d.vat)::float8 as vat,
+                 sum(d.cash)::float8 as cash, sum(d.card)::float8 as card, sum(d.other)::float8 as other, sum(d.receipt_count)::int as receipt_count,
+                 min(d.source::text) as source, min(d.status::text) as status, max(d.version)::int as version, bool_or(d.is_late) as is_late, max(d.submitted_at) as submitted_at,
+                 exists (select 1 from correction_requests c where c.declaration_id = any(array_agg(d.id)) and c.status = 'beklemede') as pending_correction
           from declarations d join units u on u.id = d.unit_id join leases l on l.id = d.lease_id join brands b on b.id = l.brand_id
-          where d.is_current order by d.submitted_at desc, u.code limit ${limit}`,
+          where d.is_current group by d.tenant_id, d.unit_id, u.code, d.period_type, d.period_start
+          order by max(d.submitted_at) desc, u.code limit ${limit}`,
     ),
   );
 }
@@ -125,11 +129,13 @@ export async function getDeclaredPeriods(user: AuthUser) {
   return withScope(user.scope, (tx) =>
     rows<DeclaredRow>(
       tx,
-      sql`select d.id, u.code as unit_code, d.period_type::text, d.period_start::text, d.gross::float8, d.refunds::float8, d.discounts::float8, d.net::float8, d.vat::float8,
-                 d.cash::float8, d.card::float8, d.other::float8, d.receipt_count, d.version, d.is_late, d.submitted_at::text,
-                 exists (select 1 from correction_requests c where c.declaration_id = d.id and c.status = 'beklemede') as pending_correction
+      sql`select min(d.id)::int as id, u.code as unit_code, d.period_type::text, d.period_start::text, sum(d.gross)::float8 as gross, sum(d.refunds)::float8 as refunds,
+                 sum(d.discounts)::float8 as discounts, sum(d.net)::float8 as net, sum(d.vat)::float8 as vat, sum(d.cash)::float8 as cash, sum(d.card)::float8 as card,
+                 sum(d.other)::float8 as other, sum(d.receipt_count)::int as receipt_count, max(d.version)::int as version, bool_or(d.is_late) as is_late, max(d.submitted_at)::text as submitted_at,
+                 exists (select 1 from correction_requests c where c.declaration_id = any(array_agg(d.id)) and c.status = 'beklemede') as pending_correction
           from declarations d join units u on u.id = d.unit_id
-          where d.is_current and d.period_start >= ${addMonths(monthStart(today), -38)}`,
+          where d.is_current and d.period_start >= ${addMonths(monthStart(today), -38)}
+          group by d.tenant_id, d.unit_id, u.code, d.period_type, d.period_start`,
     ),
   );
 }
@@ -141,7 +147,8 @@ export async function getOpenDeclarations(user: AuthUser) {
     const units = await unitsQuery(tx, today);
     const decls = await rows<DeclLite>(
       tx,
-      sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late from declarations where is_current and period_start >= ${addMonths(today, -26)}`,
+      sql`select unit_id, period_type::text as type, period_start::text as start, sum(net)::float8 as net, bool_or(is_late) as is_late from declarations
+          where is_current and period_start >= ${addMonths(today, -26)} group by unit_id, period_type, period_start`,
     );
     return openPeriods(units, decls, today).sort((a, b) => a.due.localeCompare(b.due));
   });

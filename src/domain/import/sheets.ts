@@ -107,7 +107,11 @@ export const SHEETS: SheetSpec[] = [
     name: "Beyanlar",
     aliases: ["beyanlar", "beyan", "donembeyanlari", "cirobeyanlari"],
     note: "Geçmiş dönem ciro beyanları (analiz için en az 12 ay önerilir). Her birim ve dönem bir satır; tutarlar KDV hariç, tahsilatlar KDV dahil.",
-    columns: [{ key: "avmKodu", header: "AVM kodu", note: "Tek AVM'niz varsa boş bırakabilirsiniz", example: "ANK" }, ...EXCEL_COLUMNS.map((c) => ({ key: c.key, header: c.header, required: ["birimKodu", "donem", "brut", "net", "kdv", "fisAdedi"].includes(c.key), note: c.note, example: c.example }))],
+    columns: [
+      { key: "avmKodu", header: "AVM kodu", note: "Tek AVM'niz varsa boş bırakabilirsiniz", example: "ANK" },
+      { key: "sozlesmeNo", header: "Sözleşme no", note: "Yalnız ay ortasında kiracı değiştiyse: beyanın ait olduğu sözleşme. Boşsa birimin dönemdeki sözleşmesi alınır" },
+      ...EXCEL_COLUMNS.map((c) => ({ key: c.key, header: c.header, required: ["birimKodu", "donem", "brut", "net", "kdv", "fisAdedi"].includes(c.key), note: c.note, example: c.example })),
+    ],
   },
 ];
 
@@ -292,7 +296,7 @@ export const leaseRowSchema = z
   });
 export type LeaseRow = z.infer<typeof leaseRowSchema> & { row: number };
 
-export type DeclarationRow = DeclarationInput & { avmKodu?: string; row: number };
+export type DeclarationRow = DeclarationInput & { avmKodu?: string; sozlesmeNo?: string; row: number };
 
 /* ------------------------------------------------------------------ */
 /* Sayfa okuma                                                         */
@@ -446,7 +450,9 @@ export function parseWorkbook(input: Partial<Record<SheetId, Cell[][]>>, limits 
         const v = collect(spec, row, declarationSchema.safeParse(obj), out.issues);
         if (!v) continue;
         const avmKodu = str(d.avmKodu)?.toLocaleUpperCase("tr-TR");
-        if (!dup(spec, seen, `${avmKodu ?? ""}|${norm(v.birimKodu)}|${v.donemTuru}|${v.donem}`, row, "Aynı birim ve dönem")) out.declarations.push({ ...v, avmKodu, row });
+        // Ay ortası devirde aynı birim-dönem için iki kiracının beyanı, sözleşme numarasıyla ayrı satır olabilir (B10).
+        const sozlesmeNo = str(d.sozlesmeNo);
+        if (!dup(spec, seen, `${avmKodu ?? ""}|${norm(v.birimKodu)}|${v.donemTuru}|${v.donem}|${norm(sozlesmeNo ?? "")}`, row, "Aynı birim ve dönem")) out.declarations.push({ ...v, avmKodu, sozlesmeNo, row });
       }
     }
   }

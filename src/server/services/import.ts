@@ -8,6 +8,7 @@ import { withScope, type Tx } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
+import { leaseDays, splitDeclaration, splitNote } from "@/domain/declaration-split";
 import { periodDueDate, periodEnd, periodLabel, PERIOD_LABELS } from "@/domain/periods";
 import { formatTL } from "@/lib/format";
 import { identifySheet, norm, SHEETS, tiersOf, type Cell, type ImportIssue, type ParsedWorkbook, type SheetId } from "@/domain/import/sheets";
@@ -337,12 +338,19 @@ async function applyAll(tx: Tx, user: AuthUser, p: ParsedWorkbook, report: Impor
   const unitIds = [...unitByKey.values()].map((u) => u.id);
   const existing = unitIds.length
     ? await tx
-        .select({ unitId: declarations.unitId, periodType: declarations.periodType, periodStart: declarations.periodStart, net: declarations.net, gross: declarations.gross, vat: declarations.vat, receiptCount: declarations.receiptCount })
+        .select({ tenantId: declarations.tenantId, unitId: declarations.unitId, periodType: declarations.periodType, periodStart: declarations.periodStart, net: declarations.net, gross: declarations.gross, vat: declarations.vat, receiptCount: declarations.receiptCount })
         .from(declarations)
         .where(and(inArray(declarations.unitId, unitIds), eq(declarations.isCurrent, true)))
     : [];
-  const declKey = (unitId: number, type: string, start: string) => `${unitId}|${type}|${start}`;
-  const existingByKey = new Map(existing.map((d) => [declKey(d.unitId, d.periodType, d.periodStart), d]));
+  // Beyan kiracı + birim + dönem başına tektir (B10): devir ayında öteki kiracının beyanı ayrıdır. Sözleşmelere bölünmüş
+  // beyanın parçaları toplanır.
+  const declKey = (tenantId: number, unitId: number, type: string, start: string) => `${tenantId}|${unitId}|${type}|${start}`;
+  const existingByKey = new Map<string, { net: number; gross: number; vat: number; receiptCount: number }>();
+  for (const d of existing) {
+    const k = declKey(d.tenantId, d.unitId, d.periodType, d.periodStart);
+    const prev = existingByKey.get(k);
+    existingByKey.set(k, prev ? { net: round2(prev.net + d.net), gross: round2(prev.gross + d.gross), vat: round2(prev.vat + d.vat), receiptCount: prev.receiptCount + d.receiptCount } : { net: d.net, gross: d.gross, vat: d.vat, receiptCount: d.receiptCount });
+  }
   const oldest = addMonths(`${today.slice(0, 7)}-01`, -36);
   const toInsert: (typeof declarations.$inferInsert)[] = [];
   const raws: (typeof rawRecords.$inferInsert)[] = [];
@@ -365,12 +373,32 @@ async function applyAll(tx: Tx, user: AuthUser, p: ParsedWorkbook, report: Impor
       issue("beyan", r.row, `${label}: 3 yıldan eski dönem aktarılmaz`);
       continue;
     }
-    const lease = allLeases.find((l) => l.unitId === unit.id && l.startDate <= end && l.endDate >= start);
-    if (!lease) {
+    const overlapping = allLeases.filter((l) => l.unitId === unit.id && l.startDate <= end && l.endDate >= start);
+    if (!overlapping.length) {
       issue("beyan", r.row, `${r.birimKodu} biriminde ${label} dönemini kapsayan sözleşme yok`);
       continue;
     }
-    const key = declKey(unit.id, r.donemTuru, start);
+    // Ay ortası devir (B10): kiracı değiştiyse her kiracının beyanı kendi sözleşmesine; aynı kiracının ardışık
+    // sözleşmelerine tek beyan gün oranıyla bölünür.
+    let tenantId: number;
+    if (r.sozlesmeNo) {
+      const named = leaseByNo.get(norm(r.sozlesmeNo));
+      if (!named || !overlapping.some((l) => l.id === named.id)) {
+        issue("beyan", r.row, `${r.sozlesmeNo} numaralı sözleşme ${r.birimKodu} biriminde ${label} dönemini kapsamıyor`);
+        continue;
+      }
+      tenantId = named.tenantId;
+    } else {
+      const tenantsInPeriod = new Set(overlapping.map((l) => l.tenantId));
+      if (tenantsInPeriod.size > 1) {
+        issue("beyan", r.row, `${r.birimKodu} biriminde ${label} döneminde kiracı değişmiş; her kiracının beyanını ayrı satırda "Sözleşme no" ile yazın`);
+        continue;
+      }
+      tenantId = overlapping[0].tenantId;
+    }
+    const ranked = leaseDays(overlapping.filter((l) => l.tenantId === tenantId).map((l) => ({ ...l, leaseId: l.id, start: l.startDate, end: l.endDate })), start, end);
+    const lease = ranked[0];
+    const key = declKey(tenantId, unit.id, r.donemTuru, start);
     const prev = existingByKey.get(key);
     if (prev) {
       if (round2(prev.net) === round2(r.net) && round2(prev.gross) === round2(r.brut) && round2(prev.vat) === round2(r.kdv) && prev.receiptCount === r.fisAdedi) count("beyan", "degismeyen");
@@ -378,34 +406,32 @@ async function applyAll(tx: Tx, user: AuthUser, p: ParsedWorkbook, report: Impor
       continue;
     }
     const due = periodDueDate(r.donemTuru, start, lease.declarationDueDay);
-    existingByKey.set(key, { unitId: unit.id, periodType: r.donemTuru, periodStart: start, net: r.net, gross: r.brut, vat: r.kdv, receiptCount: r.fisAdedi });
+    existingByKey.set(key, { net: r.net, gross: r.brut, vat: r.kdv, receiptCount: r.fisAdedi });
     const payload = { kaynak: "avm_excel", avmKodu: r.avmKodu ?? null, birimKodu: r.birimKodu, donemTuru: r.donemTuru, donem: start, brut: r.brut, iade: r.iade, indirim: r.indirim, net: r.net, kdv: r.kdv, nakit: r.nakit, kart: r.kart, diger: r.diger, fisAdedi: r.fisAdedi, satir: r.row };
-    raws.push({ mallId, tenantId: lease.tenantId, source: "excel", payload, payloadHash: createHash("sha256").update(JSON.stringify(payload)).digest("hex") });
-    toInsert.push({
-      mallId,
-      tenantId: lease.tenantId,
-      unitId: unit.id,
-      leaseId: lease.id,
-      periodType: r.donemTuru,
-      periodStart: start,
-      periodEnd: end,
-      gross: round2(r.brut),
-      refunds: round2(r.iade),
-      discounts: round2(r.indirim),
-      net: round2(r.net),
-      vat: round2(r.kdv),
-      cash: round2(r.nakit),
-      card: round2(r.kart),
-      other: round2(r.diger),
-      receiptCount: r.fisAdedi,
-      source: "excel",
-      status: "gonderildi",
-      isLate: false,
-      // Geçmiş dönemin gerçek gönderim tarihi bilinmez: süresi geçmiş dönem son gün kabul edilir (geç sayılmaz).
-      submittedAt: due < today ? new Date(`${due}T12:00:00+03:00`) : new Date(),
-      submittedBy: user.id,
-      note: r.not ?? "AVM yönetimi Excel aktarımı (geçmiş dönem)",
-    });
+    const amounts = { gross: round2(r.brut), refunds: round2(r.iade), discounts: round2(r.indirim), net: round2(r.net), vat: round2(r.kdv), cash: round2(r.nakit), card: round2(r.kart), other: round2(r.diger), receiptCount: r.fisAdedi };
+    const parts = ranked.length > 1 ? splitDeclaration(amounts, ranked) : [{ ...amounts, leaseId: lease.leaseId, days: lease.days }];
+    const baseNote = r.not ?? "AVM yönetimi Excel aktarımı (geçmiş dönem)";
+    for (const { leaseId, days, ...part } of parts) {
+      void days;
+      raws.push({ mallId, tenantId, source: "excel", payload: { ...payload, sozlesme: leaseId }, payloadHash: createHash("sha256").update(JSON.stringify({ ...payload, sozlesme: leaseId })).digest("hex") });
+      toInsert.push({
+        mallId,
+        tenantId,
+        unitId: unit.id,
+        leaseId,
+        periodType: r.donemTuru,
+        periodStart: start,
+        periodEnd: end,
+        ...part,
+        source: "excel",
+        status: "gonderildi",
+        isLate: false,
+        // Geçmiş dönemin gerçek gönderim tarihi bilinmez: süresi geçmiş dönem son gün kabul edilir (geç sayılmaz).
+        submittedAt: due < today ? new Date(`${due}T12:00:00+03:00`) : new Date(),
+        submittedBy: user.id,
+        note: ranked.length > 1 ? `${baseNote} ${splitNote(ranked)}` : baseNote,
+      });
+    }
     count("beyan", "eklenen");
   }
   for (let i = 0; i < toInsert.length; i += 500) {

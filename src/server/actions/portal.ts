@@ -2,17 +2,18 @@
 
 import ExcelJS from "exceljs";
 import { toId } from "@/lib/utils";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { DOC_LABEL } from "@/domain/case-flow";
 import { z } from "zod";
-import { caseEvents, correctionRequests, declarations, documentRequests, evidence, ingestBatches, rawRecords } from "@/db/schema";
+import { caseEvents, correctionRequests, documentRequests, evidence, ingestBatches, rawRecords } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission, type AuthUser } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { correctionSchema, declarationSchema, posEodSchema, validateRows, zReportSchema, type DeclarationInput } from "@/domain/ingest/schemas";
 import { checkDeclaration, insertDeclaration, insertPosEod, insertZReport, storeRaw } from "@/server/services/ingest";
 import { checkUpload, filesOf, storeFile } from "@/server/services/files";
+import { loadDeclarationGroup } from "@/server/services/declaration-group";
 import { PERIOD_LABELS, periodLabel, type PeriodType } from "@/domain/periods";
 import { checkDeclaration as compareWithHistory, needsConfirmation } from "@/domain/declaration-check";
 import { rows } from "@/server/queries/common";
@@ -42,8 +43,9 @@ export async function submitDeclaration(_p: PortalState, formData: FormData): Pr
     // Olağandışı tutar (basamak hatası, beklenenden çok farklı ya da tutarsız fiş ortalaması) yalnız teyitle kaydedilir.
     const history = await rows<{ type: PeriodType; start: string; net: number; receipts: number }>(
       tx,
-      sql`select d.period_type::text as type, d.period_start::text as start, d.net::float8 as net, d.receipt_count as receipts
-          from declarations d join units u on u.id = d.unit_id where u.code = ${parsed.data.birimKodu} and d.is_current`,
+      sql`select d.period_type::text as type, d.period_start::text as start, sum(d.net)::float8 as net, sum(d.receipt_count)::int as receipts
+          from declarations d join units u on u.id = d.unit_id where u.code = ${parsed.data.birimKodu} and d.is_current
+          group by d.period_type, d.period_start`,
     );
     const check = compareWithHistory({ type: parsed.data.donemTuru, start: parsed.data.donem, net: parsed.data.net, receipts: parsed.data.fisAdedi, history });
     const unusual = needsConfirmation(check);
@@ -78,9 +80,11 @@ export async function requestCorrection(_p: PortalState, formData: FormData): Pr
   }
   const v = parsed.data;
   return withScope(user.scope, async (tx) => {
-    const [d] = await tx.select().from(declarations).where(and(eq(declarations.id, v.declarationId), eq(declarations.isCurrent, true))).limit(1);
-    if (!d) return { error: "Beyan bulunamadı" };
-    const [pending] = await tx.select({ id: correctionRequests.id }).from(correctionRequests).where(and(eq(correctionRequests.declarationId, d.id), eq(correctionRequests.status, "beklemede"))).limit(1);
+    // Bölünmüş beyanda (ay ortası yenileme, B10) kiracı toplam beyanı düzeltir; talep grubun ilk satırına bağlanır.
+    const group = await loadDeclarationGroup(tx, v.declarationId);
+    if (!group) return { error: "Beyan bulunamadı" };
+    const d = group.rows[0];
+    const [pending] = await tx.select({ id: correctionRequests.id }).from(correctionRequests).where(and(inArray(correctionRequests.declarationId, group.rows.map((r) => r.id)), eq(correctionRequests.status, "beklemede"))).limit(1);
     if (pending) return { error: "Bu beyan için bekleyen bir talep zaten var" };
     const next: Record<string, number> = {
       gross: v.brut,
@@ -93,7 +97,7 @@ export async function requestCorrection(_p: PortalState, formData: FormData): Pr
       other: v.diger,
       receiptCount: v.fisAdedi,
     };
-    const cur: Record<string, number> = { gross: d.gross, refunds: d.refunds, discounts: d.discounts, net: d.net, vat: d.vat, cash: d.cash, card: d.card, other: d.other, receiptCount: d.receiptCount };
+    const cur: Record<string, number> = { ...group.totals };
     const requested: Record<string, number> = {};
     for (const k of Object.keys(next)) if (Math.abs(next[k] - cur[k]) >= 0.005) requested[k] = next[k];
     if (!Object.keys(requested).length) return { error: "Değişiklik yok" };

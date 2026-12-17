@@ -327,9 +327,11 @@ export const declarations = pgTable(
     note: text("note"),
   },
   (t) => [
-    uniqueIndex("declarations_unit_period_ver_uq").on(t.unitId, t.periodType, t.periodStart, t.version),
+    // Beyan sözleşmeye bağlıdır (B10, göç 0022): devir ayında eski ve yeni kiracı aynı birim-dönem için ayrı beyan verir.
+    uniqueIndex("declarations_lease_period_ver_uq").on(t.leaseId, t.periodType, t.periodStart, t.version),
     index("declarations_current_idx").on(t.mallId, t.periodType, t.periodStart).where(sql`${t.isCurrent}`),
     index("declarations_unit_current_idx").on(t.unitId, t.periodType, t.periodStart).where(sql`${t.isCurrent}`),
+    index("declarations_tenant_unit_current_idx").on(t.tenantId, t.unitId, t.periodType, t.periodStart).where(sql`${t.isCurrent}`),
     check("declarations_period_chk", sql`${t.periodEnd} >= ${t.periodStart}`),
   ],
 );

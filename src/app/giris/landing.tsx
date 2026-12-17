@@ -355,9 +355,9 @@ export async function Landing({
         <section aria-label={t("Doğrulama kaynakları")} className="mt-14 px-5 text-center sm:mt-16">
           <p className="text-[15px] text-[#6c7689]">{t("Beyan şu kaynaklarla karşılaştırılır")}</p>
           <div
-            className="mx-auto mt-8 max-w-[1110px] rounded-t-[18px] border border-b-0 border-white/[0.07] bg-[linear-gradient(180deg,rgba(255,255,255,0.015),transparent_80%)] pb-10 sm:h-[150px] sm:pb-0 sm:[mask-image:linear-gradient(180deg,#000_40%,transparent)]"
+            className="mx-auto mt-8 max-w-[1110px] rounded-t-[18px] border border-b-0 border-white/[0.07] bg-[linear-gradient(180deg,rgba(255,255,255,0.015),transparent_80%)] pb-10 xl:h-[150px] xl:pb-0 xl:[mask-image:linear-gradient(180deg,#000_40%,transparent)]"
           >
-            <ul className="flex flex-wrap justify-center gap-x-[30px] gap-y-4 px-4 pt-8 sm:flex-nowrap sm:pt-[38px]">
+            <ul className="flex flex-wrap justify-center gap-x-[30px] gap-y-4 px-4 pt-8 sm:pt-[38px] xl:flex-nowrap">
               {sources.map((s) => (
                 <li key={s.label} className="flex items-center gap-2 font-display text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap text-[#7f8899] sm:text-[16px]">
                   <s.icon className="size-5" strokeWidth={1.7} aria-hidden />
@@ -927,8 +927,9 @@ export async function Landing({
                   </a>
                 </li>
                 <li>
-                  <a href={BPM.platform} className="inline-flex items-center gap-1 hover:text-white">
-                    {t("Sürdürülebilirlik Platformu")} <ArrowUpRight className="size-3.5" aria-hidden />
+                  <a href={BPM.platform} className="hover:text-white">
+                    {t("Sürdürülebilirlik Platformu")}
+                    <ArrowUpRight className="ml-1 inline size-3.5 align-[-2px]" aria-hidden />
                   </a>
                 </li>
               </ul>

@@ -249,7 +249,7 @@ export const pillarTone = (score: number): Tone => (score >= 75 ? "good" : score
 
 const pct = (v: number, digits = 1) => `%${(v * 100).toFixed(digits).replace(".", ",")}`;
 const signedPct = (v: number) => `${v >= 0 ? "+" : "−"}${pct(Math.abs(v))}`;
-const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")}\u00a0₺`;
 
 /** Finansal sağlık bileşenleri: kira/ciro stresi, ciro düşüşü, düşük verim, eşiğin altında kalma. */
 function financialParts(i: ScorecardInput, b: Benchmarks) {

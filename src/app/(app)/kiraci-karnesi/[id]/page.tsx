@@ -257,6 +257,7 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
                         <TD className="text-[12px]">
                           <ToneMark
                             tone={tone}
+                            className="whitespace-normal"
                             label={
                               overdue
                                 ? `${p.paid_amount > 0 ? `kısmi, kalan ${formatTL(p.amount - p.paid_amount)}` : "ödenmedi"} · ${late} gün`

@@ -162,6 +162,6 @@ describe("K03 · aynı alıcıya kesilen ayrı faturalar", () => {
     const m = run([doc(1, 30_000, "F1")], new Map([[month, { posOver: 22_000, cashExcess: 0, foreignPos: 0 }]]));
     expect(m.recalculated).toBe(130_000);
     const m19 = m.findings.find((f) => f.code === "M19");
-    expect(m19?.message).toMatch(/20\.000 TL ayrı satış olduğu kanıtlanırsa eklenir/);
+    expect(m19?.message).toMatch(/20\.000\u00a0₺ ayrı satış olduğu kanıtlanırsa eklenir/);
   });
 });

@@ -171,7 +171,7 @@ export async function reconciliationFindings(db: AnyDb, mallIds: number[], opts:
           ruleCode: f.certainty === "kesin" ? "R33" : "R34",
           severity: f.certainty === "kesin" ? 1 : 0.7,
           gapAmount: f.gap > 0 ? f.gap : null,
-          message: `${f.code} · ${f.title}: ${f.message}`,
+          message: `${f.title}: ${f.message}`,
           details: { kaynak: "mutabakat", kod: f.code, fark: f.gap },
         });
         byMonth.set(m.month, list);

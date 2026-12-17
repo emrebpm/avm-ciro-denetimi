@@ -231,7 +231,7 @@ const nf = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 function valueText(k: string, v: unknown): string {
   if (v == null || v === "") return "—";
   if (typeof v === "boolean") return v ? "evet" : "hayır";
-  if (typeof v === "number") return /toplam|tutar|kira|ciro/i.test(k) ? `${nf.format(v)} TL` : nf.format(v);
+  if (typeof v === "number") return /toplam|tutar|kira|ciro/i.test(k) ? `${nf.format(v)}\u00a0₺` : nf.format(v);
   if (typeof v === "string") {
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return `${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)}`;
     const t = VALUE_LABELS[v] ?? v;

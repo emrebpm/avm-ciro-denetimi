@@ -104,7 +104,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                 <TH numeric>Reel</TH>
                 <TH numeric>m² verimi (aylık)</TH>
                 <TH numeric>Beyan</TH>
-                <TH numeric title="Kapanmış vakalarda doğrulanan ek ciro">Denetimle doğrulanan</TH>
+                <TH numeric title="Kapanmış vakalarda doğrulanan ek ciro" className="leading-tight whitespace-normal">Denetimle doğrulanan</TH>
               </tr>
             </THead>
             <tbody>
@@ -130,7 +130,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                     ) : (
                       <div className="flex items-center justify-end gap-2">
                         <div className="h-1.5 w-14 rounded-full bg-[#eff2f5]" aria-hidden>
-                          <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, x.share * 100 * (by === "magaza" ? 4 : 1))}%` }} />
+                          <div className="h-full rounded-full bg-[var(--chart-1)]" style={{ width: `${Math.min(100, x.share * 100 * (by === "magaza" ? 4 : 1))}%` }} />
                         </div>
                         {formatPercent(x.share)}
                       </div>

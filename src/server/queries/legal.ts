@@ -32,7 +32,7 @@ export type LeaseInfo = {
 function penaltyText(t: PenaltyTerms, amount: number) {
   if (t.method === "yok") return "sözleşmede ceza yok";
   const daily = t.method === "gunluk_oran" || t.method === "gunluk_sabit" ? ", günlük" : "";
-  const how = t.method === "sabit" || t.method === "gunluk_sabit" ? `sabit ${t.amount?.toLocaleString("tr-TR")} TL${daily}` : `${PENALTY_BASIS_LABELS[t.basis].toLocaleLowerCase("tr-TR")} × ${formatRate(t.rate ?? 0)}${daily}`;
+  const how = t.method === "sabit" || t.method === "gunluk_sabit" ? `sabit ${t.amount?.toLocaleString("tr-TR")}\u00a0₺${daily}` : `${PENALTY_BASIS_LABELS[t.basis].toLocaleLowerCase("tr-TR")} × ${formatRate(t.rate ?? 0)}${daily}`;
   return amount > 0 ? `sözleşme cezası: ${how}` : `ceza yok (${how})`;
 }
 

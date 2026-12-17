@@ -146,7 +146,7 @@ function minimumTest(c: PlanCandidate): { test: PlanTest; reason: PlanReason; te
   return null;
 }
 
-const fmt = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+const fmt = (v: number) => `${Math.round(v).toLocaleString("tr-TR")}\u00a0₺`;
 
 export function buildAuditPlan(candidates: PlanCandidate[], settings: PlanSettings, seed: string): PlanDraft {
   const skipped: PlanSkip[] = [];

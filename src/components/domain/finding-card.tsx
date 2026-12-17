@@ -12,7 +12,7 @@ const CERTAINTY: Record<"kesin" | "guclu" | "zayif", { label: string; tone: Tone
 
 /**
  * Bulgu kartı standardı (genel bakış, mağaza, denetim ekranları aynı sırayı izler):
- * 1 kesinlik/risk etiketi ve kural kodları, 2 mağaza adı (güçlü), 3 AVM · birim · dönem, 4 bulgu başlığı (kural adı),
+ * 1 kesinlik/risk etiketi (kural kodları ipucunda), 2 mağaza adı (güçlü), 3 AVM · birim · dönem, 4 bulgu başlığı (kural adı),
  * 5 kısa açıklama; sağda ayrı alanda tahmini kira etkisi ve inceleme eylemi.
  */
 export function FindingItem({
@@ -46,14 +46,13 @@ export function FindingItem({
     <li data-tour={tourKey} className={cn("grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5", className)}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={c.tone}>
-            <Tx>{c.label}</Tx>
-          </Badge>
-          {codes.map((x) => (
-            <span key={x.code} title={x.name} className="code rounded-[5px] border border-line bg-surface-2 px-1.5 text-[11.5px] leading-[18px] font-semibold text-ink-2">
-              {x.code}
-            </span>
-          ))}
+          {/* Kural kodları (R01…) kartta yer kaplamaz: başlık kural adlarını yazar, kodlar etiketin ipucundadır
+              (denetim masası ve mağaza sayfası kodları ayrıca gösterir). */}
+          <span title={codes.map((x) => (x.name ? `${x.code} · ${x.name}` : x.code)).join("\n") || undefined}>
+            <Badge tone={c.tone}>
+              <Tx>{c.label}</Tx>
+            </Badge>
+          </span>
         </div>
         <p className="mt-2 font-display text-[16px] leading-snug font-bold text-ink">{store}</p>
         {meta ? <p className="mt-0.5 text-[12.5px] text-ink-3">{meta}</p> : null}

@@ -32,7 +32,7 @@ export function SectionNav({ items }: { items: SectionLink[] }) {
   }, [key]);
 
   return (
-    <nav aria-label={t("Sayfa bölümleri")} className="no-print sticky top-[76px] z-20 mb-4 rounded-[12px] border border-line bg-surface px-4 shadow-[var(--shadow-card)] sm:top-[80px] sm:px-5 xl:top-[84px]">
+    <nav data-section-nav aria-label={t("Sayfa bölümleri")} className="no-print sticky top-[76px] z-20 mb-4 rounded-[12px] border border-line bg-surface px-4 shadow-[var(--shadow-card)] sm:top-[80px] sm:px-5 xl:top-[84px]">
       <ul className="flex gap-6 overflow-x-auto">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">

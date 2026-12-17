@@ -70,7 +70,7 @@ export async function VeriStep({ f, canDraft }: { f: PortfolioFacts; canDraft: b
                 <THead>
                   <tr>
                     <TH>Mağaza</TH>
-                    <TH>POS kaydı</TH>
+                    <TH className="leading-tight whitespace-normal">POS kaydı</TH>
                     <TH>Beyan</TH>
                     <TH />
                   </tr>
@@ -80,7 +80,7 @@ export async function VeriStep({ f, canDraft }: { f: PortfolioFacts; canDraft: b
                     const s = byUnit.get(z.unit_id);
                     return (
                       <TR key={z.unit_id}>
-                        <TD className="max-w-0 min-w-36">{s ? <StoreCell s={s} /> : `${z.brand} · ${z.code}`}</TD>
+                        <TD className="max-w-0 min-w-28">{s ? <StoreCell s={s} /> : `${z.brand} · ${z.code}`}</TD>
                         <TD>{t(z.has_pos ? "Var" : "Yok")}</TD>
                         <TD>{t(z.declared ? "Verildi" : "Yok")}</TD>
                         <TD className="text-right">{canDraft && s ? <DraftButton kind="belge_talebi" leaseId={s.leaseId} label="Belge talebi" variant="secondary" size="sm" /> : null}</TD>

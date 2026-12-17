@@ -37,7 +37,7 @@ export default async function LeasesPage() {
                   <TH numeric>Asgari kira</TH>
                   <TH>Ciro kirası</TH>
                   <TH numeric>Eşik ciro</TH>
-                  <TH numeric title="Son 12 ayda beyan edilen net ciro / beyan verilen ay sayısı">Ort. aylık ciro (12 ay)</TH>
+                  <TH numeric className="leading-tight whitespace-normal" title="Son 12 ayda beyan edilen net ciro / beyan verilen ay sayısı">Ort. aylık ciro (12 ay)</TH>
                   <TH>Mutabakat</TH>
                 </tr>
               </THead>

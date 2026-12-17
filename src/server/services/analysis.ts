@@ -419,7 +419,7 @@ async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMo
         ruleCode: "R32",
         severity: Math.min(1, 0.5 + (m.gap / Math.max(1, m.declared)) * 2),
         gapAmount: m.gap,
-        message: `Tam gün satış gözlemi (${o.observationDate.split("-").reverse().join(".")}): ihtiyatlı yeniden tahmin ${Math.round(m.lower).toLocaleString("tr-TR")} TL, beyan ${Math.round(m.declared).toLocaleString("tr-TR")} TL.`,
+        message: `Tam gün satış gözlemi (${o.observationDate.split("-").reverse().join(".")}): ihtiyatlı yeniden tahmin ${Math.round(m.lower).toLocaleString("tr-TR")}\u00a0₺, beyan ${Math.round(m.declared).toLocaleString("tr-TR")}\u00a0₺.`,
         details: { kaynak: "tam_gun_gozlem", gozlem: o.id },
       });
   }

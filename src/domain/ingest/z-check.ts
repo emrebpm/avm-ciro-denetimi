@@ -36,21 +36,21 @@ export function checkZReport(z: ZCheckInput, prev: PrevZ | null, next: PrevZ | n
   }
   const paid = z.kartToplam + z.nakitToplam + z.digerToplam;
   if (paid > 0 && gross > 0 && Math.abs(paid - gross) > Math.max(1, gross * 0.05)) {
-    out.push({ field: "kartToplam", message: `Ödeme kırılımı (nakit + kart + diğer ${fmt(paid)} TL) KDV dahil satıştan (${fmt(gross)} TL) farklı.` });
+    out.push({ field: "kartToplam", message: `Ödeme kırılımı (nakit + kart + diğer ${fmt(paid)}\u00a0₺) KDV dahil satıştan (${fmt(gross)}\u00a0₺) farklı.` });
   }
   if (gross > 0 && z.fisAdedi === 0) out.push({ field: "fisAdedi", message: "Satış varken fiş adedi 0 olamaz." });
   if (z.kumulatifToplam + 1 < gross) {
-    out.push({ field: "kumulatifToplam", message: `Kümülatif toplam (${fmt(z.kumulatifToplam)} TL) günün KDV dahil satışından (${fmt(gross)} TL) küçük olamaz.` });
+    out.push({ field: "kumulatifToplam", message: `Kümülatif toplam (${fmt(z.kumulatifToplam)}\u00a0₺) günün KDV dahil satışından (${fmt(gross)}\u00a0₺) küçük olamaz.` });
   }
   if (prev) {
     if (prev.zNo >= z.zNo) out.push({ field: "zNo", message: `Z no, ${prev.businessDate.split("-").reverse().join(".")} tarihli Z'den (no ${prev.zNo}) büyük olmalı.` });
     if (prev.cumulative != null) {
       if (z.kumulatifToplam + 1 < prev.cumulative) {
-        out.push({ field: "kumulatifToplam", message: `Kümülatif toplam önceki Z'den (${fmt(prev.cumulative)} TL) küçük; mali hafıza geri gitmez.` });
+        out.push({ field: "kumulatifToplam", message: `Kümülatif toplam önceki Z'den (${fmt(prev.cumulative)}\u00a0₺) küçük; mali hafıza geri gitmez.` });
       } else if (prev.zNo === z.zNo - 1 && gross > 0) {
         const step = z.kumulatifToplam - prev.cumulative;
         if (Math.abs(step - gross) > Math.max(1, gross * 0.02)) {
-          out.push({ field: "kumulatifToplam", warning: true, message: `Kümülatif artış (${fmt(step)} TL) günün KDV dahil satışıyla (${fmt(gross)} TL) uyuşmuyor; kayıt alındı, denetim analizinde değerlendirilir.` });
+          out.push({ field: "kumulatifToplam", warning: true, message: `Kümülatif artış (${fmt(step)}\u00a0₺) günün KDV dahil satışıyla (${fmt(gross)}\u00a0₺) uyuşmuyor; kayıt alındı, denetim analizinde değerlendirilir.` });
         }
       }
     }

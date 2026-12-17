@@ -89,7 +89,7 @@ export async function seedSupport(sql: Sql, today: string) {
           file: { name: "iade_faturalari_dokumu.pdf", lines: ["Vadi - L-120 iade faturalari dokumu (demo)", "Fatura VD2026-1182 ... 18.450,00 TL", "Fatura VD2026-1183 ... 9.920,00 TL", "Fatura VD2026-1184 ... 12.300,00 TL", "Toplam iade ......... 40.670,00 TL"] },
         },
         { at: 27, by: E, side: "sistem", kind: "olay", body: "Talebi üstlendi" },
-        { at: 27, by: E, side: "destek", kind: "ic_not", body: "İade tutarı fark ile örtüşüyor (40,7 bin TL). Aynı güne ait ÖKC iade fişleri gelmeden kabul etmeyelim; mali hafıza raporunda iade satırı var mı bakılacak." },
+        { at: 27, by: E, side: "destek", kind: "ic_not", body: "İade tutarı fark ile örtüşüyor (40,7 bin ₺). Aynı güne ait ÖKC iade fişleri gelmeden kabul etmeyelim; mali hafıza raporunda iade satırı var mı bakılacak." },
         {
           at: 26.5,
           by: E,

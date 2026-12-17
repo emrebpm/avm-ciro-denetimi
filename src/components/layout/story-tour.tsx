@@ -145,7 +145,10 @@ export function StoryTour({ story }: { story: StoryInfo }) {
         return;
       }
       if (el) {
-        const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 72;
+        // Üst çubuk ve (mağaza sayfasındaki gibi) yapışkan bölüm çubuğu hedefin başlığını örtmesin.
+        let bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 72;
+        const nav = document.querySelector<HTMLElement>("[data-section-nav]");
+        if (nav) bar = Math.max(bar, (parseFloat(getComputedStyle(nav).top) || 0) + nav.offsetHeight);
         el.style.scrollMarginTop = `${Math.round(bar + 12)}px`;
         el.scrollIntoView({ block: "start" });
       }

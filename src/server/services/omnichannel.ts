@@ -113,7 +113,7 @@ export async function loadChannelMonths(tx: AnyDb, args: { mallIds: number[]; fr
 export async function omnichannelFindings(db: AnyDb, mallIds: number[], from: string, to: string) {
   const out: { unitId: number; month: string; finding: ExternalFinding }[] = [];
   if (!mallIds.length) return out;
-  const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+  const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")}\u00a0₺`;
   for (const m of await loadChannelMonths(db, { mallIds, from, to })) {
     if (!(m.rec.underDeclared > 0)) continue;
     const missing = m.rec.lines.filter((l) => l.status === "eksik");
@@ -124,7 +124,7 @@ export async function omnichannelFindings(db: AnyDb, mallIds: number[], from: st
         ruleCode: "R50",
         severity: Math.min(1, Math.max(0.25, (m.rec.underDeclared / Math.max(1, m.declared ?? 1)) * 8)),
         gapAmount: m.rec.underDeclared,
-        message: `Omnikanal: ${missing.map((l) => `${CHANNEL_INFO[l.channel].short} ${tl(l.net)} ${CHANNEL_INFO[l.channel].kind === "iade" ? "beyandan düşülmüş (sözleşme izin vermiyor)" : "beyana eklenmemiş"}`).join("; ")}.`,
+        message: `${missing.map((l) => `${CHANNEL_INFO[l.channel].short} ${tl(l.net)} ${CHANNEL_INFO[l.channel].kind === "iade" ? "beyandan düşülmüş (sözleşme izin vermiyor)" : "beyana eklenmemiş"}`).join("; ")}.`,
         details: { kaynak: "omnikanal", eksik: Math.round(m.rec.underDeclared * 100) / 100, kanallar: missing.map((l) => l.channel), sozlesme: m.leaseId },
       },
     });

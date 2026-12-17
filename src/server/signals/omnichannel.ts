@@ -4,7 +4,7 @@ import type { ControlSignal } from "@/domain/signals/types";
 import { loadChannelMonths } from "@/server/queries/omnichannel";
 import type { SignalProvider } from "./index";
 
-const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")}\u00a0₺`;
 
 /** Omnikanal: sözleşmeye göre ciroya dahil olduğu hâlde beyan dışında kalan kanal satışı (OMN-1). */
 export const omnichannelProvider: SignalProvider = async (tx, { mallIds, from, to }) => {

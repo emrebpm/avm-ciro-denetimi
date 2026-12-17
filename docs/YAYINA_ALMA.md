@@ -25,6 +25,7 @@ Servis değişkenleri:
 | `DATABASE_OWNER_URL` | `${{Postgres.DATABASE_URL}}` (Railway'in kendi referansı) |
 | `DEMO_MODE` | Yalnız demo serviste `true` (demo verisi yüklenir, gece sıfırlanır, giriş ekranında demo hesapları görünür); gerçek müşteri verisinde `false` |
 | `DEMO_TODAY` | Tanımsız: demo verisi her gece o günün tarihine göre yeniden üretilir. Bir tarihe sabitlemek için `2026-12-16` gibi bir değer verin. |
+| `SATIS_ANAHTARI` | İsteğe bağlı, en az 16 karakter. Verilirse `/satis` ekranı bu anahtarla açılır: demo içindeki görüşme talepleri ve günlük demo girişleri. Boşsa ekran yoktur. Pilot servisinde tanımlanmaz. |
 | `DATABASE_POOL_SIZE` | `8` |
 | `TZ` | `Europe/Istanbul` |
 | `PORT` | `3000` |

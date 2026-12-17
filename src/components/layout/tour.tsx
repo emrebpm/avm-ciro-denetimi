@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { usePathname } from "next/navigation";
-import { Signpost, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { TOUR_EVENT } from "./user-menu";
 
@@ -39,36 +37,23 @@ function visibleRect(sel?: string): DOMRect | null {
 }
 
 /**
- * Kısa tanıtım turu. İlk girişte sağ altta küçük bir davet gösterilir (ekranı kapatmaz);
- * kullanıcı menüsünden ya da komut menüsünden her zaman yeniden başlatılabilir.
+ * Kısa arayüz turu. İlk girişteki davet sayfa akışındaki satırdır (story-tour.tsx TourInvite; hiçbir kartın üstüne
+ * binmez); tur kullanıcı menüsünden ya da komut menüsünden her zaman yeniden başlatılabilir.
  */
 export function Tour({ tenant }: { tenant: boolean }) {
   const t = useT();
-  const pathname = usePathname();
   const steps = tenant ? TENANT_STEPS : MALL_STEPS;
-  const [invite, setInvite] = useState(false);
   const [i, setI] = useState<number | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [card, setCard] = useState<{ top: number; left: number } | null>(null);
 
-  const home = pathname === "/panel" || pathname === "/portal";
-  useEffect(() => {
-    if (!home || localStorage.getItem(STORAGE)) return;
-    const id = window.setTimeout(() => setInvite(true), 700);
-    return () => window.clearTimeout(id);
-  }, [home]);
-
   const finish = useCallback((v: string) => {
     localStorage.setItem(STORAGE, v);
-    setInvite(false);
     setI(null);
   }, []);
 
   useEffect(() => {
-    const start = () => {
-      setInvite(false);
-      setI(0);
-    };
+    const start = () => setI(0);
     window.addEventListener(TOUR_EVENT, start);
     return () => window.removeEventListener(TOUR_EVENT, start);
   }, []);
@@ -113,31 +98,6 @@ export function Tour({ tenant }: { tenant: boolean }) {
       window.removeEventListener("scroll", measure, true);
     };
   }, [i, steps.length, measure, finish]);
-
-  if (invite && i == null) {
-    return (
-      <div role="status" className="no-print fixed right-4 bottom-4 z-40 w-[300px] max-w-[calc(100vw-32px)] animate-rise rounded-[6px] border border-line bg-surface p-3 text-[13px] shadow-[var(--shadow-pop)]">
-        <div className="flex items-start gap-2">
-          <Signpost className="mt-0.5 size-4 shrink-0 text-brand-500" aria-hidden />
-          <div className="flex-1">
-            <p className="font-semibold">{t("Uygulamayı bir dakikada tanıyın")}</p>
-            <p className="mt-0.5 text-ink-3">{t("Menü, arama, kısayollar ve hesap açıklamaları üzerinden kısa bir tur.")}</p>
-            <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => setI(0)} className="h-7 rounded-[6px] border border-black/15 bg-action px-2.5 text-[12px] font-medium text-white hover:bg-action-hover">
-                {t("Turu başlat")}
-              </button>
-              <button type="button" onClick={() => finish("kapatildi")} className="h-7 rounded-[6px] px-2 text-[12px] text-ink-2 hover:bg-hover">
-                {t("Daha sonra")}
-              </button>
-            </div>
-          </div>
-          <button type="button" onClick={() => finish("kapatildi")} className="flex size-6 items-center justify-center rounded-[6px] text-ink-3 hover:bg-hover" aria-label={t("Kapat")}>
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   if (i == null) return null;
   const step = steps[i];

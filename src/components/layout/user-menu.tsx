@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { EyeOff, KeyRound, Keyboard, LogOut, Monitor, Moon, PanelLeft, PanelLeftClose, Signpost, Sun } from "lucide-react";
+import { BookOpenText, EyeOff, KeyRound, Keyboard, LogOut, Monitor, Moon, PanelLeft, PanelLeftClose, Signpost, Sun } from "lucide-react";
+import { STORY_EVENT } from "./events";
 import { logout } from "@/app/giris/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { DENSITY_COOKIE, LOCALE_COOKIE, THEME_COOKIE, writePrefCookie, type Density, type Locale, type ThemePref } from "@/lib/prefs";
@@ -75,7 +76,7 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
 }
 
 /** Üst çubuktaki kullanıcı menüsü: tema, dil, kısayollar, tanıtım turu ve çıkış. */
-export function UserMenu({ user }: { user: { name: string; role: string; version?: string | null } }) {
+export function UserMenu({ user }: { user: { name: string; role: string; version?: string | null; story?: unknown } }) {
   const t = useT();
   const locale = useLocale();
   const setLocale = useSetLocale();
@@ -211,6 +212,20 @@ export function UserMenu({ user }: { user: { name: string; role: string; version
               <Signpost className="size-4 text-ink-3" aria-hidden />
               {t("Tanıtım turu")}
             </button>
+            {user.story ? (
+              <button
+                type="button"
+                role="menuitem"
+                className={item}
+                onClick={() => {
+                  setOpen(false);
+                  window.dispatchEvent(new Event(STORY_EVENT));
+                }}
+              >
+                <BookOpenText className="size-4 text-ink-3" aria-hidden />
+                {t("Hikâye turu")}
+              </button>
+            ) : null}
           </div>
           <div className="border-b border-line py-1">
             <Link href="/hesap" role="menuitem" className={item} onClick={() => setOpen(false)}>

@@ -85,9 +85,10 @@ Docker kullanmıyorsanız `db/init/01-roller.sql` dosyasını veritabanı sahibi
 | `DATABASE_OWNER_URL` | Göç ve tohum verisi için tablo sahibi rol. |
 | `PRIVILEGED_IDLE_MINUTES` / `TENANT_IDLE_MINUTES` | Hareketsizlik süreleri (varsayılan 15 ve 120 dk). |
 | `DEMO_MODE` | Yalnız tanıtım ortamında `true`: boş veritabanına kurgusal demo verisi yüklenir, her gece 03:00'te sıfırlanır (ziyaretçi değişikliği varsa ve `DEMO_BOSTA_SIFIRLA_DK` dakikadır, varsayılan 45, kimse gezinmiyorsa gün içinde de) ve giriş ekranında demo hesapları listelenir. Demo hesapları bütün ziyaretçilerde ortak olduğundan şifre, kullanıcı, kural, API anahtarı iptali ve kiracı telefonu demoda değiştirilemez (`src/lib/demo.ts`); ayrıcalıklı rollerin hareketsizlik süresi demoda 120 dk. Gerçek kurulumda `false` (varsayılan). Koruma: demo kaydı (`demo_meta`) olmayan ve kuruluş ya da kullanıcı bulunan veritabanı `true` verilse de silinmez; bilinçli sıfırlama için `DEMO_SIFIRLAMA_ONAYI=<veritabanı adı>`. |
-| `DEMO_TODAY` | Uygulamanın "bugün" kabul ettiği tarih; demo verisi bu tarihe göre üretilir. Canlı demo (avm.bpmturkey.com) bilinçli olarak `2026-12-16`'ya sabittir: sunum hikâyesi ve süreler bu güne göre kurulur, gece sıfırlaması veriyi aynı güne göre yeniden üretir. Boş bırakılırsa İstanbul'da bugünün tarihi kullanılır. Testler ve CI de 2026-12-16'ya sabitler. |
+| `DEMO_TODAY` | Uygulamanın "bugün" kabul ettiği tarih; demo verisi bu tarihe göre üretilir. Canlı demoda (avm.bpmturkey.com) tanımsızdır: gece sıfırlaması veriyi her gün o günün tarihine göre yeniden üretir, sunum hikâyesi beyan süresi geçmiş son aya kurulur. Bir tarihe sabitlemek için `2026-12-16` gibi bir değer verin. Testler ve CI 2026-12-16'ya sabitler. |
 | `SUNUM_MODU` | `true` ise giriş ekranında demo hesapları ve şifre gösterilmez, uygulamadaki demo şeridi "Demo · kurgusal veri" ibaresine iner. Tek tarayıcı için `/sunum` adresini açmak yeter (`/sunum?kapat` kapatır). |
 | `DEMO_API_KEY` | Tohum verisindeki örnek ERP anahtarı. Boşsa rastgele üretilir ve bir kez yazdırılır. |
+| `SATIS_ANAHTARI` | Yalnız demoda. En az 16 karakterlik anahtar verilirse `/satis` ekranı açılır: demo içindeki "Görüşme talep edin" formundan gelen talepler ve günlük demo girişleri (rol ve e-postadaki `?k=` kaynak koduna göre). Boşsa ekran yoktur. Talepler demo sıfırlamasından etkilenmez (`satis` şeması). |
 
 ## Demo hesapları
 

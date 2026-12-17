@@ -30,6 +30,8 @@ import {
   X,
 } from "lucide-react";
 import { getT } from "@/lib/i18n/server";
+import { addMonths, todayIstanbul } from "@/lib/dates";
+import { monthName } from "@/lib/format";
 import { BPM } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { LangSwitch } from "./lang-switch";
@@ -103,6 +105,7 @@ export async function Landing({
   demoAccounts,
   demoPassword,
   donus,
+  kaynak,
 }: {
   loginPanel: ReactNode;
   hasDemo: boolean;
@@ -110,12 +113,20 @@ export async function Landing({
   demoAccounts: DemoAccount[];
   demoPassword?: string;
   donus?: string;
+  /** E-postadaki bağlantının kaynak kodu (?k=); demo girişi sayımına eklenir. */
+  kaynak?: string;
 }) {
   const t = await getT();
   const meetingHref = `mailto:${BPM.contact}?subject=${encodeURIComponent(t("AVM Ciro Denetimi görüşme talebi"))}&body=${encodeURIComponent(
     t("Merhaba,\n\nAVM Ciro Denetimi için 30 dakikalık bir görüşme talep ediyorum.\n\nFirma:\nAVM sayısı:\nUygun gün ve saat:\n"),
   )}`;
   const canDemo = hasDemo && Boolean(demoPassword);
+  // Kiracı portalı örneği güncel kalsın: süresi gelmekte olan aylık beyan (ayın 10'una kadar önceki ay, sonra bu ay).
+  const today = todayIstanbul();
+  const declMonth = Number(today.slice(8, 10)) <= 10 ? addMonths(today, -1) : today;
+  const dueMonth = addMonths(declMonth, 1);
+  const declLabel = `${t(monthName(Number(declMonth.slice(5, 7))))} ${declMonth.slice(0, 4)}`;
+  const dueLabel = t(monthName(Number(dueMonth.slice(5, 7))));
   const nav = [
     { href: "#dogrulama", label: t("Doğrulama") },
     { href: "#ai", label: t("AI ile denetim") },
@@ -209,9 +220,9 @@ export async function Landing({
     },
   ];
 
-  const cta = (idx: number, id: string) =>
+  const cta = (id: string) =>
     canDemo ? (
-      <DemoStart id={id} accounts={demoAccounts} password={demoPassword ?? ""} donus={donus} defaultIndex={idx} />
+      <DemoStart id={id} accounts={demoAccounts} password={demoPassword ?? ""} donus={donus} kaynak={kaynak} />
     ) : (
       <div className="flex flex-col justify-center gap-3 sm:flex-row">
         <a href="#giris" className={cn(primaryBtn, "h-12 px-6 text-[16px]")}>
@@ -277,7 +288,7 @@ export async function Landing({
           <p className="mx-auto mt-5 max-w-[560px] text-[17px] leading-normal text-[#a3adbe] sm:mt-6 sm:text-[20px]">
             {t("Kiracı beyanı Z raporu, banka POS kaydı ve hesap hareketiyle karşılaştırılır; fark ve kira etkisi kanıtıyla gelir.")}
           </p>
-          <div className="mt-8 sm:mt-10">{cta(0, "demo-rolu-ust")}</div>
+          <div className="mt-8 sm:mt-10">{cta("demo-rolu-ust")}</div>
           <p className="mt-6 text-[14px] text-[#6c7689] sm:text-[15px]">
             {t("Kendi AVM'nizin verisiyle görmek ister misiniz?")}{" "}
             <a href={meetingHref} className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white hover:decoration-white">
@@ -635,8 +646,8 @@ export async function Landing({
                 </div>
                 <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
                   <div aria-hidden className="mx-auto mt-1.5 w-full max-w-[270px] rounded-[10px] border border-white/[0.11] bg-[#0f1729] px-4 pt-4 pb-3.5">
-                    <p className="text-[12.5px] font-medium text-[#dfe5ee]">{t("Kasım 2026 beyanı")}</p>
-                    <p className="mt-1 text-[10.5px] leading-snug text-[#4b5468]">{t("Son gün 10 Aralık. Z raporu fotoğrafı ekleyin, tutar okunur.")}</p>
+                    <p className="text-[12.5px] font-medium text-[#dfe5ee]">{t("{ay} beyanı", { ay: declLabel })}</p>
+                    <p className="mt-1 text-[10.5px] leading-snug text-[#4b5468]">{t("Son gün 10 {ay}. Z raporu fotoğrafı ekleyin, tutar okunur.", { ay: dueLabel })}</p>
                     <p className="mt-3 flex h-8 items-center rounded-[7px] border border-white/[0.11] bg-[#0b1222] px-2.5 text-[12px] text-[#e6ebf2] tabular-nums">
                       18.812.400 ₺ <span className="ml-auto text-[10.5px] text-[#4b5468]">{t("KDV hariç")}</span>
                     </p>
@@ -800,7 +811,7 @@ export async function Landing({
               ? t("Rolünüzü seçin; kurgusal bir AVM'de beyandan ciro kirasına tüm akışı görün.")
               : t("Kiracı listenizi ve son 12 ayın beyanlarını şablonla aktarın; ilk analizi görüşmede birlikte çalıştıralım.")}
           </p>
-          <div className="mt-8 sm:mt-10">{cta(1, "demo-rolu-alt")}</div>
+          <div className="mt-8 sm:mt-10">{cta("demo-rolu-alt")}</div>
           {canDemo ? (
             <p className="mt-6 text-[14px] text-[#6c7689] sm:text-[15px]">
               {t("Hesabınız varsa")}{" "}

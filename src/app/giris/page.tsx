@@ -9,6 +9,7 @@ import { getT } from "@/lib/i18n/server";
 import { isPresentationMode } from "@/lib/presentation";
 import { LoginPanel } from "./login-form";
 import { Landing } from "./landing";
+import { cleanSource } from "@/server/demo-sales";
 import { needsSetup } from "@/server/services/organization";
 
 /**
@@ -92,6 +93,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         demoAccounts={accounts}
         demoPassword={hints ? "Demo2026!" : undefined}
         donus={param(sp, "donus")}
+        kaynak={cleanSource(param(sp, "k")) || undefined}
         loginPanel={<LoginPanel variant="landing" donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />}
       />
     );

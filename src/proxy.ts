@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/giris", "/kurulum", "/aydinlatma", "/sunum", "/api/v1", "/api/zamanli", "/favicon.ico", "/_next", "/saha-sw.js", "/saha.webmanifest"];
+const PUBLIC_PATHS = ["/giris", "/kurulum", "/aydinlatma", "/sunum", "/satis", "/api/v1", "/api/zamanli", "/favicon.ico", "/_next", "/saha-sw.js", "/saha.webmanifest"];
 
 /**
  * İyimser kontrol: oturum çerezi yoksa giriş ekranına yönlendirir.
@@ -12,7 +12,9 @@ export function proxy(request: NextRequest) {
   if (!request.cookies.get("avm_oturum")) {
     const url = request.nextUrl.clone();
     url.pathname = "/giris";
-    url.search = pathname === "/" ? "" : `?donus=${encodeURIComponent(pathname)}`;
+    // Kök adreste e-posta bağlantısının kaynak kodu (?k=) korunur; açılış sayfası demo girişine ekler.
+    const k = request.nextUrl.searchParams.get("k");
+    url.search = pathname === "/" ? (k ? `?k=${encodeURIComponent(k)}` : "") : `?donus=${encodeURIComponent(pathname)}`;
     return NextResponse.redirect(url);
   }
   return NextResponse.next();

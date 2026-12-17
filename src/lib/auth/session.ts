@@ -25,6 +25,8 @@ export type AuthUser = {
   scope: DataScope;
   /** Kullanıcının görebildiği AVM'ler (sıralı). */
   mallIds: number[];
+  /** Geçici şifreyle girdi: kendi şifresini belirleyene kadar uygulama ekranları açılmaz (/sifre-belirle). */
+  mustChangePassword?: boolean;
 };
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -91,7 +93,11 @@ async function resolveScope(u: { id: number; orgId: number; role: Role; tenantId
 }
 
 /** İstek başına bir kez çalışır (React cache). Oturum geçersizse null döner. */
-export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
+/**
+ * Oturumun kullanıcısı, geçici şifreyle girmiş olsa bile. Yalnız şifre belirleme akışı ve giriş yönlendirmeleri kullanır;
+ * uygulama ekranları ve API'ler getCurrentUser/requireUser ile çalışır.
+ */
+export const getSessionUser = cache(async (): Promise<AuthUser | null> => {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -126,7 +132,17 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     sessionId: id,
     scope,
     mallIds,
+    mustChangePassword: row.user.mustChangePassword,
   };
+});
+
+/**
+ * Uygulamayı kullanabilen oturum kullanıcısı. Geçici şifreyle giren (kendi şifresini henüz belirlememiş) kullanıcı için
+ * null: API'ler ve ekranlar o kullanıcıya veri vermez; requireUser onu /sifre-belirle ekranına gönderir.
+ */
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
+  const user = await getSessionUser();
+  return user && !user.mustChangePassword ? user : null;
 });
 
 /**
@@ -144,8 +160,10 @@ export async function userForJob(userId: number): Promise<AuthUser | null> {
 
 /** Oturum zorunlu sayfalar için: oturum yoksa giriş ekranına yönlendirir. */
 export async function requireUser(): Promise<AuthUser> {
-  const user = await getCurrentUser();
+  const user = await getSessionUser();
   if (!user) redirect("/giris");
+  // Geçici şifreyle giren kullanıcı önce kendi şifresini belirler (yönetici şifreyi bilmeye devam etmesin).
+  if (user.mustChangePassword) redirect("/sifre-belirle");
   return user;
 }
 
@@ -164,8 +182,9 @@ export class AuthorizationError extends Error {
 
 /** Server Action'lar için: yönlendirme yerine hata fırlatır. */
 export async function assertPermission(perm: Permission): Promise<AuthUser> {
-  const user = await getCurrentUser();
+  const user = await getSessionUser();
   if (!user) throw new AuthorizationError("Oturumunuz sona erdi, lütfen yeniden giriş yapın");
+  if (user.mustChangePassword) throw new AuthorizationError("Önce kendi şifrenizi belirleyin");
   if (!can(user.role, perm)) throw new AuthorizationError();
   return user;
 }

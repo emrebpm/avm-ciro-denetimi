@@ -131,6 +131,7 @@ export async function Landing({
     { href: "#dogrulama", label: t("Doğrulama") },
     { href: "#ai", label: t("AI ile denetim") },
     { href: "#portal", label: t("Kiracı portalı") },
+    { href: "#pilot", label: t("Pilot") },
     { href: "#guvenlik", label: t("Güvenlik ve KVKK") },
     { href: "#sss", label: t("Sık sorulanlar") },
   ];
@@ -181,6 +182,13 @@ export async function Landing({
     { icon: Lock, title: t("Kilitli beyan"), tag: t("işleyiş"), body: t("Gönderilen beyan kilitlenir; değişiklik düzeltme talebiyle yapılır.") },
     { icon: Database, title: t("Ayrı pilot ortamı"), tag: t("kurulum"), body: t("Pilot, kendi verinizle açılan ayrı bir ortamdır; veritabanı demodan tamamen ayrıdır. Demo her gece sıfırlanır.") },
   ];
+  // Pilot dört adımda: iki dosya → 48 saatte ön tarama raporu → kiracı daveti → doğrulanan farkın faturası.
+  const pilotSteps = [
+    { icon: FileSpreadsheet, tag: t("1. gün"), title: t("İki dosya gönderirsiniz"), body: t("Kira sözleşmeleri ve son 24 ayın aylık ciro beyanları, Excel şablonumuzla. Sunucu ya da program kurulmaz.") },
+    { icon: FileText, tag: t("48 saat içinde"), title: t("Ön tarama raporu"), body: t("Hangi mağazalarda beyan emsalden ve sözleşmeden sapıyor, düzeyi ne, tahmini kira etkisi ne kadar. Yalnız bu iki dosyayla.") },
+    { icon: Mail, tag: t("1. hafta"), title: t("Kiracılar davet edilir"), body: t("Dosyadaki e-postalara tek tıkla davet bağlantısı gider; kiracı kendi şifresini belirler, beyanını ve Z raporunu portaldan gönderir.") },
+    { icon: ReceiptText, tag: t("pilot sonunda"), title: t("Doğrulanan fark faturalanır"), body: t("Belgeyle doğrulanan fark vaka olur, sözleşmeye göre kiraya çevrilir ve ERP'ye aktarılır. Sonuç ön tarama raporuyla karşılaştırılır.") },
+  ];
   const faq = [
     {
       q: t("Kurulum için ne gerekiyor?"),
@@ -191,7 +199,7 @@ export async function Landing({
     {
       q: t("Kiracılar sisteme nasıl katılır?"),
       a: t(
-        "AVM yönetimi kiracı kullanıcılarını tanımlar. Kiracı beyanını web portalından ya da telefondan girer, Z raporunu fotoğrafla yükleyebilir; zincir mağazalar Excel ya da API ile toplu gönderir.",
+        "AVM yönetimi, Excel'deki kiracı e-postalarına tek tıkla davet bağlantısı gönderir; kiracı kendi şifresini belirleyip girer. Beyanını web portalından ya da telefondan girer, Z raporunu fotoğrafla yükleyebilir; zincir mağazalar Excel ya da API ile toplu gönderir.",
       ),
     },
     {
@@ -728,6 +736,40 @@ export async function Landing({
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* 5b. Pilot nasıl işler: dört adım; fiyat ve süre vaadi yok, ilk somut çıktı 48 saatte ön tarama raporu. */}
+        <section className="pt-24 sm:pt-[150px]">
+          <div className={wide}>
+            <div id="pilot" className="scroll-mt-20 text-center">
+              <h2 className={cn(heading, "text-[32px] leading-[1.12] sm:text-[46px]")}>
+                <span className="block">{t("Pilot nasıl işler?")}</span>
+                <span className={cn("block", fade)}>{t("İlk sonuç 48 saatte.")}</span>
+              </h2>
+              <p className="mx-auto mt-5 max-w-[560px] text-[16px] leading-relaxed text-[#9aa4b5] sm:text-[17px]">
+                {t("Kendi verinizle açılan ayrı bir ortamda başlar. Kiracılardan hiçbir şey istemeden önce, elinizdeki iki dosyayla nereye bakılacağını gösteririz.")}
+              </p>
+            </div>
+            <ol className="mt-12 grid gap-[18px] sm:grid-cols-2 lg:mt-16 lg:grid-cols-4">
+              {pilotSteps.map((p, i) => (
+                <li key={p.title} className={cn(card, "relative bg-[#0c1323] px-5 pt-5 pb-6")}>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-[30px] shrink-0 place-items-center rounded-full border border-[#3cc6b3]/40 bg-[#0e7c73]/15 font-display text-[13px] font-semibold text-[#6fd6c7]">{i + 1}</span>
+                    <span className="text-[12px] font-medium tracking-[0.04em] text-[#6c7689] uppercase">{p.tag}</span>
+                    <p.icon className="ml-auto size-4 text-[#6c7689]" strokeWidth={1.8} aria-hidden />
+                  </div>
+                  <h3 className={cardTitle}>{p.title}</h3>
+                  <p className={cn(cardText, "text-[14.5px]")}>{p.body}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-center text-[13px] text-[#6c7689]">
+              {t("Ön tarama bulgu değil, önceliklendirmedir: Z raporu ve POS verisi geldikçe belgeye dayalı kontroller çalışır.")}{" "}
+              <a href={meetingHref} className="text-[#c9d0dc] underline decoration-white/30 underline-offset-4 hover:text-white">
+                {t("Pilot için görüşelim")}
+              </a>
+            </p>
           </div>
         </section>
 

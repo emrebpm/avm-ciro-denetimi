@@ -11,6 +11,7 @@ import { withScope, type Tx } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { formatNumber } from "@/lib/format";
+import { mallIn } from "@/server/queries/common";
 import { runAndStoreAnalysis } from "@/server/services/analysis";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { isTenantRole, type Role } from "@/lib/auth/rbac";
@@ -121,18 +122,18 @@ export async function createUser(_p: AdminState, formData: FormData): Promise<Ad
     }
     const [u] = await tx
       .insert(users)
-      .values({ orgId: admin.orgId, email: v.email, name: v.name, title: v.title || null, role: v.role, tenantId: tenantRole ? v.tenantId! : null, mallIds, unitIds: storeRole ? unitIds : null, passwordHash: await bcrypt.hash(password, 10) })
+      .values({ orgId: admin.orgId, email: v.email, name: v.name, title: v.title || null, role: v.role, tenantId: tenantRole ? v.tenantId! : null, mallIds, unitIds: storeRole ? unitIds : null, passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true })
       .returning({ id: users.id });
     await audit(tx, admin, { action: "kullanici.olustur", entity: "users", entityId: u.id, after: { email: v.email, role: v.role, tenantId: v.tenantId ?? null, mallIds, unitIds: storeRole ? unitIds : null } });
     revalidatePath("/yonetim/kullanicilar");
-    return { ok: true, password, message: `${v.email} oluşturuldu. Kullanıcı ilk girişte geçici şifreyi Hesabım sayfasından değiştirmeli.` };
+    return { ok: true, password, message: `${v.email} oluşturuldu. Kullanıcı geçici şifreyle ilk girişte kendi şifresini belirler.` };
   });
 }
 
 /** Seçilen birimlerin kiracının yetkili AVM'lerdeki sözleşmeli mağazaları olduğunu doğrular; mağazaların AVM'lerini döndürür. */
 async function tenantUnits(tx: Tx, tenantId: number, unitIds: number[], allowedMalls: number[]): Promise<{ mallIds: number[] } | { error: string }> {
   const ok = await tx.execute(sql`select distinct l.unit_id, l.mall_id from leases l
-    where l.tenant_id = ${tenantId} and l.unit_id = any(${unitIds}::int[]) and l.mall_id = any(${allowedMalls}::int[])`);
+    where l.tenant_id = ${tenantId} and ${mallIn("l.unit_id", unitIds)} and ${mallIn("l.mall_id", allowedMalls)}`);
   const found = new Set(ok.map((r) => Number(r.unit_id)));
   if (unitIds.some((id) => !found.has(id))) return { error: "Seçilen mağazalardan biri bu kiracıya ait değil ya da AVM yetkiniz dışında" };
   return { mallIds: [...new Set(ok.map((r) => Number(r.mall_id)))] };
@@ -192,12 +193,12 @@ export async function resetUserPassword(_p: AdminState, formData: FormData): Pro
     if (!withinAdmin(await adminMallLimit(tx, admin.id), t)) return { error: "Bu kullanıcının kapsamı AVM yetkinizi aşıyor; şifresini kuruluşun tüm AVM'lerine yetkili yönetici sıfırlar" };
     const [u] = await tx
       .update(users)
-      .set({ passwordHash: await bcrypt.hash(password, 10) })
+      .set({ passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true })
       .where(sql`${users.id} = ${id} and ${users.orgId} = ${admin.orgId}`)
       .returning({ id: users.id, email: users.email });
     if (!u) return { error: "Kullanıcı bulunamadı" };
     await tx.execute(sql`delete from sessions where user_id = ${id}`);
     await audit(tx, admin, { action: "kullanici.sifre_sifirla", entity: "users", entityId: id, after: { email: u.email } });
-    return { ok: true, password, message: `${u.email} için yeni geçici şifre` };
+    return { ok: true, password, message: `${u.email} için yeni geçici şifre. Kullanıcı ilk girişte kendi şifresini belirler.` };
   });
 }

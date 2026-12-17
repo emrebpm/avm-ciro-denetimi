@@ -63,9 +63,10 @@ export async function getModelValidation(user: AuthUser) {
 
 export async function getUsers(user: AuthUser) {
   return withScope(user.scope, async (tx) => {
-    const list = await rows<{ id: number; name: string; email: string; title: string | null; role: string; tenant_id: number | null; tenant: string | null; mall_ids: number[] | null; unit_ids: number[] | null; is_active: boolean; last_login_at: Date | null; mfa_enabled: boolean }>(
+    const list = await rows<{ id: number; name: string; email: string; title: string | null; role: string; tenant_id: number | null; tenant: string | null; mall_ids: number[] | null; unit_ids: number[] | null; is_active: boolean; last_login_at: Date | null; mfa_enabled: boolean; must_change_password: boolean; invite_expires: Date | null }>(
       tx,
-      sql`select u.id, u.name, u.email, u.title, u.role::text, u.tenant_id, t.legal_name as tenant, u.mall_ids, u.unit_ids, u.is_active, u.last_login_at, u.mfa_enabled
+      sql`select u.id, u.name, u.email, u.title, u.role::text, u.tenant_id, t.legal_name as tenant, u.mall_ids, u.unit_ids, u.is_active, u.last_login_at, u.mfa_enabled, u.must_change_password,
+            (select max(k.expires_at) from user_tokens k where k.user_id = u.id and k.kind = 'davet' and k.used_at is null and k.revoked_at is null and k.expires_at > now()) as invite_expires
           from users u left join tenants t on t.id = u.tenant_id where u.org_id = ${user.orgId} order by u.is_active desc, u.role, u.name`,
     );
     const tenants = await rows<{ id: number; name: string }>(tx, sql`select id, legal_name as name from tenants where org_id = ${user.orgId} order by 2`);

@@ -9,7 +9,21 @@ import { declarationSchema, EXCEL_COLUMNS, type DeclarationInput } from "@/domai
 import { parseAmount } from "@/lib/number";
 
 /** Aktarım iletisi. `warning` olanlar satırı engellemez (ör. kira koşulu değişikliği elle yapılmalı). */
-export type ImportIssue = { sheet: string; row: number; message: string; warning?: boolean };
+/** kind: önizlemede süzmek için; "tekrar" aynı kaydın dosyada ya da sistemde ikinci kez gelmesi, "belirsiz" eşleşmenin tek bir mağaza/kiracıya bağlanamaması. */
+export type ImportIssue = { sheet: string; row: number; message: string; warning?: boolean; kind?: "tekrar" | "belirsiz" };
+
+export type IssueGroup = "hata" | "uyari" | "tekrar" | "belirsiz";
+
+/**
+ * Önizleme süzgecindeki grup: açık tür verilmişse o; yoksa mesajdan (eski ya da tür vermeyen kontroller için) çıkarılır.
+ * Tekrar ve belirsiz, hata/uyarı ayrımından önce gelir: kullanıcı önce bu satırları ayıklamak ister.
+ */
+export function issueGroup(i: ImportIssue): IssueGroup {
+  if (i.kind) return i.kind;
+  if (/satırda da var|daha önce|farklı tutarla kayıtlı|zaten kayıtlı/i.test(i.message)) return "tekrar";
+  if (/birden çok (mağaza|kiracı)|kiracı değişmiş|çakışıyor|belirsiz/i.test(i.message)) return "belirsiz";
+  return i.warning ? "uyari" : "hata";
+}
 export type Cell = string | number | boolean | Date | null | undefined;
 
 export type ColumnSpec = { key: string; header: string; required?: boolean; note: string; example?: string | number; aliases?: string[] };
@@ -375,7 +389,7 @@ export function parseWorkbook(input: Partial<Record<SheetId, Cell[][]>>, limits 
   const dup = (sheet: SheetSpec, seen: Map<string, number>, key: string, row: number, label: string) => {
     const prev = seen.get(key);
     if (prev) {
-      out.issues.push({ sheet: sheet.name, row, message: `${label} dosyada ${prev}. satırda da var` });
+      out.issues.push({ sheet: sheet.name, row, message: `${label} dosyada ${prev}. satırda da var`, kind: "tekrar" });
       return true;
     }
     seen.set(key, row);

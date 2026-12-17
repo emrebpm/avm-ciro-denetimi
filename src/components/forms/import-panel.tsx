@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import type { ImportReport } from "@/server/services/import";
+import { IssueList } from "./issue-list";
 
 const SHEET_ORDER = ["avm", "birim", "kiraci", "sozlesme", "beyan"] as const;
 const SHEET_NAMES: Record<(typeof SHEET_ORDER)[number], string> = {
@@ -69,7 +70,6 @@ export function ImportPanel() {
 
   const done = report?.mode === "aktar";
   const errors = report?.issues.filter((i) => !i.warning) ?? [];
-  const warnings = report?.issues.filter((i) => i.warning) ?? [];
 
   return (
     <div className="space-y-4">
@@ -209,33 +209,7 @@ export function ImportPanel() {
             </Table>
           </TableWrap>
 
-          {errors.length || warnings.length ? (
-            <div className="rounded-[var(--radius-control)] border border-line">
-              <p className="border-b border-line bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold">
-                {errors.length ? `${fmt(errors.length)} hata` : ""}
-                {errors.length && warnings.length ? " · " : ""}
-                {warnings.length ? `${fmt(warnings.length)} uyarı` : ""}
-                {errors.length && !done ? (
-                  <span className="font-normal text-ink-3">
-                    {" "}
-                    · hatalı satırlar aktarılmaz
-                  </span>
-                ) : null}
-              </p>
-              <ul className="max-h-72 divide-y divide-line overflow-y-auto text-[12.5px]">
-                {[...errors, ...warnings].slice(0, 300).map((i, k) => (
-                  <li key={k} className="flex gap-3 px-3 py-1.5">
-                    <span className="w-36 shrink-0 text-ink-3">
-                      {i.sheet} · satır {i.row}
-                    </span>
-                    <span className={i.warning ? "text-warn" : "text-ink"}>
-                      {i.message}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <IssueList issues={report.issues} done={done} />
 
           {!done ? (
             <div className="flex flex-wrap items-center gap-3">

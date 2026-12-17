@@ -6,6 +6,7 @@ import { EN_SUPPORT } from "./en-destek";
 import { EN_LANDING } from "./en-acilis";
 import { EN_DEMO } from "./en-demo";
 import { EN_SIMPLE } from "./en-sade";
+import { EN_INVITE } from "./en-davet";
 
 export const EN: Record<string, string> = {
   /* ---- Destek ve yazışma (en-destek.ts) ---- */
@@ -16,6 +17,8 @@ export const EN: Record<string, string> = {
   ...EN_DEMO,
   /* ---- Sade panel: kira farkı hunisi, sade menü, risk düzeyi (en-sade.ts) ---- */
   ...EN_SIMPLE,
+  /* ---- Kiracı daveti, şifre belirleme ve sıfırlama (en-davet.ts) ---- */
+  ...EN_INVITE,
   /* ---- Kabuk: menü, üst çubuk, komut menüsü ---- */
   "Ana menü": "Main menu",
   Menü: "Menu",

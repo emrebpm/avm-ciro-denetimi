@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { Download, FileSearch } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { BREAKDOWN_LABELS, getPeriodReport, periodOptions, REPORT_GRANULARITIES, type Breakdown } from "@/server/queries/reports";
@@ -13,6 +13,7 @@ import { Segmented } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
+import { Tx } from "@/components/ui/tx";
 import { TrendChart } from "@/components/charts/trend-chart";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 
@@ -40,9 +41,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
       <PageHeader
         title="Dönem raporları"
         actions={
-          <LinkButton href={`/api/rapor${qs({})}`} prefetch={false}>
-            <Download className="size-4" aria-hidden /> Excel&apos;e aktar
-          </LinkButton>
+          <>
+            {/* Yalnız sözleşme ve son 24 ayın beyanlarıyla: pilot öncesi "48 saatte ön tarama" raporu (A4, PDF). */}
+            <LinkButton href="/on-tarama" prefetch={false}>
+              <FileSearch className="size-4" aria-hidden /> <Tx>Ön tarama raporu</Tx>
+            </LinkButton>
+            <LinkButton href={`/api/rapor${qs({})}`} prefetch={false}>
+              <Download className="size-4" aria-hidden /> Excel&apos;e aktar
+            </LinkButton>
+          </>
         }
       />
       <FilterBar>

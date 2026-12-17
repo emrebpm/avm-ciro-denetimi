@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { appDb } from "@/db/client";
 import { users } from "@/db/schema";
-import { clientInfo, createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
+import { clientInfo, createSession, destroySession, getSessionUser } from "@/lib/auth/session";
 import { homePath, type Role } from "@/lib/auth/rbac";
 import { safeReturnPath } from "@/lib/auth/return-path";
 import { cleanSource, countDemoLogin } from "@/server/demo-sales";
@@ -60,12 +60,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   await logAuthEvent(user.orgId, user.id, user.email, user.role, "oturum.ac", ip);
   // Demoda günlük giriş sayısı (rol ve e-postadaki bağlantının kaynak kodu); demo dışında bir şey yazmaz.
   await countDemoLogin(user.role, cleanSource(formData.get("kaynak")));
-  const target = safeReturnPath(donus) ?? homePath(user.role as Role);
+  // Geçici şifreyle giren önce kendi şifresini belirler.
+  const target = user.mustChangePassword ? "/sifre-belirle" : (safeReturnPath(donus) ?? homePath(user.role as Role));
   redirect(target);
 }
 
 export async function logout() {
-  const user = await getCurrentUser();
+  const user = await getSessionUser();
   if (user) {
     const { ip } = await clientInfo();
     await logAuthEvent(user.orgId, user.id, user.email, user.role, "oturum.kapat", ip);

@@ -11,9 +11,9 @@ type Step = "secim" | "eposta" | "demo";
 
 const option =
   "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white/15 bg-white/[0.04] px-4 text-left text-[14.5px] font-medium text-white transition-colors hover:border-white/30 hover:bg-white/[0.09] disabled:opacity-60";
-/** Açılış sayfasında demo seçeneği birincil eylemdir: beyaz zemin, lacivert yazı. */
+/** Açılış sayfasında demo seçeneği birincil eylemdir: sayfanın birincil düğmesiyle aynı petrol yeşili. */
 const optionPrimary =
-  "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white bg-[#fff] px-4 text-left text-[14.5px] font-semibold text-[#0f1b33] transition-colors hover:bg-[#fff]/90 disabled:opacity-60";
+  "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-[#3cc6b3]/55 bg-[#0e7c73] px-4 text-left text-[14.5px] font-semibold text-white transition-colors hover:bg-[#10897f] disabled:opacity-60";
 const field =
   "h-11 w-full rounded-[10px] border border-white/15 bg-white/[0.05] px-3.5 text-[15px] text-white transition-[border-color,box-shadow] placeholder:text-white/35 hover:border-white/25 focus:border-white/60 focus:ring-[3px] focus:ring-white/10 focus:outline-none focus-visible:outline-none";
 
@@ -21,8 +21,8 @@ const field =
  * Giriş kartı: önce yöntem seçilir (e-posta ya da demo hesabı), sonra ilgili adım açılır.
  * Hatalı girişte kart doğrudan e-posta adımında kalır ve hata gösterilir.
  *
- * variant "landing": açılış sayfasının üst bölümündeki kart. Sayfanın ana başlığı kartın dışında olduğu için
- * başlık h2'dir, demo seçeneği öne çıkar ve sayfadaki "#demo" bağlantıları demo listesini açar.
+ * variant "landing": açılış sayfasının giriş penceresindeki kart (login-dialog.tsx). Sayfanın ana başlığı kartın
+ * dışında olduğu için başlık h2'dir, demo seçeneği öne çıkar ve sayfadaki "#demo" bağlantıları demo listesini açar.
  */
 export function LoginPanel({
   donus,
@@ -103,9 +103,9 @@ export function LoginPanel({
 
   const demoButton = hasDemo ? (
     <button type="button" className={landing ? optionPrimary : option} onClick={() => setStep("demo")}>
-      <MonitorPlay className={cn("size-[18px]", landing ? "text-[#0f1b33]" : "text-white/75")} strokeWidth={1.75} aria-hidden />
+      <MonitorPlay className={cn("size-[18px]", landing ? "text-white" : "text-white/75")} strokeWidth={1.75} aria-hidden />
       <span className="flex-1">{landing ? t("Canlı demoyu açın") : t("Demo hesabıyla dene")}</span>
-      <ArrowRight className={cn("size-4 transition-transform group-hover:translate-x-0.5", landing ? "text-[#0f1b33]/70" : "text-white/40")} aria-hidden />
+      <ArrowRight className={cn("size-4 transition-transform group-hover:translate-x-0.5", landing ? "text-white/70" : "text-white/40")} aria-hidden />
     </button>
   ) : null;
   const emailButton = (
@@ -119,8 +119,8 @@ export function LoginPanel({
   return (
     <div
       className={cn(
-        "w-full max-w-[420px] rounded-[22px] border border-white/10 bg-[#0f1b33]/[0.92] shadow-[0_40px_100px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl",
-        landing ? "p-6 sm:p-7" : "p-7 sm:p-8",
+        "w-full max-w-[420px] rounded-[22px] border border-white/10 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl",
+        landing ? "bg-[#0c1323] p-6 sm:p-7" : "bg-[#0f1b33]/[0.92] p-7 sm:p-8",
       )}
     >
       {current !== "secim" ? (

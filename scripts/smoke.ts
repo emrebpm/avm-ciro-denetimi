@@ -125,6 +125,7 @@ async function api(): Promise<Result[]> {
     ["bitmemiş dönem", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2099-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],
     ["başka kiracının birimi", post("/api/v1/beyan/donem", { birimKodu: "L-112", donem: "2026-11", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
+    ["bekleyen işler: oturumsuz girişe yönlenir", fetch(BASE + "/api/bekleyen-isler", { redirect: "manual" }), 307],
     ["zamanlanmış iş: anahtarsız", fetch(BASE + "/api/zamanli/haftalik-ozet", { method: "POST" }), 401],
     ["zamanlanmış iş: yanlış anahtar", fetch(BASE + "/api/zamanli/hatirlatma", { method: "POST", headers: { authorization: "Bearer yanlis" } }), 401],
   ];
@@ -151,6 +152,11 @@ async function main() {
       await sql`insert into sessions (id, user_id, expires_at) values (${tokens.at(-1)!}, ${u.id}, now() + interval '1 hour')`;
       const results: Result[] = [];
       for (const [path, perm] of PAGES) results.push(await check(path, token, (Array.isArray(perm) ? perm : [perm]).some((p) => can(u.role, p))));
+      // Üst çubuktaki "Bekleyen işler": her rolde 200 ve liste dönmeli.
+      const inbox = await fetch(BASE + "/api/bekleyen-isler", { headers: { cookie: `avm_oturum=${token}` } });
+      const inboxBody = inbox.status === 200 ? ((await inbox.json()) as { items?: unknown }) : null;
+      const inboxOk = Array.isArray(inboxBody?.items);
+      results.push({ ok: inboxOk, line: `${inboxOk ? "✓" : "✗"} ${inbox.status} /api/bekleyen-isler` });
       const bad = results.filter((r) => !r.ok);
       failed += bad.length;
       console.log(`${bad.length ? "✗" : "✓"} ${u.email} (${u.role}): ${results.length - bad.length}/${results.length}`);

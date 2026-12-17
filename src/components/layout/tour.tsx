@@ -14,14 +14,16 @@ const MALL_STEPS: Step[] = [
   { target: '[data-tour="arama"]', title: "Ara veya sayfaya git", body: "Ctrl K ya da / ile açılır. Mağaza, marka ya da birim kodu yazın; sorunuzu doğrudan asistana da gönderebilirsiniz." },
   { target: 'a[href="/asistan"]', title: "Soru sor", body: "\"Geçen yıla göre en çok düşen 5 kiracı hangisi?\" gibi sorular yazın; tablo ve grafik gelir." },
   { target: '[data-tour="nasil"]', title: "Bu rakam nasıl hesaplandı?", body: "Göstergelerin yanındaki soru işareti hesabı formülüyle ve bu ekrandaki rakamlarla gösterir." },
-  { target: '[data-tour="kullanici"]', title: "Tercihler", body: "Koyu tema, İngilizce arayüz, klavye kısayolları ve bu tur burada." },
+  { target: '[data-tour="isler"]', title: "Bekleyen işler", body: "Rolünüze göre onay, yanıt ya da süre bekleyen işler. Satıra tıklayınca işin yapıldığı ekran açılır." },
+  { target: '[data-tour="kullanici"]', title: "Tercihler", body: "Koyu tema, İngilizce arayüz, satır aralığı, klavye kısayolları ve bu tur burada." },
 ];
 
 const TENANT_STEPS: Step[] = [
   { target: '[data-tour="menu"]', title: "Menü", body: "Beyan, belge ve taleplerinize buradan ulaşırsınız." },
   { target: 'a[href="/portal/beyan"]', title: "Beyan gir", body: "Aylık beyanınızı girin. Geçen ayla ve geçen yılla kıyas, olağandışı bir tutarı gönderimden önce gösterir." },
   { target: 'a[href="/portal/belgeler"]', title: "Belgeler", body: "Z raporunu telefondan fotoğraflayıp yükleyin; tutarlar otomatik okunur, siz yalnız kontrol edersiniz." },
-  { target: '[data-tour="kullanici"]', title: "Tercihler", body: "Koyu tema, İngilizce arayüz, klavye kısayolları ve bu tur burada." },
+  { target: '[data-tour="isler"]', title: "Bekleyen işler", body: "Rolünüze göre onay, yanıt ya da süre bekleyen işler. Satıra tıklayınca işin yapıldığı ekran açılır." },
+  { target: '[data-tour="kullanici"]', title: "Tercihler", body: "Koyu tema, İngilizce arayüz, satır aralığı, klavye kısayolları ve bu tur burada." },
 ];
 
 const STORAGE = "avm_tanitim_turu_v1";

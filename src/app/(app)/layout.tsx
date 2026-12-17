@@ -88,7 +88,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     .filter((s) => s.items.length);
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
-  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true" };
+  // Yayın sürümü: Railway derlemesindeki commit (destek talebinde hangi sürüm olduğu görülsün).
+  const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
+  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true", version };
   // Yeni (pilot) ortam: sözleşme yüklenene kadar AVM ekranlarında yönlendirme şeridi.
   const empty = !tenant && !shellUser.demo && (await getDataState(user)).leases === 0;
   const mallList = malls.map((m) => ({ id: m.id, name: m.name, city: m.city }));
@@ -110,6 +112,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="min-h-screen bg-surface">
+      <a
+        href="#icerik"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-[6px] focus:border focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-brand-500 focus:shadow-[var(--shadow-pop)]"
+      >
+        <Tx>Ana içeriğe geç</Tx>
+      </a>
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
       {shellUser.demo && presenting ? (
         <p className="border-b border-line px-4 py-0.5 text-right text-[11.5px] text-ink-3" role="note">
@@ -132,7 +140,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
-        <main className="min-w-0 flex-1 px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-5">
+        <main id="icerik" tabIndex={-1} className="min-w-0 flex-1 px-4 pt-4 pb-10 outline-none sm:px-6 lg:px-8 lg:pt-5">
           <div className="mx-auto w-full max-w-[1280px]">{children}</div>
         </main>
       </div>

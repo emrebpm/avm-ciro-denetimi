@@ -50,6 +50,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { applyTheme, currentThemePref, HELP_EVENT, TOUR_EVENT, UserMenu, useSetLocale } from "./user-menu";
 import { ShortcutHelp, useGlobalShortcuts } from "./shortcuts";
 import { Tour } from "./tour";
+import { InboxButton } from "./inbox";
 
 const ICONS = {
   Activity,
@@ -88,7 +89,7 @@ export type NavSection = {
   title?: string;
   items: { href: string; label: string; icon: NavIcon; badge?: number }[];
 };
-export type ShellUser = { name: string; role: string; demo?: boolean };
+export type ShellUser = { name: string; role: string; demo?: boolean; version?: string | null };
 
 function useActive() {
   const pathname = usePathname();
@@ -141,7 +142,14 @@ function SidebarFooter({ user }: { user: ShellUser }) {
       <a href={BPM.site} className="hover:text-brand-500 hover:underline">
         BPM Türkiye
       </a>
-      {user.demo ? <span title={t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}>{t("Demo ortamı")}</span> : null}
+      <span className="flex items-center gap-2">
+        {user.demo ? <span title={t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}>{t("Demo ortamı")}</span> : null}
+        {user.version ? (
+          <span className="code text-ink-4" title={t("Yayındaki sürüm")}>
+            {user.version}
+          </span>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -222,6 +230,7 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           <kbd className="hidden rounded-[4px] border border-white/25 px-1 font-sans text-[11px] sm:inline">Ctrl K</kbd>
           <span className="sr-only sm:hidden">{t("Ara")}</span>
         </button>
+        <InboxButton />
         <UserMenu user={props.user} />
       </header>
 

@@ -33,7 +33,7 @@ export function TH({ className, numeric, children, ...props }: ComponentProps<"t
   return (
     <th
       scope="col"
-      className={cn("h-8 border-b border-line-strong px-3 text-[12px] font-semibold whitespace-nowrap text-ink-2 first:pl-4 last:pr-4 [&+th]:border-l [&+th]:border-l-line", numeric && "text-right", className)}
+      className={cn("h-[var(--head-h)] border-b border-line-strong px-3 text-[12px] font-semibold whitespace-nowrap text-ink-2 first:pl-4 last:pr-4 [&+th]:border-l [&+th]:border-l-line", numeric && "text-right", className)}
       {...props}
     >
       {tx(children)}
@@ -46,5 +46,5 @@ export function TR({ className, ...props }: ComponentProps<"tr">) {
 }
 
 export function TD({ className, numeric, ...props }: ComponentProps<"td"> & { numeric?: boolean }) {
-  return <td className={cn("px-3 py-1.5 align-middle text-ink first:pl-4 last:pr-4 [&+td]:border-l [&+td]:border-l-line-soft", numeric && "num text-right whitespace-nowrap", className)} {...props} />;
+  return <td className={cn("px-3 py-[var(--row-py)] align-middle text-ink first:pl-4 last:pr-4 [&+td]:border-l [&+td]:border-l-line-soft", numeric && "num text-right whitespace-nowrap", className)} {...props} />;
 }

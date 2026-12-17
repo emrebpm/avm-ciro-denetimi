@@ -22,6 +22,8 @@
   --color-ink-3: #5c5f73;
   --color-line: #dcdfe7;
   --color-line-strong: #c3c7d4;
+  /* Yer tutucu ve pasif yazı: beyaz zeminde 4,5:1 karşıtlık. */
+  --color-ink-4: #6b6f82;
 
   /* Vurgu: BPM laciverti (bağlantı, seçili satır, odak). */
   --color-brand-50: #ececf8;
@@ -110,6 +112,7 @@
   --color-ink-3: #9198a1;
   --color-line: #2a313c;
   --color-line-strong: #3d444d;
+  --color-ink-4: #7d8590;
 
   --color-brand-50: #16173a;
   --color-brand-100: #1f2160;
@@ -220,6 +223,39 @@ h3 {
 
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Satır aralığı (Kullanıcı menüsü > Satır aralığı). Sık: ERP yoğunluğu (varsayılan).
+ * Rahat: projektör ve dokunmatik ekran için daha yüksek satır ve alan (SAP Fiori "cozy" gibi).
+ */
+:root {
+  --row-py: 0.375rem;
+  --head-h: 2rem;
+  --control-h: 2rem;
+}
+:root[data-density="rahat"] {
+  --row-py: 0.625rem;
+  --head-h: 2.5rem;
+  --control-h: 2.25rem;
+}
+
+/* Bölüm çubuğundan (SectionNav) ya da # bağlantısından atlanan bölüm sabit çubukların altında kalmasın. */
+main [id] {
+  scroll-margin-top: 6.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Zorunlu alan: etiketin yanında yıldız (ekran okuyucu "zorunlu" bilgisini alanın kendisinden alır). */
+[data-field]:has(:required) > label::after {
+  content: " *";
+  content: " *" / "";
+  color: var(--color-critical);
+  font-weight: 600;
 }
 
 /* Birim, kural ve vaka kodları: ana yazı tipinde, sabit genişlikli rakam, biraz küçük ve açık aralıklı

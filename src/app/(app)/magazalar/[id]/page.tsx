@@ -13,11 +13,12 @@ import { breakpoint } from "@/domain/rent";
 import { CASE_DECISION_LABELS, CASE_STATUS_LABELS, CLOSURE_REASON_LABELS, LOCATION_LABELS, floorLabel, type CaseDecision, type CaseStatus } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
 import { PageHeader } from "@/components/ui/page-header";
+import { SectionNav } from "@/components/ui/section-nav";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Callout, EmptyState } from "@/components/ui/callout";
 import { ForecastChart, type ForecastPoint } from "@/components/charts/forecast-chart";
 import { BAND } from "@/components/charts/theme";
@@ -134,7 +135,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
         actions={
           canCase && d.risk ? (
             openForMonth ? (
-              <Link href={`/vakalar/${openForMonth.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-line-strong bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">
+              <Link href={`/vakalar/${openForMonth.id}`} className={buttonClass("secondary")}>
                 <FolderOpen className="size-4" aria-hidden /> Vaka #{openForMonth.id} ({openForMonth.month === openForMonth.month_to ? formatMonth(openForMonth.month) : `${formatMonth(openForMonth.month)}–${formatMonth(openForMonth.month_to)}`})
               </Link>
             ) : (
@@ -153,9 +154,18 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
         <ParamSelect name="ay" label="Ay" value={d.month} options={[...d.months].reverse().map((m) => ({ value: m, label: formatMonth(m) }))} />
       </FilterBar>
 
+      <SectionNav
+        items={[
+          { id: "ciro", label: "Ciro ve belgeler" },
+          { id: "bulgular", label: "Bulgular", count: d.findings.length },
+          ...(d.periods.length ? [{ id: "donem-beyanlari", label: "Dönem beyanları", count: d.periods.length }] : []),
+          { id: "aylik-ozet", label: "Aylık özet" },
+        ]}
+      />
+
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
-          <Card>
+          <Card id="ciro">
             <CardHeader title="Aylık beyan, beklenen ciro ve belgeler" description="Son 18 ay" />
             <CardBody>
               <ForecastChart data={monthlyPoints} height={360} />
@@ -199,7 +209,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               ) : null}
             </CardBody>
           </Card>
-          <Card>
+          <Card id="bulgular">
             <CardHeader
               title="Bulgular"
               description={`${formatMonth(d.month)} ve önceki 5 ay`}
@@ -249,7 +259,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             )}
           </Card>
           {d.periods.length ? (
-            <Card>
+            <Card id="donem-beyanlari">
               <CardHeader title="Dönem beyanları" description="3 aylık ve yıllık beyan, aynı dönemin aylık beyanlarının toplamıyla" />
               <TableWrap>
                 <Table className="[&_td]:px-3 [&_th]:px-3">
@@ -300,7 +310,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               </TableWrap>
             </Card>
           ) : null}
-          <Card>
+          <Card id="aylik-ozet">
             <CardHeader title="Aylık özet" />
             <TableWrap>
               <Table className="[&_td]:px-3 [&_th]:px-3">

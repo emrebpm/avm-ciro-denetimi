@@ -9,6 +9,8 @@ import { formatDate, formatMonth, formatNumber, formatTL } from "@/lib/format";
 import { toId } from "@/lib/utils";
 import { SIGNAL_ACTION_LABELS, SIGNAL_SOURCE_LABELS } from "@/domain/signals/types";
 import { PageHeader, HeaderLinks } from "@/components/ui/page-header";
+import { SectionNav } from "@/components/ui/section-nav";
+import { buttonClass } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { CertaintyBadge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -64,7 +66,7 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
               href={`/kiraci-karnesi/${lease.lease_id}/pdf?yazdir=1`}
               target="_blank"
               rel="noopener"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line bg-surface px-3 text-[13px] font-medium text-ink hover:border-line-strong hover:bg-hover"
+              className={buttonClass("secondary")}
             >
               <FileDown className="size-4" aria-hidden />
               <Tx>PDF (tek sayfa)</Tx>
@@ -73,10 +75,22 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
         }
       />
 
-      <div data-print="karne" className="space-y-4">
-        <ScorecardSheet card={card} rank={rank} peers={peers} />
+      <SectionNav
+        items={[
+          { id: "ozet", label: "Karne" },
+          { id: "oneriler", label: "Karar önerileri", count: card.recommendations.length },
+          { id: "sapmalar", label: "Sapmalar", count: card.deviations.length },
+          { id: "kontroller", label: "Kontrol işaretleri ve ödemeler", count: card.compliance.groups.length },
+          { id: "grafikler", label: "Ciro ve kira oranı" },
+        ]}
+      />
 
-        <Card>
+      <div data-print="karne" className="space-y-4">
+        <div id="ozet">
+          <ScorecardSheet card={card} rank={rank} peers={peers} />
+        </div>
+
+        <Card id="oneriler">
           <CardHeader title="Karar önerileri" description="Öncelik sırasıyla" />
           <ul className="divide-y divide-line">
             {card.recommendations.map((r, i) => (
@@ -93,7 +107,7 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
           </ul>
         </Card>
 
-        <Card>
+        <Card id="sapmalar">
           <CardHeader title="Sapmalar" description={`Kıyas: aynı kategorideki kiracıların medyanı, ${formatMonth(window.from12)} – ${formatMonth(window.last)}`} />
           <ul className="divide-y divide-line md:hidden">
             {card.deviations.map((d) => (
@@ -140,7 +154,7 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_460px]">
+      <div id="kontroller" className="mt-4 grid gap-4 xl:grid-cols-[1fr_460px]">
         <Card>
           <CardHeader title="Kontrol işaretleri" description="Kural motoru ve diğer denetim modüllerinden, son 12 ay" />
           {card.compliance.groups.length === 0 ? (
@@ -264,7 +278,7 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div id="grafikler" className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Aylık ciro" description="Net, KDV hariç; geçen yılın aynı ayıyla" />
           <CardBody>

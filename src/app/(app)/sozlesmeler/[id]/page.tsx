@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { toId } from "@/lib/utils";
 import { notFound } from "next/navigation";
 import { Check, X } from "lucide-react";
@@ -11,7 +10,7 @@ import { PenaltyFields } from "@/components/forms/penalty-fields";
 import { formatDate, formatPercent, formatTL, formatTaxId } from "@/lib/format";
 import { addMonths, todayIstanbul } from "@/lib/dates";
 import { breakpoint } from "@/domain/rent";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderLinks, PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -55,9 +54,13 @@ export default async function LeasePage({ params }: { params: Promise<{ id: stri
         title={`${l.contract_no} · ${l.brand}`}
         description={`${l.tenant} · ${formatTaxId(l.tax_no)} (${l.tax_office}) · ${l.mall} ${l.unit_code} · ${l.net_m2} m² · ${l.category}`}
         actions={
-          <Link href={`/magazalar/${l.unit_id}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
-            Mağaza analizi
-          </Link>
+          <HeaderLinks
+            links={[
+              { href: `/magazalar/${l.unit_id}`, label: "Mağaza analizi" },
+              can(user.role, "karne.gor") && { href: `/kiraci-karnesi/${l.id}`, label: "Kiracı karnesi" },
+              can(user.role, "hukuk.gor") && { href: `/hukuki?sozlesme=${l.id}`, label: "Hukuki takip" },
+            ]}
+          />
         }
       />
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">

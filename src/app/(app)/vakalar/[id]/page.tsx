@@ -7,11 +7,11 @@ import { redirect } from "next/navigation";
 import { can, ROLE_LABELS, type Role } from "@/lib/auth/rbac";
 import { getCase } from "@/server/queries/cases";
 import { addCaseNote, decideCase, recordFieldAudit, reopenCase, requestDocuments } from "@/server/actions/cases";
-import { formatDate, formatDateTime, formatMonth, formatTL } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth, formatNumber, formatTL } from "@/lib/format";
 import { addDays, todayIstanbul } from "@/lib/dates";
 import { ACCRUAL_STATUS_LABELS, CASE_DECISION_LABELS, CASE_EVENT_LABELS, CASE_ORIGIN_LABELS, EVIDENCE_KIND_LABELS, type CaseDecision } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderLinks, PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { Callout } from "@/components/ui/callout";
@@ -76,9 +76,13 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         description={`${c.mall} · ${c.unit_code} · ${c.category} · ${c.month_to !== c.month ? `${formatMonth(c.month)} – ${formatMonth(c.month_to)}` : formatMonth(c.month)} · Kaynak: ${CASE_ORIGIN_LABELS[c.origin as keyof typeof CASE_ORIGIN_LABELS]}`}
         meta={<CaseStepper status={c.status} eventKinds={events.map((e) => e.kind)} />}
         actions={
-          <Link href={`/magazalar/${c.unit_id}?ay=${c.month}`} className="text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
-            Mağaza analizini aç
-          </Link>
+          <HeaderLinks
+            links={[
+              { href: `/magazalar/${c.unit_id}?ay=${c.month}`, label: "Mağaza analizi" },
+              can(user.role, "karne.gor") && { href: `/kiraci-karnesi/${c.lease_id}`, label: "Kiracı karnesi" },
+              can(user.role, "sozlesme.gor") && { href: `/sozlesmeler/${c.lease_id}`, label: "Sözleşme" },
+            ]}
+          />
         }
       />
 
@@ -293,7 +297,13 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                         ) : null}
                       </span>
                       <span className="num shrink-0 text-ink">
-                        {formatTL(d.amount)} <span className="text-[11.5px] text-ink-3">{d.vat_included ? "KDV dahil" : "KDV hariç"}</span>
+                        {d.kind === "sgk_personel" ? (
+                          `${formatNumber(d.amount)} kişi`
+                        ) : (
+                          <>
+                            {formatTL(d.amount)} <span className="text-[11.5px] text-ink-3">{d.vat_included ? "KDV dahil" : "KDV hariç"}</span>
+                          </>
+                        )}
                       </span>
                     </div>
                   ))}

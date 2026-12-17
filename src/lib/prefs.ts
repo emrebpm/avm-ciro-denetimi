@@ -5,6 +5,10 @@
  */
 export const THEME_COOKIE = "tema";
 export const LOCALE_COOKIE = "dil";
+/** Tablo ve form satır aralığı: sık (varsayılan, ERP yoğunluğu) ya da rahat (projektör, dokunmatik). */
+export const DENSITY_COOKIE = "yogunluk";
+export type Density = "sik" | "rahat";
+export const parseDensity = (v: string | undefined | null): Density => (v === "rahat" ? "rahat" : "sik");
 
 export type ThemePref = "acik" | "koyu" | "sistem";
 export type Locale = "tr" | "en";

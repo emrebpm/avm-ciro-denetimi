@@ -5,7 +5,7 @@ import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
 import { getAuditDesk } from "@/server/queries/audit-desk";
 import { openCase } from "@/server/actions/cases";
-import { formatMonth, formatTL, formatTLCompact } from "@/lib/format";
+import { formatMonth, formatNumber, formatTL, formatTLCompact } from "@/lib/format";
 import { cn, param, type SearchParams } from "@/lib/utils";
 import { CASE_STATUS_LABELS, type CaseStatus } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
@@ -91,7 +91,10 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
               ]}
             />
             <ParamSelect name="orneklem" label="Örneklem" value={sample ? "1" : ""} options={[{ value: "", label: "Tümü" }, { value: "1", label: "Yalnız rastgele örneklem" }]} />
-            <form className="ml-auto flex items-center gap-2" action="/denetim">
+            <span className="num ml-auto text-[12.5px] text-ink-3" aria-live="polite">
+              {formatNumber(list.length)} mağaza
+            </span>
+            <form className="flex items-center gap-2" action="/denetim">
               {param(sp, "ay") ? <input type="hidden" name="ay" value={month} /> : null}
               {level ? <input type="hidden" name="duzey" value={level} /> : null}
               <label className="relative">
@@ -99,7 +102,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
                 <input name="q" type="search" defaultValue={q} placeholder="Marka veya birim kodu" className={cn(controlClass, "w-56 pl-8 text-[13px]")} />
               </label>
-              <button type="submit" className={buttonClass("secondary", "sm")}>
+              <button type="submit" className={buttonClass("secondary")}>
                 Ara
               </button>
               {q ? (

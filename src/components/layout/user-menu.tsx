@@ -6,7 +6,7 @@ import Link from "next/link";
 import { KeyRound, Keyboard, LogOut, Monitor, Moon, Signpost, Sun } from "lucide-react";
 import { logout } from "@/app/giris/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { LOCALE_COOKIE, THEME_COOKIE, writePrefCookie, type Locale, type ThemePref } from "@/lib/prefs";
+import { DENSITY_COOKIE, LOCALE_COOKIE, THEME_COOKIE, writePrefCookie, type Density, type Locale, type ThemePref } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
 export const TOUR_EVENT = "avm:tanitim-turu";
@@ -17,6 +17,13 @@ export function applyTheme(p: ThemePref) {
   writePrefCookie(THEME_COOKIE, p);
   const d = document.documentElement;
   d.dataset.theme = p === "koyu" ? "dark" : p === "acik" ? "light" : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** Satır aralığını hemen uygular (CSS değişkenleri) ve tercihi çereze yazar. */
+export function applyDensity(d: Density) {
+  writePrefCookie(DENSITY_COOKIE, d);
+  if (d === "rahat") document.documentElement.dataset.density = "rahat";
+  else delete document.documentElement.dataset.density;
 }
 
 export function currentThemePref(): ThemePref {
@@ -73,6 +80,7 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
   const setLocale = useSetLocale();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemePref>("acik");
+  const [density, setDensity] = useState<Density>("sik");
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,7 +102,10 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
       <button
         type="button"
         onClick={() => {
-          if (!open) setTheme(currentThemePref());
+          if (!open) {
+            setTheme(currentThemePref());
+            setDensity(document.documentElement.dataset.density === "rahat" ? "rahat" : "sik");
+          }
           setOpen((o) => !o);
         }}
         aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-2 rounded-[6px] py-0.5 pr-1 text-left hover:bg-white/10">
@@ -139,6 +150,21 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
                 options={[
                   { key: "tr", label: "Türkçe" },
                   { key: "en", label: "English" },
+                ]}
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-[12px] text-ink-3">{t("Satır aralığı")}</p>
+              <Seg
+                label={t("Satır aralığı")}
+                value={density}
+                onChange={(v) => {
+                  setDensity(v);
+                  applyDensity(v);
+                }}
+                options={[
+                  { key: "sik", label: t("Sık") },
+                  { key: "rahat", label: t("Rahat") },
                 ]}
               />
             </div>

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
 export const controlClass =
-  "h-8 w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[14px] text-ink placeholder:text-[#818b98] focus:border-brand-500 focus:shadow-[inset_0_0_0_1px_var(--color-brand-500)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
+  "h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[14px] text-ink placeholder:text-ink-4 focus:border-brand-500 focus:shadow-[inset_0_0_0_1px_var(--color-brand-500)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(controlClass, className)} {...props} />;
@@ -37,7 +37,7 @@ export function Field({
   className?: string;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div data-field className={cn("space-y-1.5", className)}>
       <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink">
         {tx(label)}
       </label>

@@ -68,7 +68,7 @@ export function ScoreBar({ score, tone, wide = false }: { score: number; tone: T
 /** Açık zeminli durum etiketi (uyarı listeleri için). */
 export function TonePill({ tone, children, href }: { tone: Tone; children: ReactNode; href?: string }) {
   const body = (
-    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 text-[12px] leading-[20px]" style={{ borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 35%, transparent)`, background: TONE_BG[tone] }}>
+    <span className="inline-flex items-center gap-1.5 rounded-[3px] border px-2 text-[12px] leading-[20px]" style={{ borderColor: `color-mix(in srgb, ${TONE_COLOR[tone]} 35%, transparent)`, background: TONE_BG[tone] }}>
       <span aria-hidden style={{ color: TONE_COLOR[tone] }}>
         {TONE_SHAPE[tone]}
       </span>

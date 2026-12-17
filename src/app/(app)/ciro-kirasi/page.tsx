@@ -153,7 +153,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
               {batches.map((b) => (
                 <li key={b.id} className="space-y-2 px-5 py-3">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="font-mono text-[12.5px]">{b.ref}</span>
+                    <span className="code text-[12.5px] font-medium">{b.ref}</span>
                     <Badge tone={b.status === "kabul" ? "good" : b.status === "ret" ? "critical" : b.status === "kismi" ? "warn" : b.status === "iptal" ? "neutral" : "brand"}>{ERP_STATUS_LABELS[b.status]}</Badge>
                     <span className="text-ink-3">
                       {b.mall} · {b.row_count} satır · {formatTL(b.total)} · {formatDateTime(b.created_at)}

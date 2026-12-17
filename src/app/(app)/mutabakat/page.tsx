@@ -57,7 +57,7 @@ export default async function ReconListPage({ searchParams }: { searchParams: Se
                       <Link href={`/mutabakat/${r.unit_id}`} className="font-semibold text-brand-500 hover:underline">
                         {r.brand}
                       </Link>{" "}
-                      <span className="font-mono text-[12px] text-ink-3">{r.unit_code}</span>
+                      <span className="code text-[12px] text-ink-3">{r.unit_code}</span>
                       <span className="block text-[12px] text-ink-3">{r.mall}</span>
                     </TD>
                     <TD>

@@ -192,7 +192,7 @@ export function InterviewForm({ units, unitId, today }: { units: UnitChoice[]; u
           {QUESTIONS.filter((q) => q.section === sec).map((q) => (
             <div key={q.code} className="space-y-1.5 border-b border-line pb-3 last:border-b-0 last:pb-0">
               <label htmlFor={`q_${q.code}`} className="block text-[13px] font-semibold text-ink">
-                <span className="mr-1.5 font-mono text-[12px] text-ink-3">{q.code}</span>
+                <span className="code mr-1.5 text-[12px] text-ink-3">{q.code}</span>
                 {q.text}
               </label>
               {q.hint ? <p className="text-[12px] text-ink-3">{q.hint}</p> : null}

@@ -8,7 +8,7 @@ import { LEGAL_KIND_INFO, LEGAL_STATUS_INFO, OPEN_STATUSES, type LegalStatus } f
 import { diffDays } from "@/lib/dates";
 import { formatDate, formatTL } from "@/lib/format";
 import { toId } from "@/lib/utils";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderLinks, PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -46,14 +46,12 @@ export default async function LegalFilePage({ params }: { params: Promise<{ id: 
         breadcrumbs={[{ label: "Hukuki takip", href: "/hukuki" }, { label: `#${f.id}` }]}
         actions={
           <>
-            <Link href={`/kiraci-karnesi/${f.lease_id}`} className="text-[13px] text-brand-500 hover:underline">
-              Kiracı karnesi
-            </Link>
-            {f.case_id ? (
-              <Link href={`/vakalar/${f.case_id}`} className="text-[13px] text-brand-500 hover:underline">
-                Vaka #{f.case_id}
-              </Link>
-            ) : null}
+            <HeaderLinks
+              links={[
+                { href: `/kiraci-karnesi/${f.lease_id}`, label: "Kiracı karnesi" },
+                f.case_id ? { href: `/vakalar/${f.case_id}`, label: `Vaka #${f.case_id}` } : null,
+              ]}
+            />
             <Link href={`/hukuki/${f.id}/ihtarname`} target="_blank" className={buttonClass("secondary", "sm")}>
               İhtarname (yazdır / PDF)
             </Link>

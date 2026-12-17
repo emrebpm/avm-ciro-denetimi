@@ -40,7 +40,7 @@ export default async function RulesPage() {
               <div className="grid gap-4 px-5 py-4 lg:grid-cols-[1fr_420px]">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[13px] font-semibold text-ink-2">{r.code}</span>
+                    <span className="code text-[13px] font-semibold text-ink-2">{r.code}</span>
                     <span className="text-[15px] font-semibold">{r.name}</span>
                     <CertaintyBadge certainty={r.certainty} />
                     {r.phase !== "MVP" ? <Badge>Planlanan</Badge> : null}

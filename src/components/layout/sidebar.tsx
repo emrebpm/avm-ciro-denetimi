@@ -122,7 +122,7 @@ function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?
                     {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-600" /> : null}
                     <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden />
                     <span className="flex-1 truncate">{t(it.label)}</span>
-                    {it.badge ? <span className="num rounded-full bg-[#818b981f] px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
+                    {it.badge ? <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
                   </Link>
                 </li>
               );

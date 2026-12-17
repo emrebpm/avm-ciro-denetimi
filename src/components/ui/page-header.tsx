@@ -3,6 +3,29 @@ import type { ReactNode } from "react";
 import { Tx } from "./tx";
 import { tx } from "./tx-node";
 
+/** Başlıktaki ilgili sayfa bağlantıları: düğme yerine sade metin, aralarında ince ayraç. */
+export function HeaderLinks({ links }: { links: ({ href: string; label: string; className?: string } | null | false)[] }) {
+  const list = links.filter((l): l is { href: string; label: string; className?: string } => Boolean(l));
+  return (
+    <nav aria-label="İlgili sayfalar" className="flex flex-wrap items-center gap-y-1 text-[13px]">
+      {list.map((l, i) => (
+        <span key={l.href} className={`flex items-center ${l.className ?? ""}`}>
+          {i > 0 ? <span aria-hidden className="mx-2.5 h-3.5 w-px bg-line-strong" /> : null}
+          {l.href.startsWith("#") ? (
+            <a href={l.href} className="font-medium text-brand-500 hover:underline">
+              {tx(l.label)}
+            </a>
+          ) : (
+            <Link href={l.href} className="font-medium text-brand-500 hover:underline">
+              {tx(l.label)}
+            </Link>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 /** Sayfa başlığı: konum izi, başlık ve eylemler; altında ince çizgi. */
 export function PageHeader({
   title,

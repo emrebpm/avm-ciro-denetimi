@@ -9,7 +9,7 @@ export function RuleCodes({ codes, className }: { codes: string[]; className?: s
   return (
     <span className={cn("flex flex-wrap gap-1", className)}>
       {codes.map((c) => (
-        <span key={c} title={RULE_NAMES.get(c)} className="code rounded-[4px] bg-[#eff2f5] px-1.5 py-px text-[11px] leading-[16px] text-ink-2">
+        <span key={c} title={RULE_NAMES.get(c)} className="code rounded-[3px] bg-hover px-1.5 py-px text-[11px] leading-[16px] text-ink-2">
           {c}
         </span>
       ))}

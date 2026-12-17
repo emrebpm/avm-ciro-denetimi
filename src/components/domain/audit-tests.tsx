@@ -49,7 +49,7 @@ export function FieldFindingList({ findings, empty }: { findings: FieldFindingJs
           <CertaintyBadge certainty={f.certainty} />
           <div className="min-w-0">
             <p className="font-semibold text-ink">
-              <span className="mr-1.5 font-mono text-[12px] text-ink-3">{f.code}</span>
+              <span className="code mr-1.5 text-[12px] text-ink-3">{f.code}</span>
               {f.title}
             </p>
             <p className="text-ink-2">{f.message}</p>

@@ -168,7 +168,7 @@ function Interview({ g }: { g: InterviewRow }) {
                     return (
                       <li key={q.code} className={`px-4 py-2.5 text-[13px] ${flagged.has(q.code) ? "bg-[#fff8c566]" : ""}`}>
                         <p className="text-ink-3">
-                          <span className="mr-1.5 font-mono text-[12px]">{q.code}</span>
+                          <span className="code mr-1.5 text-[12px]">{q.code}</span>
                           {q.text}
                         </p>
                         <p className="font-semibold text-ink">{q.options?.[a.answer] ?? (a.answer || "—")}</p>

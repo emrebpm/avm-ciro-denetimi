@@ -94,7 +94,7 @@ export default async function FieldTestsPage({ searchParams }: { searchParams: S
                         </Link>
                       </TD>
                       <TD className="whitespace-nowrap">
-                        {r.brand} <span className="font-mono text-[12px] text-ink-3">{r.unit_code}</span>
+                        {r.brand} <span className="code text-[12px] text-ink-3">{r.unit_code}</span>
                         <span className="block text-[12px] text-ink-3">{r.mall}</span>
                       </TD>
                       <TD>
@@ -115,7 +115,7 @@ export default async function FieldTestsPage({ searchParams }: { searchParams: S
                       <span className="num text-ink-3">{formatDate(r.day)}</span>
                     </div>
                     <p className="text-ink">
-                      {r.brand} <span className="font-mono text-[12px] text-ink-3">{r.unit_code}</span>
+                      {r.brand} <span className="code text-[12px] text-ink-3">{r.unit_code}</span>
                     </p>
                     <Outcome r={r} />
                   </Link>

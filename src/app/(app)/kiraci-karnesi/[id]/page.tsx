@@ -8,7 +8,7 @@ import { addMonths, diffDays } from "@/lib/dates";
 import { formatDate, formatMonth, formatNumber, formatTL } from "@/lib/format";
 import { toId } from "@/lib/utils";
 import { SIGNAL_ACTION_LABELS, SIGNAL_SOURCE_LABELS } from "@/domain/signals/types";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader, HeaderLinks } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { CertaintyBadge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -53,12 +53,12 @@ export default async function ScorecardPage({ params }: { params: Promise<{ id: 
         description={`${lease.tenant} · ${lease.mall} · ${lease.category_name} · ${formatNumber(lease.net_m2)} m² · Sözleşme ${lease.contract_no}, bitiş ${formatDate(lease.end_date)}`}
         actions={
           <>
-            <Link href={`/magazalar/${lease.unit_id}`} className="text-[13px] font-medium text-brand-500 hover:underline">
-              Mağaza analizi
-            </Link>
-            <Link href={`/sozlesmeler/${lease.lease_id}`} className="text-[13px] font-medium text-brand-500 hover:underline">
-              Sözleşme
-            </Link>
+            <HeaderLinks
+              links={[
+                { href: `/magazalar/${lease.unit_id}`, label: "Mağaza analizi" },
+                { href: `/sozlesmeler/${lease.lease_id}`, label: "Sözleşme" },
+              ]}
+            />
             {/* Yeni sekmede tam sayfa yükleme: kâğıt görünümü uygulama kabuğu ve koyu tema olmadan açılır. */}
             <a
               href={`/kiraci-karnesi/${lease.lease_id}/pdf?yazdir=1`}

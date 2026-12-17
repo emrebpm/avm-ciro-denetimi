@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
@@ -9,7 +8,7 @@ import { param, toId, type SearchParams } from "@/lib/utils";
 import { DOC_KINDS, type DocKind } from "@/domain/reconciliation/documents";
 import type { Basis } from "@/domain/reconciliation/recalc";
 import type { ReceiptAnalysis } from "@/domain/reconciliation/receipts";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageHeader, HeaderLinks } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { Segmented } from "@/components/ui/tabs";
@@ -67,22 +66,14 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
           </>
         }
         actions={
-          <>
-            {canEdit ? (
-              <a href="#belge-ekle" className="text-[13px] text-brand-500 hover:underline 2xl:hidden">
-                Belge ekle
-              </a>
-            ) : null}
-            <Link href={`/istatistik/${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              İstatistik testleri
-            </Link>
-            <Link href={`/saha-testleri?birim=${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              Saha testleri
-            </Link>
-            <Link href={`/magazalar/${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              Mağaza analizi
-            </Link>
-          </>
+          <HeaderLinks
+            links={[
+              { href: `/magazalar/${unitId}`, label: "Mağaza analizi" },
+              { href: `/istatistik/${unitId}`, label: "İstatistik testleri" },
+              { href: `/saha-testleri?birim=${unitId}`, label: "Saha testleri" },
+              canEdit && { href: "#belge-ekle", label: "Belge ekle", className: "2xl:hidden" },
+            ]}
+          />
         }
       />
 
@@ -212,7 +203,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                     <CertaintyBadge certainty={f.certainty} />
                     <div className="min-w-0">
                       <p className="font-semibold text-ink">
-                        <span className="mr-1.5 font-mono text-[12px] text-ink-3">{f.code}</span>
+                        <span className="code mr-1.5 text-[12px] text-ink-3">{f.code}</span>
                         {f.title} <span className="font-normal text-ink-3">· {formatMonth(f.month, true)}</span>
                       </p>
                       <p className="text-ink-2">{f.message}</p>

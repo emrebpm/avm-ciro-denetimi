@@ -46,7 +46,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Se
       </form>
       <div className="mb-5 flex flex-wrap items-center gap-1.5">
         {EXAMPLE_QUESTIONS.map((e) => (
-          <Link key={e} href={`/asistan?q=${encodeURIComponent(e)}`} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[12.5px] text-ink-2 hover:border-line-strong hover:bg-hover">
+          <Link key={e} href={`/asistan?q=${encodeURIComponent(e)}`} className="rounded-[3px] border border-line bg-surface px-2.5 py-0.5 text-[12.5px] text-ink-2 hover:border-line-strong hover:bg-hover">
             {t(e)}
           </Link>
         ))}

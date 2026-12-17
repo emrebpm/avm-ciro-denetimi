@@ -77,9 +77,9 @@ export default async function PanelPage() {
         description={`${scopeLabel} · Son tamamlanan ay: ${formatMonth(d.month)}`}
         meta={
           d.run ? (
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3" title={`Model ${d.run.modelVersion.replace(/^mvp-/, "")}`}>
               <span aria-hidden className="size-1.5 rounded-full bg-good" />
-              Son analiz {formatDateTime(d.run.finishedAt)} · model {d.run.modelVersion.replace(/^mvp-/, "")}
+              Son analiz {formatDateTime(d.run.finishedAt)}
             </span>
           ) : null
         }
@@ -210,11 +210,11 @@ export default async function PanelPage() {
           />
           <div className="grid grid-cols-3 border-b border-line">
             {[
-              { label: "İncelenecek (puan ≥ 30)", value: String(d.kpi.flagged), sub: `bu ay ${d.kpi.certain} mağazada kesin bulgu`, alarm: d.kpi.certain > 0 },
-              { label: "Tahmini kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `incelenecek ${d.kpi.flagged} mağaza · tümü ${formatTLCompact(d.kpi.estRentLoss)}` },
+              { label: "İncelenecek", value: String(d.kpi.flagged), sub: `${d.kpi.certain} mağazada kesin bulgu`, alarm: d.kpi.certain > 0, title: "Risk puanı 30 ve üstü" },
+              { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `tümü ${formatTLCompact(d.kpi.estRentLoss)}`, title: "İncelenecek mağazaların tahmini kira etkisi" },
               { label: "Açık vaka", value: String(d.kpi.openCases), sub: "talep, denetim, karar" },
             ].map((k, i) => (
-              <div key={k.label} className={i ? "border-l border-line px-4 py-3.5 sm:px-5" : "px-4 py-3.5 sm:px-5"}>
+              <div key={k.label} title={"title" in k ? k.title : undefined} className={i ? "border-l border-line px-4 py-3.5 sm:px-5" : "px-4 py-3.5 sm:px-5"}>
                 <p className="text-[12px] text-ink-3">{k.label}</p>
                 <p className="num mt-1 text-[22px] leading-none font-semibold text-ink">{k.value}</p>
                 <p className={k.alarm ? "mt-1.5 text-[11.5px] font-medium text-critical" : "mt-1.5 text-[11.5px] text-ink-3"}>{k.sub}</p>
@@ -231,7 +231,7 @@ export default async function PanelPage() {
                     <span aria-hidden className="size-2 rounded-[2px]" style={{ background: RISK_COLOR[l.key] }} />
                     {l.label}
                   </span>
-                  <div className="h-2 rounded-[2px] bg-[#eff2f5]">
+                  <div className="h-2 rounded-[2px] bg-hover">
                     <div className="h-full rounded-[2px]" style={{ width: `${totalUnits && n > 0 ? Math.max(1.5, (n / totalUnits) * 100) : 0}%`, background: RISK_COLOR[l.key] }} />
                   </div>
                   <span className="num text-right font-semibold text-ink">{n}</span>
@@ -376,11 +376,11 @@ export default async function PanelPage() {
         </div>
 
         <Card>
-          <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · TL/m²`} />
+          <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · aylık TL/m², yanında yıllık değişim`} />
           <CardBody>
             <BarList
               dense
-              asideLabel="m² başına yıllık"
+              asideLabel="Yıllık"
               items={d.categories
                 .filter((c) => c.m2 > 0)
                 .map((c) => {
@@ -411,7 +411,7 @@ function CertainList({ items, canOpen }: { items: CertainRow[]; canOpen: boolean
   return (
     <ul className="divide-y divide-line">
       {items.map((q) => (
-        <li key={`${q.unit_id}-${q.month}`} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2.5 sm:px-5">
+        <li key={`${q.unit_id}-${q.month}`} className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-nowrap sm:px-5">
           <span className="mt-0.5 flex flex-wrap gap-1">
             {q.rule_codes.map((c) => (
               <span key={c} className="code rounded-[3px] border border-critical px-1 text-[11.5px] text-critical">
@@ -428,10 +428,13 @@ function CertainList({ items, canOpen }: { items: CertainRow[]; canOpen: boolean
               {q.finding_count > 1 ? ` · +${q.finding_count - 1} bulgu daha` : ""}
             </span>
           </span>
-          <span className="num text-[12.5px] text-ink-2">{formatTL(q.rent_loss)}</span>
-          <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">
-            {canOpen ? "Vaka aç" : "İncele"}
-          </LinkButton>
+          {/* Telefonda tutar ve düğme metnin altında sağa yaslı satır olur; geniş ekranda sağ sütun. */}
+          <span className="flex basis-full items-center justify-end gap-3 sm:basis-auto">
+            <span className="num text-[12.5px] whitespace-nowrap text-ink-2">{formatTL(q.rent_loss)}</span>
+            <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">
+              {canOpen ? "Vaka aç" : "İncele"}
+            </LinkButton>
+          </span>
         </li>
       ))}
     </ul>

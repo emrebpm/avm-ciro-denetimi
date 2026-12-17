@@ -125,7 +125,7 @@ function Overview({ results, model, showAll }: { results: TestRow[]; model: Regr
                       <Link href={`/istatistik/${u.head.unit_id}`} className="font-semibold text-brand-500 hover:underline">
                         {u.head.brand}
                       </Link>{" "}
-                      <span className="font-mono text-[12px] text-ink-3">{u.head.unit_code}</span>
+                      <span className="code text-[12px] text-ink-3">{u.head.unit_code}</span>
                       <span className="block text-[12px] text-ink-3">{u.head.category}</span>
                     </TD>
                     {STAT_TEST_CODES.map((c) => (
@@ -225,7 +225,7 @@ function TestTab({ code, results }: { code: StatTestCode; results: TestRow[] }) 
                       <Link href={`/istatistik/${r.unit_id}`} className="font-semibold text-brand-500 hover:underline">
                         {r.brand}
                       </Link>{" "}
-                      <span className="font-mono text-[12px] text-ink-3">{r.unit_code}</span>
+                      <span className="code text-[12px] text-ink-3">{r.unit_code}</span>
                       <span className="block text-[12px] text-ink-3">{r.mall}</span>
                     </TD>
                     <TD>
@@ -243,7 +243,7 @@ function TestTab({ code, results }: { code: StatTestCode; results: TestRow[] }) 
               <li key={r.unit_id} className="space-y-1 px-4 py-3 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
                   <Link href={`/istatistik/${r.unit_id}`} className="font-semibold text-brand-500">
-                    {r.brand} <span className="font-mono text-[12px] text-ink-3">{r.unit_code}</span>
+                    {r.brand} <span className="code text-[12px] text-ink-3">{r.unit_code}</span>
                   </Link>
                   <TestStatusBadge status={r.status} />
                 </div>

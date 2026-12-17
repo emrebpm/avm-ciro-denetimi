@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useKeepForm } from "./use-keep-form";
 import { CheckCircle2, AlertOctagon, Loader2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/button";
@@ -33,6 +33,13 @@ export function ActionForm({
   useEffect(() => {
     if (state.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess, ref]);
+  // Başarı mesajı 10 sn sonra kalkar: sonraki işlemlerle çelişen eski bir "onaylandı" ekranda kalmasın.
+  const [dismissed, setDismissed] = useState<FormState | null>(null);
+  useEffect(() => {
+    if (!state.ok || !state.message) return;
+    const timer = setTimeout(() => setDismissed(state), 10_000);
+    return () => clearTimeout(timer);
+  }, [state]);
   return (
     <form ref={ref} onSubmit={onSubmit} aria-busy={pending} className={cn("space-y-3", className)}>
       {children}
@@ -42,7 +49,7 @@ export function ActionForm({
           <p role="alert" className="flex items-center gap-1.5 text-[13px] text-critical">
             <AlertOctagon className="size-4" aria-hidden /> {t(state.error, state.vars)}
           </p>
-        ) : state.ok && state.message ? (
+        ) : state.ok && state.message && dismissed !== state ? (
           <p role="status" className="flex items-center gap-1.5 text-[13px] text-good">
             <CheckCircle2 className="size-4" aria-hidden /> {t(state.message, state.vars)}
           </p>

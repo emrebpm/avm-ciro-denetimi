@@ -416,6 +416,7 @@ export const EN: Record<string, string> = {
   "Regresyon modeli": "Regression model",
   "Henüz API anahtarı yok": "No API keys yet",
   "Henüz alım yok": "Nothing received yet",
+  "Z raporu gelmeyen mağazalar": "Stores without Z reports",
   "ziyaretçi, AYD endeksi, TÜFE, takvim ve hava": "visitors, AYD index, CPI, calendar and weather",
   "Model / banka": "Model / bank",
   "Model ağırlıkları": "Model weights",

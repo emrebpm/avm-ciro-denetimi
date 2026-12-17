@@ -168,7 +168,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                       Dosyayı indir
                     </a>
                   </div>
-                  <BatchStep action={updateErpBatch} id={b.id} status={b.status} sha={b.sha256} />
+                  <BatchStep key={`${b.id}-${b.status}`} action={updateErpBatch} id={b.id} status={b.status} sha={b.sha256} />
                 </li>
               ))}
             </ul>
@@ -253,7 +253,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                     {canApprove ? (
                       <TD className="text-right">
                         {a.declaration_missing || (a.status === "onaylandi" && a.erp_batch_id) ? null : (
-                          <RowActions id={a.id} status={a.status} kind={a.kind} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
+                          <RowActions key={`${a.id}-${a.status}-${a.erp_batch_id ?? ""}`} id={a.id} status={a.status} kind={a.kind} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
                         )}
                       </TD>
                     ) : null}

@@ -9,7 +9,8 @@ import { users } from "@/db/schema";
 import { clientInfo, createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { homePath, type Role } from "@/lib/auth/rbac";
 
-export type LoginState = { error?: string; email?: string };
+/** field: hatanın bağlı olduğu alan (ekran okuyucu ve kırmızı çerçeve için). */
+export type LoginState = { error?: string; email?: string; field?: "email" | "password" | "both" };
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email("Geçerli bir e-posta girin"),
@@ -22,7 +23,10 @@ const LOCK_MINUTES = 15;
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message, email: String(formData.get("email") ?? "") };
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { error: issue?.message, email: String(formData.get("email") ?? ""), field: issue?.path[0] === "password" ? "password" : "email" };
+  }
   const { email, password, donus } = parsed.data;
   const { ip } = await clientInfo();
 
@@ -36,7 +40,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const ok = user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
   if (!ok) {
     await logAuthEvent(user?.orgId ?? null, user?.id ?? null, email, null, "oturum.basarisiz", ip);
-    return { error: "E-posta veya şifre hatalı.", email };
+    return { error: "E-posta veya şifre hatalı.", email, field: "both" };
   }
 
   await createSession(user.id);

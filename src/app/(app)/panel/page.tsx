@@ -64,6 +64,9 @@ export default async function PanelPage() {
     // İş listesinde yalnız rolün yapabileceği işler: düzeltme onayı ve tahakkuk onayı finansın işidir.
     d.pending && d.pending.corrections > 0 && can(user.role, "duzeltme.onayla") ? { key: "duzeltme", label: "Onay bekleyen düzeltme talebi", n: d.pending.corrections, amount: null, amountLabel: "", href: "/beyanlar?sekme=duzeltme", cta: "İncele", alarm: false } : null,
     can(user.role, "kira.onayla") && d.pending && d.pending.drafts > 0 ? { key: "tahakkuk", label: "Onay bekleyen tahakkuk", n: d.pending.drafts, amount: null, amountLabel: "", href: "/ciro-kirasi", cta: "Ciro kirası", alarm: false } : null,
+    canAudit && d.zMissing.length > 0
+      ? { key: "zyok", label: `Belge protokolü olduğu hâlde ${formatMonth(d.month)} Z raporu gelmeyen mağaza`, n: d.zMissing.length, amount: null, amountLabel: "", href: "#z-gelmeyen", cta: "Listeyi gör", alarm: false }
+      : null,
     canAudit && d.kpi.openCases > 0 ? { key: "vaka", label: "Açık vaka", n: d.kpi.openCases, amount: null, amountLabel: "", href: "/vakalar", cta: "Vakalar", alarm: false } : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
 
@@ -151,6 +154,35 @@ export default async function PanelPage() {
                   {t.amount ? <span className="ml-2 text-[12.5px] text-ink-3">{formatTL(t.amount)} {t.amountLabel}</span> : null}
                 </span>
                 <LinkButton href={t.href} size="sm">{t.cta}</LinkButton>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {canAudit && d.zMissing.length ? (
+        <Card className="mt-4" id="z-gelmeyen">
+          <CardHeader
+            title="Z raporu gelmeyen mağazalar"
+            description={`${formatMonth(d.month)} · sözleşmede belge protokolü var, ayın hiçbir günü için Z raporu yok. Yalnız POS kaydı olanlarda nakit satış doğrulanamaz.`}
+          />
+          <ul className="flex flex-wrap gap-1.5 px-4 py-3 sm:px-5">
+            {d.zMissing.map((z) => (
+              <li key={z.unit_id}>
+                <Link
+                  href={`/magazalar/${z.unit_id}?ay=${d.month}`}
+                  title={`${z.mall}${z.declared ? "" : " · beyan da yok"}`}
+                  className="inline-flex items-center gap-1.5 rounded-[4px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink hover:border-line-strong hover:bg-hover-soft"
+                >
+                  <span className="font-medium">{z.brand}</span>
+                  <span className="text-ink-3">{z.code}</span>
+                  {z.has_pos ? (
+                    <span className="rounded-[3px] bg-hover px-1 text-[11px] text-ink-2">yalnız POS</span>
+                  ) : (
+                    <span className="rounded-[3px] bg-warn-bg px-1 text-[11px] text-warn">belge yok</span>
+                  )}
+                  {z.declared ? null : <span className="rounded-[3px] bg-critical-bg px-1 text-[11px] text-critical">beyan yok</span>}
+                </Link>
               </li>
             ))}
           </ul>

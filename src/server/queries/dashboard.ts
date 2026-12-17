@@ -45,6 +45,18 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
           from d`,
     );
 
+    // Belge protokolü olduğu hâlde ayın hiçbir günü için Z raporu gelmeyen mağazalar (sözleşmeye aykırılık ve kör nokta).
+    const zMissing = await rows<{ unit_id: number; code: string; brand: string; mall: string; has_pos: boolean; declared: boolean }>(
+      tx,
+      sql`select u.id as unit_id, u.code, b.name as brand, m.name as mall,
+                 exists (select 1 from evidence e where e.unit_id = l.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'pos_gun_sonu') as has_pos,
+                 exists (select 1 from declarations d where d.lease_id = l.id and d.is_current and d.period_type = 'aylik' and d.period_start = ${month}) as declared
+          from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
+          where l.document_protocol and l.start_date <= ${mEnd} and l.end_date >= ${month} and ${mallIn("l.mall_id", mallIds)}
+            and not exists (select 1 from evidence e where e.unit_id = l.unit_id and e.business_date between ${month} and ${mEnd} and e.kind = 'z_raporu')
+          order by m.name, b.name`,
+    );
+
     const casesOpen = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status <> 'kapandi' and ${mallIn("mall_id", mallIds)}`);
 
     const riskAgg = run
@@ -153,6 +165,7 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
       month,
       today,
       lastDay,
+      zMissing,
       kpi: {
         monthNet: cur?.net ?? 0,
         monthYoy: prev?.net ? (cur!.net - prev.net) / prev.net : null,

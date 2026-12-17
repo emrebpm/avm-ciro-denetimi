@@ -28,6 +28,11 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
   const passRef = useRef<HTMLInputElement>(null);
   const current = step;
   const [showPass, setShowPass] = useState(false);
+  const [showReset, setShowReset] = useState(false);
+  const shownError = state.error && origin === "eposta" ? state : null;
+  const emailInvalid = shownError?.field === "email" || shownError?.field === "both";
+  const passInvalid = shownError?.field === "password" || shownError?.field === "both";
+  const invalidCls = "border-[#ff6b5e]/70 hover:border-[#ff6b5e]/80";
   // E-posta adımı açılınca imleç e-posta alanına gelir.
   useEffect(() => {
     if (step === "eposta") emailRef.current?.focus();
@@ -66,19 +71,42 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
           <label htmlFor="email" className="block text-[13px] font-medium text-white/80">
             E-posta adresi
           </label>
-          <input ref={emailRef} id="email" name="email" type="email" autoComplete="username" placeholder="ad.soyad@sirket.com.tr" defaultValue={state.email} required className={field} />
+          <input
+            ref={emailRef}
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            placeholder="ad.soyad@sirket.com.tr"
+            defaultValue={state.email}
+            required
+            aria-invalid={emailInvalid || undefined}
+            aria-describedby={emailInvalid ? "giris-hata" : undefined}
+            className={cn(field, emailInvalid && invalidCls)}
+          />
         </div>
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between">
             <label htmlFor="password" className="block text-[13px] font-medium text-white/80">
               Şifre
             </label>
-            <a href={`mailto:${support}?subject=${encodeURIComponent("AVM Ciro Denetimi şifre sıfırlama")}`} className="text-[12.5px] text-white/55 hover:text-white">
+            <button type="button" onClick={() => setShowReset((v) => !v)} aria-expanded={showReset} aria-controls="sifre-yardim" className="text-[12.5px] text-white/55 hover:text-white">
               Şifremi unuttum
-            </a>
+            </button>
           </div>
           <div className="relative">
-            <input ref={passRef} id="password" name="password" type={showPass ? "text" : "password"} autoComplete="current-password" placeholder="Şifreniz" required className={cn(field, "pr-20")} />
+            <input
+              ref={passRef}
+              id="password"
+              name="password"
+              type={showPass ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Şifreniz"
+              required
+              aria-invalid={passInvalid || undefined}
+              aria-describedby={passInvalid ? "giris-hata" : undefined}
+              className={cn(field, "pr-20", passInvalid && invalidCls)}
+            />
             <button
               type="button"
               onClick={() => setShowPass((v) => !v)}
@@ -88,9 +116,19 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
               {showPass ? "Gizle" : "Göster"}
             </button>
           </div>
+          {showReset ? (
+            <div id="sifre-yardim" className="rounded-[10px] border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white/70">
+              Şifrenizi kurumunuzun sistem yöneticisi <span className="text-white/90">Yönetim → Kullanıcılar</span> ekranından geçici şifreyle sıfırlar; girişten sonra
+              Hesabım sayfasında yenisini belirlersiniz. Kiracıysanız AVM yönetiminize yazın. Yöneticinize ulaşamıyorsanız{" "}
+              <a href={`mailto:${support}?subject=${encodeURIComponent("AVM Ciro Denetimi şifre sıfırlama")}`} className="text-white underline decoration-white/30 underline-offset-[3px]">
+                BPM destek
+              </a>
+              .
+            </div>
+          ) : null}
         </div>
-        {state.error && origin === "eposta" ? (
-          <p role="alert" className="rounded-[10px] border border-[#ff6b5e]/35 bg-[#ff6b5e]/10 px-3.5 py-2.5 text-[13px] text-[#ffb4ac]">
+        {shownError ? (
+          <p id="giris-hata" role="alert" className="rounded-[10px] border border-[#ff6b5e]/35 bg-[#ff6b5e]/10 px-3.5 py-2.5 text-[13px] text-[#ffb4ac]">
             {state.error}
           </p>
         ) : null}

@@ -245,7 +245,9 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
             ))}
           </nav>
           <div className="flex shrink-0 items-center gap-4">
-            <LangSwitch />
+            <div className="hidden sm:block">
+              <LangSwitch />
+            </div>
             <a href="#giris" className="rounded-[8px] border border-white/30 px-3 py-1.5 text-[13.5px] font-semibold text-white hover:bg-white/10">
               {t("Giriş yap")}
             </a>
@@ -529,7 +531,12 @@ export async function Landing({ loginPanel, tileWall, hasDemo, presenting }: { l
         </div>
         <div className="border-t border-white/10">
           <div className={`${wrap} flex flex-wrap items-center justify-between gap-3 py-5 text-[12px] text-white/50`}>
-            <span>© 2026 BPM Türkiye</span>
+            <span className="flex items-center gap-5">
+              © 2026 BPM Türkiye
+              <span className="sm:hidden">
+                <LangSwitch />
+              </span>
+            </span>
             <span>
               {hasDemo || presenting ? t("Demo ortamındaki tüm firma, kişi ve rakamlar kurgusaldır.") : null}
             </span>

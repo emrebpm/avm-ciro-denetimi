@@ -3,7 +3,7 @@ import type { AuthUser } from "@/lib/auth/session";
 import type { PortfolioFacts } from "@/domain/wizard/facts";
 import { executiveSummary, flaggedStores, portfolioActions, periodComparison } from "@/domain/wizard/narrative";
 import { portfolioNarration, generatedText } from "@/server/wizard/package";
-import { formatMonth, formatPercent } from "@/lib/format";
+import { formatMonth, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -42,11 +42,11 @@ export async function OzetStep({ user, f, canDraft }: { user: AuthUser; f: Portf
       </Card>
 
       <StatGrid cols={5}>
-        <Stat label="Net ciro" value={tl(k.monthNet)} delta={k.monthYoy} deltaLabel="geçen yıla göre" hint={formatMonth(f.month)} />
+        <Stat label="Net ciro" value={<span title={formatTL(k.monthNet)}>{formatTLCompact(k.monthNet)}</span>} delta={k.monthYoy} deltaLabel="geçen yıla göre" hint={formatMonth(f.month)} />
         <Stat label="Beyan alımı" value={`${k.declared} / ${k.expected}`} hint={t("Zamanında {p}", { p: formatPercent(k.onTimeShare, 0) })} />
         <Stat label="Belge kapsamı" value={formatPercent(k.evidenceShare, 0)} hint={t("Z raporu ya da POS ile")} />
         <Stat label="İşaretli mağaza" value={String(flagged.length)} hint={t("{n} kesin bulgu", { n: f.stores.filter((s) => s.certain).length })} tone={flagged.length ? "alarm" : undefined} />
-        <Stat label="Tahmini kira etkisi" value={tl(f.totals.rentEffect)} hint={t("Son 12 ay, KDV hariç")} />
+        <Stat label="Tahmini kira etkisi" value={<span title={formatTL(f.totals.rentEffect)}>{formatTLCompact(f.totals.rentEffect)}</span>} hint={t("Son 12 ay, KDV hariç")} />
       </StatGrid>
 
       <Card>

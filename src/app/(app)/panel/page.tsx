@@ -74,7 +74,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
   const t = await getT();
   const todo = [
     canAudit && d.certainQueue.length
-      ? { key: "kesin", label: t("Vakası açılmamış kesin bulgu · {u} mağaza, {n} mağaza-ay", { u: queueUnits, n: d.certainQueue.length }), n: d.certainQueue.length, amount: queueLoss, amountLabel: t("tahmini kira etkisi · tüm aylar (mağaza-ay başına bir kez)"), href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
+      ? { key: "kesin", label: t("Vakası açılmamış kesin bulgu · {u} mağaza, {n} mağaza-ay", { u: queueUnits, n: d.certainQueue.length }), n: d.certainQueue.length, amount: queueLoss, amountLabel: t("tahmini kira etkisi, tüm aylar"), href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
       : null,
     missingDecl > 0 && can(user.role, "beyan.takip") ? { key: "eksik", label: t("{m} beyanı gelmeyen mağaza", { m: formatMonth(d.month) }), n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
     // İş listesinde yalnız rolün yapabileceği işler: düzeltme onayı ve tahakkuk onayı finansın işidir.

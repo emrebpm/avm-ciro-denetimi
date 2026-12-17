@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCompact, formatPercent, formatTL } from "@/lib/format";
-import { INK } from "./theme";
+import { INK, niceTicks } from "./theme";
 import { Legend, TooltipBox } from "./chart-tooltip";
 import { useT } from "@/lib/i18n/client";
 
@@ -16,6 +16,32 @@ const roundedTop = (x: number, y: number, w: number, h: number, r = 4) => {
 };
 
 type ShapeProps = { x?: number; y?: number; width?: number; height?: number; index?: number; value?: unknown };
+
+/**
+ * Ay ekseni etiketi: "Ara 25" gibi yıl ekli etiketlerde ay üstte, yıl yalnız yıl değişince (ve ilk ayda) altta küçük.
+ * Etiketler düzenli aralıkla yazılır (yıl ekli uzun etiketlerin rastgele atlanması olmaz): geniş kartta her ay,
+ * telefonda olduğu gibi dar kartta son aydan geriye birer atlayarak (son ay her zaman yazılır).
+ */
+function MonthTick(props: object & { step: number; total: number }) {
+  const { x = 0, y = 0, payload, index = 0, step, total } = props as { x?: number; y?: number; payload?: { value?: string }; index?: number; step: number; total: number };
+  if ((total - 1 - index) % step !== 0) return <g />;
+  const label = String(payload?.value ?? "");
+  const m = /^(\S+) (\d{2})$/.exec(label);
+  const month = m ? m[1] : label;
+  const year = m && (index < step || /^(Oca|Jan)/.test(month)) ? `'${m[2]}` : null;
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text dy={12} textAnchor="middle" fontSize={11.5} fill={INK.secondary}>
+        {month}
+      </text>
+      {year ? (
+        <text dy={25} textAnchor="middle" fontSize={10.5} fill={INK.secondary} opacity={0.75}>
+          {year}
+        </text>
+      ) : null}
+    </g>
+  );
+}
 
 /**
  * Aylık net ciro çubukları: bu yılın ayları tek renk; seçili ay (son tamamlanan ay) dolu, diğerleri soluk.
@@ -53,6 +79,19 @@ export function MonthBars({
       }
   }
 
+  const withYear = data.some((d) => / \d{2}$/.test(d.x));
+  // Ay başına 30 px'ten az yer varsa etiketler birer atlanır (telefonda 12 ay).
+  const box = useRef<HTMLDivElement>(null);
+  const [step, setStep] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setStep((el.clientWidth - 56) / Math.max(1, data.length) < 30 ? 2 : 1));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [data.length]);
+  const ticks = niceTicks(Math.max(0, ...data.flatMap((d) => [d.current ?? 0, d.previous ?? 0])));
+
   const currentShape = (props: object) => {
     const { x = 0, y = 0, width = 0, height: h = 0, index = -1, value } = props as ShapeProps;
     if (typeof value !== "number" || h <= 0) return <g key={`c-${index}`} />;
@@ -62,7 +101,17 @@ export function MonthBars({
       <g key={`c-${index}`}>
         <path d={roundedTop(x, y, width, h)} fill="var(--chart-1)" fillOpacity={opacity} />
         {isFocus ? (
-          <text x={x + width / 2} y={y - 8} textAnchor="middle" fontSize={11.5} fontWeight={700} fill={INK.primary} paintOrder="stroke" stroke={INK.surface} strokeWidth={3}>
+          <text
+            x={index === data.length - 1 ? x + width + 2 : index === 0 ? x - 2 : x + width / 2}
+            y={y - 8}
+            textAnchor={index === data.length - 1 ? "end" : index === 0 ? "start" : "middle"}
+            fontSize={11.5}
+            fontWeight={700}
+            fill={INK.primary}
+            paintOrder="stroke"
+            stroke={INK.surface}
+            strokeWidth={3}
+          >
             {formatCompact(value)}
           </text>
         ) : null}
@@ -84,7 +133,7 @@ export function MonthBars({
           { label: prevName, color: INK.secondary },
         ]}
       />
-      <div style={{ height }} role="img" aria-label={t(label)}>
+      <div ref={box} style={{ height }} role="img" aria-label={t(label)}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={data}
@@ -94,9 +143,9 @@ export function MonthBars({
             onMouseLeave={() => setHover(null)}
           >
             <CartesianGrid stroke={INK.grid} vertical={false} />
-            <XAxis dataKey="x" tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={4} dy={4} />
+            <XAxis dataKey="x" tick={(p: object) => <MonthTick {...p} step={step} total={data.length} />} tickLine={false} axisLine={false} interval={0} height={withYear ? 34 : 24} />
             <XAxis dataKey="x" xAxisId="gy" hide />
-            <YAxis tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} width={56} />
+            <YAxis tick={{ fill: INK.secondary, fontSize: 11.5 }} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} width={56} ticks={ticks} domain={[0, ticks.at(-1) ?? "auto"]} />
             <Tooltip
               cursor={{ fill: "var(--chart-band)", radius: 6 }}
               content={({ active, payload }) => {

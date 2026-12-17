@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CartesianGrid, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCompact, formatTL } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
-import { INK, SERIES } from "./theme";
+import { INK, niceTicks, SERIES } from "./theme";
 import { Legend, TooltipBox } from "./chart-tooltip";
 import { riskLevel, RISK_LEVEL_LABELS, type RiskLevel } from "@/domain/risk";
 import { RISK_COLOR } from "@/components/ui/badge";
@@ -16,25 +17,26 @@ export type RiskPoint = { id: number; brand: string; sub: string; risk: number; 
  * sağ üst köşe önce incelenir. Nokta rengi risk düzeyinin sabit rengidir (yatay eksenle aynı bilgiyi güçlendirir). Dikey çizgi listedeki inceleme eşiğidir (risk ≥ 30).
  * Noktaya tıklamak mağaza sayfasını açar; aynı veriler altındaki tabloda da var (tablo görünümü).
  */
-/** 0'dan başlayan, 1-2-2,5-5 adımlı yuvarlak eksen bölmeleri (en çok 5 aralık); en büyük değerin üstünde boşluk kalır. */
-function niceTicks(max: number): number[] {
-  if (!(max > 0)) return [0, 1];
-  const raw = max / 4;
-  const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
-  const top = Math.ceil((max * 1.04) / step) * step;
-  return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
-}
-
 export function RiskMatrix({ points, threshold = 30, height = 240 }: { points: RiskPoint[]; threshold?: number; height?: number }) {
   const router = useRouter();
   const t = useT();
-  const yTicks = niceTicks(Math.max(0, ...points.map((p) => p.loss)));
+  // Kart dar ekranda gizlidir (md:block): görünmeyen kapta grafik kurulmaz (recharts 0 genişlik uyarısı).
+  const box = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setVisible(el.clientWidth > 0));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const yTicks = niceTicks(Math.max(0, ...points.map((p) => p.loss)), 1.04);
   const levels = (["kritik", "yuksek", "orta", "dusuk"] as RiskLevel[]).filter((l) => points.some((p) => riskLevel(p.risk) === l));
   return (
     <div className="space-y-2">
       {levels.length > 1 ? <Legend items={levels.map((l) => ({ label: t(RISK_LEVEL_LABELS[l]), color: RISK_COLOR[l], shape: "dot" as const }))} /> : null}
-      <div style={{ height }} role="img" aria-label={t("Risk matrisi: risk puanı ve tahmini kira etkisi, {n} mağaza", { n: points.length })}>
+      <div ref={box} style={{ height }} role="img" aria-label={t("Risk matrisi: risk puanı ve tahmini kira etkisi, {n} mağaza", { n: points.length })}>
+        {visible ? (
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 12, right: 16, bottom: 4, left: 0 }}>
             <CartesianGrid stroke={INK.grid} />
@@ -103,6 +105,7 @@ export function RiskMatrix({ points, threshold = 30, height = 240 }: { points: R
             />
           </ScatterChart>
         </ResponsiveContainer>
+        ) : null}
       </div>
     </div>
   );

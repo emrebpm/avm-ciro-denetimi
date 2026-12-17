@@ -1,7 +1,5 @@
 /** Türkçe sayı, para ve tarih biçimleri (1.234,56; GG.AA.YYYY). */
 
-const tl0 = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 });
-const tl2 = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num0 = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 });
 const num1 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const num2 = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,20 +11,24 @@ function signed(text: string): string {
   return /^−[^1-9]*$/.test(t) ? t.slice(1) : t;
 }
 
+/**
+ * Tutar: "2.846.552 ₺", "1.250,50 ₺". Simge sayıdan sonra (Türkçe yazım; kısa biçim "12,4 mn ₺" ve Excel çıktısıyla aynı),
+ * böylece sağa hizalı sütunlarda rakamlar alt alta gelir.
+ */
 export const formatTL = (v: number | null | undefined, digits: 0 | 2 = 0) =>
-  v == null || Number.isNaN(v) ? "—" : signed((digits === 2 ? tl2 : tl0).format(v));
+  v == null || Number.isNaN(v) ? "—" : `${signed((digits === 2 ? num2 : num0).format(v))}\u00a0₺`;
 
 export const formatNumber = (v: number | null | undefined, digits: 0 | 1 | 2 = 0) =>
   v == null || Number.isNaN(v) ? "—" : signed((digits === 0 ? num0 : digits === 1 ? num1 : num2).format(v));
 
-/** Kısa biçim: 12,4 mn ₺ / 845 bin ₺ */
+/** Kısa biçim: 12,4 mn ₺ / 845 bin ₺ (bölünmez boşluk: birim ve simge satır sonunda kopmaz). */
 export function formatTLCompact(v: number | null | undefined): string {
   if (v == null || Number.isNaN(v)) return "—";
   const abs = Math.abs(v);
-  if (abs >= 1e9) return `${signed(numUpTo2.format(v / 1e9))} mr ₺`;
-  if (abs >= 1e6) return `${signed(num1.format(v / 1e6))} mn ₺`;
-  if (abs >= 1e3) return `${signed(num0.format(v / 1e3))} bin ₺`;
-  return `${signed(num0.format(v))} ₺`;
+  if (abs >= 1e9) return `${signed(numUpTo2.format(v / 1e9))}\u00a0mr\u00a0₺`;
+  if (abs >= 1e6) return `${signed(num1.format(v / 1e6))}\u00a0mn\u00a0₺`;
+  if (abs >= 1e3) return `${signed(num0.format(v / 1e3))}\u00a0bin\u00a0₺`;
+  return `${signed(num0.format(v))}\u00a0₺`;
 }
 
 export function formatCompact(v: number | null | undefined): string {

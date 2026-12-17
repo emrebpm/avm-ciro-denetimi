@@ -57,8 +57,7 @@ export default async function EvidencePage({ searchParams }: { searchParams: Sea
                   <THead className="sticky top-0">
                     <tr>
                       <TH>Gün</TH>
-                      <TH>Tür</TH>
-                      <TH>Cihaz</TH>
+                      <TH>Tür, cihaz</TH>
                       <TH numeric>Tutar</TH>
                       <TH>Kaynak</TH>
                     </tr>
@@ -75,11 +74,11 @@ export default async function EvidencePage({ searchParams }: { searchParams: Sea
                               dosya
                             </a>
                           ) : null}
+                          <span className="block text-[12px] text-ink-3">
+                            {e.unit_code} · {e.device ?? "—"}
+                          </span>
                         </TD>
-                        <TD className="text-[12.5px] text-ink-2">
-                          {e.unit_code} · {e.device ?? "—"}
-                        </TD>
-                        <TD numeric>{e.net_total != null ? formatTL(e.net_total, 2) : e.card_total != null ? `kart ${formatTL(e.card_total, 2)}` : "—"}</TD>
+                        <TD numeric className="whitespace-nowrap">{e.net_total != null ? formatTL(e.net_total, 2) : e.card_total != null ? `kart ${formatTL(e.card_total, 2)}` : "—"}</TD>
                         <TD>
                           <Badge tone={e.source === "api" ? "brand" : "neutral"}>{EVIDENCE_SOURCE_LABELS[e.source] ?? e.source}</Badge>
                         </TD>

@@ -10,7 +10,7 @@ import { billable } from "@/server/services/accruals";
 import { ERP_STATUS_LABELS } from "@/server/services/erp";
 import { ApproveBox, BatchStep, RowActions } from "@/components/forms/rent-forms";
 import { addMonths, todayIstanbul } from "@/lib/dates";
-import { formatDate, formatDateTime, formatMonth, formatTL, formatTLCompact } from "@/lib/format";
+import { formatDate, formatDateTime, formatMonth, formatPeriod, formatTL, formatTLCompact } from "@/lib/format";
 import { param, type SearchParams } from "@/lib/utils";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
@@ -236,7 +236,11 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                       ) : null}
                       {a.note && a.kind !== "aylik" ? <p className="mt-0.5 max-w-[360px] text-[11.5px] text-ink-3">{a.note}</p> : null}
                     </TD>
-                    {kind === "aylik" ? null : <TD className="whitespace-nowrap text-ink-2">{`${formatDate(a.period_start)} – ${formatDate(a.period_end)}`}</TD>}
+                    {kind === "aylik" ? null : (
+                      <TD className="whitespace-nowrap text-ink-2" title={`${formatDate(a.period_start)} – ${formatDate(a.period_end)}`}>
+                        {periodCell(a.period_start, a.period_end)}
+                      </TD>
+                    )}
                     <TD numeric className={a.declaration_missing ? "text-[12.5px] text-critical" : undefined}>{a.declaration_missing ? "Beyan yok" : formatTL(a.turnover)}</TD>
                     <TD numeric>{formatTL(a.min_rent)}</TD>
                     <TD numeric className={a.declaration_missing ? "text-[12.5px] text-ink-3" : undefined}>{a.declaration_missing ? "Beyan bekliyor" : formatTL(a.turnover_rent)}</TD>
@@ -244,7 +248,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                     {kind === "yil_sonu" ? <TD numeric className="text-ink-2">{formatTL(a.already_invoiced)}</TD> : null}
                     <TD numeric className={billable(a) !== 0 ? `font-semibold ${billable(a) < 0 ? "text-good" : "text-ink"}` : "text-ink-3"}>{formatTL(billable(a))}</TD>
                     {kind === "aylik" ? <PenaltyCell p={a.penalty} /> : null}
-                    <TD>
+                    <TD className="whitespace-nowrap">
                       {a.declaration_missing && a.status === "taslak" ? (
                         <Badge tone="critical">Beyan bekleniyor</Badge>
                       ) : (
@@ -274,13 +278,21 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
   );
 }
 
+/** Tam ay sınırlarındaki dönem kısa yazılır ("2025 yılı", "Tem–Eyl 2026"); gün içeren dönem tarih aralığıyla kalır. */
+function periodCell(start: string, end: string) {
+  const e = new Date(`${end.slice(0, 10)}T00:00:00Z`);
+  e.setUTCDate(e.getUTCDate() + 1);
+  const wholeMonths = start.slice(8, 10) === "01" && e.getUTCDate() === 1;
+  return wholeMonths ? formatPeriod(start.slice(0, 10), end.slice(0, 10)) : `${formatDate(start)} – ${formatDate(end)}`;
+}
+
 function PenaltyCell({ p }: { p: import("@/server/services/penalty").AccrualPenalty | null }) {
   if (!p || p.terms.method === "yok") return <TD numeric className="text-ink-3" title="Sözleşmede geç beyan cezası yok">—</TD>;
   const title = `${describePenalty(p.terms)} · son gün ${formatDate(p.due)}`;
   if (p.daysLate === 0) return <TD numeric className="text-ink-3" title={title}>—</TD>;
   return (
     <TD numeric title={title}>
-      {p.amount == null ? <span className="text-[12.5px] text-ink-3">Beyan gelince</span> : p.amount > 0 ? <span className="font-medium text-serious">{formatTL(p.amount)}</span> : <span className="text-ink-3">₺0</span>}
+      {p.amount == null ? <span className="text-[12.5px] text-ink-3">Beyan gelince</span> : p.amount > 0 ? <span className="font-medium text-serious">{formatTL(p.amount)}</span> : <span className="text-ink-3">{formatTL(0)}</span>}
       <span className="block text-[11.5px] text-ink-3">
         {p.daysLate} gün geç{p.amount === 0 ? " · hoşgörüde" : ""}
         {p.capped ? " · üst sınır" : ""}

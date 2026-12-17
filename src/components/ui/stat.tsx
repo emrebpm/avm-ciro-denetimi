@@ -4,17 +4,38 @@ import { formatPercent } from "@/lib/format";
 import { tx } from "./tx-node";
 
 /**
- * Özet göstergeler: her gösterge ayrı beyaz kart (16 px köşe, 20 px ara). Sütun sayısı ekran genişliğine göre azalır.
- * Değerin puntosu kartın genişliğine göre ayarlanır (kapsayıcı sorgusu): dar kartta taşmaz, genişte 32 px olur.
+ * Özet göstergeler: her gösterge ayrı beyaz kart (16 px köşe, 20 px ara). Sütun sayısı ekranın değil, ızgaranın
+ * durduğu alanın genişliğine göre azalır (kapsayıcı sorgusu): sihirbaz gibi dar sütunlarda da kart rakamı sığar.
+ * Değerin puntosu da kartın genişliğine göre ayarlanır: dar kartta taşmaz, genişte 32 px olur.
  */
 export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4 | 5; className?: string }) {
   const grid = {
-    2: "grid-cols-1 sm:grid-cols-2",
-    3: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3",
-    4: "grid-cols-2 lg:grid-cols-4",
-    5: "grid-cols-2 lg:grid-cols-5",
+    2: "grid-cols-1 @[480px]:grid-cols-2",
+    3: "grid-cols-1 @[480px]:grid-cols-2 @[760px]:grid-cols-3",
+    4: "grid-cols-2 @[700px]:grid-cols-4",
+    5: "grid-cols-2 @[640px]:grid-cols-3 @[900px]:grid-cols-5",
   }[cols];
-  return <div className={cn("grid gap-3 sm:gap-4 xl:gap-5", grid, className)}>{children}</div>;
+  return (
+    <div className={cn("@container", className)}>
+      <div className={cn("grid gap-3 sm:gap-4 xl:gap-5", grid)}>{children}</div>
+    </div>
+  );
+}
+
+/** Manrope kalın yazıda metnin yaklaşık genişliği (em): rakam ve harf geniş, boşluk ve noktalama dar. */
+function emWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) {
+    if (/\d/.test(ch)) w += 0.62;
+    else if (/[.,:;'’]/.test(ch)) w += 0.3;
+    else if (/\s/.test(ch)) w += 0.27;
+    else if (/[·\-/]/.test(ch)) w += 0.4;
+    else if (/[A-ZÇĞİÖŞÜ]/.test(ch)) w += 0.7;
+    else if (/[a-zçğıöşü]/.test(ch)) w += 0.6;
+    else w += 0.66;
+  }
+  // %6 pay: tahmin ile gerçek yazı genişliği arasındaki fark satır kırdırmasın.
+  return Math.max(w * 1.06, 1);
 }
 
 /**
@@ -47,6 +68,9 @@ export function Stat({
   className?: string;
 }) {
   const hasDelta = delta != null && Number.isFinite(delta);
+  // Metin değerde punto kartın genişliğine sığacak kadar (en çok 32, en az 16 px): "348.348.258 ₺" ya da "60 Z · 60 POS"
+  // dar kartta ortadan bölünmez. Diğer değerlerde kapsayıcı sorgusu kademeleri.
+  const fit = typeof value === "string" ? `clamp(16px, calc(100cqi / ${emWidth(value).toFixed(2)}), 32px)` : undefined;
   const good = hasDelta && (delta! >= 0) === upIsGood;
   return (
     <div className={cn("@container flex min-w-0 flex-col rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5 xl:p-6", className)}>
@@ -63,9 +87,11 @@ export function Stat({
       </div>
       <p
         className={cn(
-          "kpi-value mt-2 text-[22px] leading-[1.1] font-bold [overflow-wrap:anywhere] @[140px]:text-[26px] @[190px]:text-[32px]",
+          "kpi-value mt-2 leading-[1.1] font-bold [overflow-wrap:anywhere]",
+          fit ? null : "text-[22px] @[140px]:text-[26px] @[190px]:text-[32px]",
           tone === "alarm" ? "text-critical" : tone === "warn" ? "text-warn" : "text-ink",
         )}
+        style={fit ? { fontSize: fit } : undefined}
       >
         {value}
       </p>

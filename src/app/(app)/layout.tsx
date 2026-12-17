@@ -8,6 +8,7 @@ import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/prefs";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
 import { getDataState } from "@/server/queries/setup-state";
+import { getSupportBadge } from "@/server/queries/support";
 import { Tx } from "@/components/ui/tx";
 import { formatDate, toIstanbulDateString } from "@/lib/format";
 
@@ -21,7 +22,11 @@ type Section = { title?: string; step?: number; hint?: string; items: Item[] };
  */
 const MALL_NAV: Section[] = [
   {
-    items: [{ href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" }],
+    items: [
+      { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
+      // Akışın dışında: denetim ekibiyle yazışma, sistem sorunu ve öneri (denetçi için gelen kutusu).
+      { href: "/destek", label: "Destek", icon: "LifeBuoy", perm: "destek.kullan" },
+    ],
   },
   {
     step: 1,
@@ -98,6 +103,7 @@ const TENANT_NAV: Section[] = [
       { href: "/portal/excel", label: "Excel ile yükleme", icon: "Upload", perm: "beyan.toplu" },
       { href: "/portal/belgeler", label: "Belgeler", icon: "FolderUp", perm: "belge.yukle" },
       { href: "/portal/talepler", label: "Talepler", icon: "Inbox", perm: "portal.gor" },
+      { href: "/destek", label: "Destek", icon: "LifeBuoy", perm: "destek.kullan" },
       { href: "/portal/raporlar", label: "Raporlarım", icon: "BarChart3", perm: "portal.gor" },
       { href: "/portal/entegrasyon", label: "Entegrasyon (API)", icon: "Plug", perm: "api_anahtari.yonet" },
     ],
@@ -109,8 +115,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const tenant = isTenantRole(user.role);
   const malls = await getUserMalls(user);
   const selected = await getSelectedMallIds(user);
+  // Destek satırındaki sayı: denetim ekibinde yanıt bekleyen talep, diğerlerinde okunmamış yanıt ve bilgi isteği.
+  const supportBadge = await getSupportBadge(user, selected.ids);
   const sections: NavSection[] = (tenant ? TENANT_NAV : MALL_NAV)
-    .map((s) => ({ title: s.title, step: s.step, hint: s.hint, items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon })) }))
+    .map((s) => ({
+      title: s.title,
+      step: s.step,
+      hint: s.hint,
+      items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon, badge: href === "/destek" && supportBadge ? supportBadge : undefined })),
+    }))
     .filter((s) => s.items.length);
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";

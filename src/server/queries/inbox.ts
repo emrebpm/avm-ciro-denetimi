@@ -7,6 +7,30 @@ import { todayIstanbul } from "@/lib/dates";
 import { mallIn, one } from "./common";
 import { getOpenDeclarations } from "./portal";
 import { defaultPlanYear } from "./audit-plan";
+import { getSupportInbox } from "./support";
+import type { Tx } from "@/db/scoped";
+
+/** Destek talepleri: denetim ekibine yanıt bekleyenler, talep edene gelen yanıt ve bilgi istekleri. */
+async function supportItems(tx: Tx, user: AuthUser, mallIds: number[]): Promise<InboxItem[]> {
+  if (!can(user.role, "destek.kullan")) return [];
+  const r = await getSupportInbox(tx, user, mallIds);
+  const items: InboxItem[] = [];
+  if (r.kind === "destek") {
+    if (r.waiting)
+      items.push({
+        key: "destek",
+        count: r.waiting,
+        label: "Yanıt bekleyen destek talebi",
+        hint: r.late ? `${r.late} talepte ilk yanıt süresi aşıldı` : r.mine ? `${r.mine} tanesi size atanmış` : undefined,
+        href: "/destek?sekme=bekleyen",
+        tone: r.late ? "critical" : "warn",
+      });
+    return items;
+  }
+  if (r.info) items.push({ key: "destek-bilgi", count: r.info, label: "Denetim ekibinin bilgi beklediği talep", href: "/destek", tone: "warn" });
+  if (r.replies) items.push({ key: "destek-yanit", count: r.replies, label: "Okunmamış destek yanıtı", href: "/destek", tone: "info" });
+  return items;
+}
 
 /** Üst çubuktaki "Bekleyen işler" listesinin bir satırı: kullanıcının rolüne göre yapması gereken iş. */
 export type InboxItem = { key: string; count: number; label: string; hint?: string; href: string; tone: "critical" | "warn" | "info" };
@@ -53,6 +77,7 @@ export async function getInbox(user: AuthUser, mallIds: number[]): Promise<Inbox
       if (overdue) items.push({ key: "beyan-gecikti", count: overdue, label: "Son günü geçmiş beyan", href: "/portal/beyan", tone: "critical" });
       if (dueSoon) items.push({ key: "beyan-yakin", count: dueSoon, label: "7 gün içinde verilmesi gereken beyan", href: "/portal/beyan", tone: "warn" });
     }
+    items.push(...(await withScope(user.scope, (tx) => supportItems(tx, user, mallIds))));
     return items;
   }
 
@@ -107,6 +132,7 @@ export async function getInbox(user: AuthUser, mallIds: number[]): Promise<Inbox
       const r = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status = 'karar' and ${mallIn("mall_id", mallIds)}`);
       if (r?.n) items.push({ key: "karar", count: r.n, label: "Karar aşamasındaki vaka", href: "/vakalar?durum=acik", tone: "info" });
     }
+    items.push(...(await supportItems(tx, user, mallIds)));
     const order = { critical: 0, warn: 1, info: 2 } as const;
     return items.sort((a, b) => order[a.tone] - order[b.tone]);
   });

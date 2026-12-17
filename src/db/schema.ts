@@ -24,6 +24,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   serial,
   smallint,
   text,
@@ -1143,7 +1144,7 @@ export const notifications = pgTable(
     mallId: integer("mall_id"),
     tenantId: integer("tenant_id"),
     userId: integer("user_id").references(() => users.id),
-    kind: text("kind").notNull(), // haftalik_ozet | beyan_hatirlatma | belge_hatirlatma | deneme
+    kind: text("kind").notNull(), // haftalik_ozet | beyan_hatirlatma | belge_hatirlatma | deneme | destek_talebi | destek_yaniti
     channel: text("channel").notNull(), // eposta | whatsapp | sms
     recipient: text("recipient").notNull(),
     subject: text("subject"),
@@ -1244,4 +1245,122 @@ export const erpBatches = pgTable(
     decidedAt: ts("decided_at"),
   },
   (t) => [uniqueIndex("erp_batches_ref_idx").on(t.ref)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Destek ve yazışma (göç 0016)                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Kullanıcının denetim ekibiyle yazıştığı talep: bulgu ve vaka değerlendirmesi, beyan sorusu, sistem sorunu, öneri.
+ * Kiracı boşsa talep yalnız AVM tarafında görünür; kiracı doluysa o kiracının kullanıcıları da görür (RLS).
+ */
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull(),
+    mallId: integer("mall_id"),
+    tenantId: integer("tenant_id"),
+    unitId: integer("unit_id"),
+    caseId: integer("case_id"),
+    requestId: integer("request_id"),
+    periodMonth: day("period_month"),
+    /** bulgu | beyan | sistem | oneri | genel */
+    category: text("category").notNull(),
+    /** dusuk | normal | yuksek | acil */
+    priority: text("priority").notNull().default("normal"),
+    /** yeni | inceleniyor | bilgi_bekleniyor | cozuldu | kapandi */
+    status: text("status").notNull().default("yeni"),
+    subject: text("subject").notNull(),
+    requesterId: integer("requester_id")
+      .notNull()
+      .references(() => users.id),
+    /** kullanici: kullanıcı açtı; denetci: denetim ekibi kiracıyla yazışma başlattı. */
+    origin: text("origin").notNull().default("kullanici"),
+    assignedTo: integer("assigned_to").references(() => users.id),
+    outcome: text("outcome"),
+    resolutionNote: text("resolution_note"),
+    rating: smallint("rating"),
+    ratingNote: text("rating_note"),
+    context: jsonb("context").$type<{ page?: string | null; version?: string | null; userAgent?: string | null; error?: string | null }>(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    dueAt: ts("due_at"),
+    firstResponseAt: ts("first_response_at"),
+    lastPartyAt: ts("last_party_at"),
+    lastSupportAt: ts("last_support_at"),
+    resolvedAt: ts("resolved_at"),
+    closedAt: ts("closed_at"),
+  },
+  (t) => [
+    index("support_tickets_org_status_idx").on(t.orgId, t.status, t.updatedAt),
+    index("support_tickets_tenant_idx").on(t.tenantId, t.updatedAt),
+    index("support_tickets_case_idx").on(t.caseId),
+    index("support_tickets_requester_idx").on(t.requesterId),
+  ],
+);
+
+/** Yazışma satırı. Değiştirilemez ve silinemez; iç not kiracı oturumunda RLS ile gizlidir. */
+export const supportMessages = pgTable(
+  "support_messages",
+  {
+    id: serial("id").primaryKey(),
+    ticketId: integer("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id),
+    orgId: integer("org_id").notNull(),
+    mallId: integer("mall_id"),
+    tenantId: integer("tenant_id"),
+    unitId: integer("unit_id"),
+    authorId: integer("author_id").references(() => users.id),
+    /** taraf | destek | sistem */
+    side: text("side").notNull(),
+    /** mesaj | ic_not | olay */
+    kind: text("kind").notNull().default("mesaj"),
+    body: text("body").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_messages_ticket_idx").on(t.ticketId, t.createdAt)],
+);
+
+export const supportAttachments = pgTable(
+  "support_attachments",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    ticketId: integer("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id),
+    messageId: integer("message_id")
+      .notNull()
+      .references(() => supportMessages.id),
+    orgId: integer("org_id").notNull(),
+    mallId: integer("mall_id"),
+    tenantId: integer("tenant_id"),
+    unitId: integer("unit_id"),
+    internal: boolean("internal").notNull().default(false),
+    sha256: text("sha256").notNull(),
+    fileName: text("file_name").notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    content: bytea("content").notNull(),
+    uploadedBy: integer("uploaded_by"),
+    uploadedAt: ts("uploaded_at").notNull().defaultNow(),
+  },
+  (t) => [index("support_attachments_ticket_idx").on(t.ticketId)],
+);
+
+/** Kullanıcının talebi en son okuduğu an (okunmamış yanıt işareti). */
+export const supportReads = pgTable(
+  "support_reads",
+  {
+    ticketId: integer("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    readAt: ts("read_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ticketId, t.userId] })],
 );

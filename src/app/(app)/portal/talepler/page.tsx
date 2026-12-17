@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Inbox } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
@@ -22,6 +23,7 @@ export default async function RequestsPage() {
   const user = await requirePermission("portal.gor");
   const list = await getTenantRequests(user);
   const canRespond = can(user.role, "talep.yanitla");
+  const canSupport = can(user.role, "destek.kullan");
   const today = todayIstanbul();
   return (
     <>
@@ -53,7 +55,17 @@ export default async function RequestsPage() {
                       <Badge tone="good">Yanıtlandı</Badge>
                     )}
                   </div>
-                  <p className="mt-1 text-[12px] text-ink-3">{formatDateTime(r.created_at)}</p>
+                  <p className="mt-1 text-[12px] text-ink-3">
+                    {formatDateTime(r.created_at)}
+                    {canSupport ? (
+                      <>
+                        {" · "}
+                        <Link href={`/destek/yeni?talep=${r.id}`} className="font-medium text-brand-500 hover:underline">
+                          Denetçiye yaz
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
                   <p className="mt-2 text-[13.5px] text-ink-2">{r.message}</p>
                   <ul className="mt-3 space-y-1 text-[13px]">
                     {r.items.map((i) => {

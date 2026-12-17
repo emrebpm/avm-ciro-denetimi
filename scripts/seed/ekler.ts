@@ -10,6 +10,7 @@ import { addDays, addMonths, monthEnd } from "../../src/lib/dates";
 import { hashString, seededRandom } from "../../src/domain/risk";
 import { buildNoticeText, LEGAL_KIND_INFO, type LegalKind } from "../../src/domain/legal";
 import { distanceM } from "../../src/domain/field-evidence";
+import { seedSupport } from "./destek";
 
 type Sql = postgres.Sql;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -302,6 +303,8 @@ export async function seedExtras(sql: Sql, today: string) {
   if (legal) console.log(`  ${legal} hukuki takip dosyası`);
   const evidence = await seedFieldEvidence(sql, today);
   if (evidence) console.log(`  ${evidence} saha kanıtı (telefon formu)`);
+  const support = await seedSupport(sql, today);
+  if (support) console.log(`  ${support} destek yazışması`);
 }
 
 /** Sabit "rastgele" UUID: aynı tohumdan aynı client_id (demo yeniden üretilince değişmesin). */

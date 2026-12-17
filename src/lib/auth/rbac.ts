@@ -61,7 +61,10 @@ export type Permission =
   | "plan.yonet"
   | "plan.onayla"
   | "hukuk.gor"
-  | "hukuk.yonet";
+  | "hukuk.yonet"
+  | "destek.kullan"
+  | "destek.yonet"
+  | "destek.izle";
 
 const P: Record<Role, Permission[]> = {
   sistem_yoneticisi: [
@@ -79,8 +82,23 @@ const P: Record<Role, Permission[]> = {
   dis_denetci: ["portal.gor"],
 };
 
+/**
+ * Destek ve yazışma: herkes talep açar ve kendi talebini yazışır (destek.kullan); denetim ekibi tüm talepleri yanıtlar,
+ * atar ve kapatır (destek.yonet); AVM yönetimi AVM'sindeki talepleri izler, iç notları görmez (destek.izle).
+ */
+const SUPPORT: Record<Role, Permission[]> = {
+  sistem_yoneticisi: ["destek.kullan", "destek.yonet"],
+  avm_yonetimi: ["destek.kullan", "destek.izle"],
+  finans: ["destek.kullan"],
+  denetci: ["destek.kullan", "destek.yonet"],
+  analist: ["destek.kullan"],
+  kiraci_magaza: ["destek.kullan"],
+  kiraci_merkez: ["destek.kullan"],
+  dis_denetci: ["destek.kullan"],
+};
+
 export function can(role: Role, perm: Permission): boolean {
-  return P[role]?.includes(perm) ?? false;
+  return (P[role]?.includes(perm) || SUPPORT[role]?.includes(perm)) ?? false;
 }
 
 export const isTenantRole = (role: Role) => TENANT_ROLES.includes(role);

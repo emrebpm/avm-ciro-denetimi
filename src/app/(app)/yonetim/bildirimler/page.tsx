@@ -30,7 +30,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   hata: { label: "Hata", tone: "critical" },
   bekliyor: { label: "Bekliyor", tone: "warn" },
 };
-const KIND: Record<string, string> = { haftalik_ozet: "Haftalık özet", beyan_hatirlatma: "Beyan hatırlatması", belge_hatirlatma: "Belge hatırlatması", deneme: "Deneme" };
+const KIND: Record<string, string> = { haftalik_ozet: "Haftalık özet", beyan_hatirlatma: "Beyan hatırlatması", belge_hatirlatma: "Belge hatırlatması", deneme: "Deneme", destek_talebi: "Destek talebi", destek_yaniti: "Destek yanıtı" };
 const CHANNEL: Record<string, string> = { eposta: "E-posta", whatsapp: "WhatsApp", sms: "SMS" };
 const STAGE: Record<string, string> = { "3_gun": "3 gün kaldı", son_gun: "Son gün", gecikti: "1 gün gecikti" };
 

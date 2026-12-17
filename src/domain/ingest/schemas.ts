@@ -68,7 +68,14 @@ export const declarationSchema = z
   .object({
     birimKodu: z.string({ error: "Birim kodu gerekli" }).trim().min(1, "Birim kodu gerekli").max(20),
     donemTuru: z.preprocess((v) => (v === undefined ? "aylik" : (parsePeriodType(v) ?? v)), z.enum(["aylik", "uc_aylik", "yillik"], { error: "Dönem türü Aylık, 3 aylık ya da Yıllık olmalı" })),
-    donem: z.preprocess((v) => parsePeriodStart(v) ?? v, z.string({ error: "Dönem gerekli" }).regex(/^\d{4}-\d{2}-01$/, "Dönem YYYY-AA biçiminde olmalı (ör. 2026-11)")),
+    donem: z.preprocess(
+      (v) => parsePeriodStart(v) ?? v,
+      z
+        .string({ error: "Dönem gerekli" })
+        .regex(/^\d{4}-\d{2}-01$/, "Dönem YYYY-AA biçiminde olmalı (ör. 2026-11)")
+        // 2025-13-01 ya da 2025-00-01 biçime uysa da gerçek ay değildir; alan hatası olarak döner (B07, 500 değil 422).
+        .refine((s) => !/^\d{4}-\d{2}-01$/.test(s) || (Number(s.slice(5, 7)) >= 1 && Number(s.slice(5, 7)) <= 12), "Dönemin ayı 1 ile 12 arasında olmalı"),
+    ),
     brut: money("Brüt satış"),
     iade: moneyOr0("İade"),
     indirim: moneyOr0("İndirim"),
@@ -81,7 +88,8 @@ export const declarationSchema = z
     not: z.string().max(500).optional(),
   })
   .superRefine((v, ctx) => {
-    if (/^\d{4}-\d{2}-01$/.test(v.donem) && alignPeriodStart(v.donemTuru, v.donem) !== v.donem) {
+    const month = Number(v.donem.slice(5, 7));
+    if (/^\d{4}-\d{2}-01$/.test(v.donem) && month >= 1 && month <= 12 && alignPeriodStart(v.donemTuru, v.donem) !== v.donem) {
       const hint = v.donemTuru === "uc_aylik" ? "çeyreğin ilk ayı olmalı (Ocak, Nisan, Temmuz, Ekim)" : "Ocak olmalı";
       ctx.addIssue({ code: "custom", path: ["donem"], message: `${PERIOD_LABELS[v.donemTuru]} beyanda dönem başlangıcı ${hint}` });
     }

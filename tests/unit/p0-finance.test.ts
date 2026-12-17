@@ -29,7 +29,8 @@ function annualTx(opts: { monthly?: ReturnType<typeof declaration>[]; annual?: n
       return monthly.filter((d) => d.m >= String(params[1]) && d.m <= String(params[2]));
     }
     if (sql.includes("from declarations") && sql.includes("'yillik'")) return opts.annual == null ? [] : [declaration("2025-01-01", opts.annual)];
-    if (sql.includes("sum(case when kind")) return [{ v: 110_000, pending: opts.pending ?? 0 }];
+    // Yıl içinde bu sistemden faturalanmış ek kira (asgari kira ERP'nin sözleşme faturasıdır, sözleşmeden düşülür; B12).
+    if (sql.includes("sum(additional_rent) filter")) return [{ v: 0, pending: opts.pending ?? 0 }];
     // Aynı yılın önceki denetim farkları (birikimli matrah ve yıl sonu mahsubu): bu senaryolarda yok.
     if (sql.includes("from accruals a") && sql.includes("'denetim_farki'")) return [];
     if (sql.includes("from accruals") && sql.includes("'yil_sonu'")) return opts.existing ? [{ id: 42, status: "taslak" }] : [];
@@ -75,7 +76,8 @@ describe("yıllık kira ve onay dayanağı", () => {
     expect(result).toMatchObject({ action: "guncellendi", approvalBlocked: false });
     expect(writes[0].sql).toContain("declaration_missing");
     expect(writes[0].params.at(-2)).toBe(false);
-    expect(writes[0].params[4]).toBe(30_000);
+    // Yıllık ciro kirası 140.000 TL − yılın asgari kirası 12 × 10.000 TL (aylık kayıt onayından bağımsız, B12) = 20.000 TL.
+    expect(writes[0].params[4]).toBe(20_000);
   });
 
   it("onaysız aylık mahsup varken yıllık onayı engeller", async () => {

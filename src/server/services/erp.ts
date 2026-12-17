@@ -45,6 +45,19 @@ export function buildErpCsv(list: AccrualRow[], docDate: string, ref: string): s
   return "﻿" + [ERP_HEADER.join(";"), ...lines].join("\r\n");
 }
 
+/**
+ * Kısmi kabulde reddedilen tahakkuk numaraları (B09): partide olmayan numara ve bütün satırları reddeden liste kabul
+ * edilmez (bütün satırlar reddedildiyse adım "Ret" olmalı). Tekrar yazılan numara bir kez sayılır.
+ */
+export function partialRejection(input: string, batchIds: number[]): { ids: number[] } | { error: string } {
+  const typed = [...new Set(input.split(/[^0-9]+/).filter(Boolean).map(Number))];
+  const foreign = typed.filter((x) => !batchIds.includes(x));
+  if (foreign.length) return { error: `Bu partide olmayan tahakkuk numarası: ${foreign.join(", ")}. Dosyadaki tahakkuk_no sütununu kullanın.` };
+  if (!typed.length) return { error: "Reddedilen satırların tahakkuk numaralarını yazın (dosyadaki tahakkuk_no sütunu)." };
+  if (typed.length >= new Set(batchIds).size) return { error: "Bütün satırlar reddedildiyse kısmi kabul yerine \"Ret\" adımını seçin." };
+  return { ids: typed };
+}
+
 export const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 
 export function batchRef(mallCode: string, today: string) {

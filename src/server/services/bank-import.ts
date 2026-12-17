@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { auditDocuments, bankLines, devices, leases, tenants, units } from "@/db/schema";
 import { withScope, type Tx } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
-import { parseBankFile } from "@/domain/reconciliation/bank";
+import { parseBankFile, statementSummary } from "@/domain/reconciliation/bank";
 import { deviceKey } from "@/domain/import/evidence";
 import { audit } from "@/server/audit";
 import type { AnyDb } from "./analysis";
@@ -21,7 +21,12 @@ export function decodeStatement(buf: Buffer): string {
 
 export const BANK_FILE_RE = /\.(csv|txt|sta|mt940|940)$/i;
 
-export type StoredStatement = { lines: number; from: string; to: string; format: "MT940" | "CSV"; skipped: number; duplicate: boolean; unitCode: string; documentId: number | null };
+export type StoredStatement = {
+  lines: number; from: string; to: string; format: "MT940" | "CSV"; skipped: number; duplicate: boolean; unitCode: string; documentId: number | null;
+  /** Okunan hareketlerin alacak, borç ve net toplamı; hesap izleri (önizlemede gösterilir). */
+  summary: ReturnType<typeof statementSummary>;
+  errors: string[];
+};
 
 /**
  * Banka ekstresini bir mağazanın sözleşmesine kaydeder: hareketler bank_lines'a, dosya audit_documents'a.
@@ -41,13 +46,13 @@ export async function storeBankStatement(
   const ctx = await loadFieldContext(tx as unknown as AnyDb, p.unitId, { from, to, leaseId: p.leaseId });
   if (!ctx) throw new BankImportError("Ekstrenin tarihleri mağazanın tek bir sözleşmesine düşmüyor; dosyayı sözleşme dönemine göre bölün.");
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`banka_ekstresi:${ctx.leaseId}:${hash}`}))`);
-  const base = { from, to, format: parsed.format, skipped: parsed.errors.length, unitCode: ctx.unitCode };
+  const base = { from, to, format: parsed.format, skipped: parsed.errorCount, unitCode: ctx.unitCode, summary: statementSummary(parsed.lines) };
   const [duplicate] = await tx
     .select({ id: auditDocuments.id })
     .from(auditDocuments)
     .where(and(eq(auditDocuments.leaseId, ctx.leaseId), eq(auditDocuments.kind, "banka_ekstresi"), sql`${auditDocuments.details}->>'sha256' = ${hash}`))
     .limit(1);
-  if (duplicate) return { ...base, lines: 0, duplicate: true, documentId: duplicate.id };
+  if (duplicate) return { ...base, lines: 0, duplicate: true, documentId: duplicate.id, errors: [] };
   const [doc] = await tx
     .insert(auditDocuments)
     .values({
@@ -60,7 +65,7 @@ export async function storeBankStatement(
       periodEnd: to,
       amount: Math.round(parsed.lines.reduce((a, l) => a + l.amount, 0) * 100) / 100,
       fileName: p.fileName.slice(0, 200),
-      details: { format: parsed.format, satir: parsed.lines.length, hatalar: parsed.errors.slice(0, 20), banka: p.bank, sha256: hash },
+      details: { format: parsed.format, satir: parsed.lines.length, hataliSatir: parsed.errorCount, hatalar: parsed.errors.slice(0, 20), banka: p.bank, sha256: hash, ozet: base.summary },
       createdBy: user.id,
     })
     .returning({ id: auditDocuments.id });
@@ -79,6 +84,7 @@ export async function storeBankStatement(
     merchantTaxNo: l.merchantTaxNo,
     description: l.description.slice(0, 500),
     transactionRef: l.transactionRef ?? null,
+    accountRef: l.accountRef ?? null,
   }));
   for (let i = 0; i < rowsToInsert.length; i += 1000) await tx.insert(bankLines).values(rowsToInsert.slice(i, i + 1000));
   await audit(tx, user, {
@@ -88,7 +94,7 @@ export async function storeBankStatement(
     mallId: ctx.mallId,
     after: { birim: ctx.unitCode, dosya: p.fileName, satir: rowsToInsert.length, bicim: parsed.format, ...(p.source ? { kaynak: p.source } : {}) },
   });
-  return { ...base, lines: rowsToInsert.length, duplicate: false, documentId: doc.id };
+  return { ...base, lines: rowsToInsert.length, duplicate: false, documentId: doc.id, errors: parsed.errors.slice(0, 5) };
 }
 
 export type UnitMatch = { unitId: number; how: "secim" | "terminal" | "vkn" | "dosya_adi" };
@@ -139,6 +145,9 @@ export type BankFileResult = {
   to?: string;
   skipped?: number;
   duplicate?: boolean;
+  /** Önizleme: okunan hareketlerin net toplamı ve okunamayan satırların ilk hataları. */
+  net?: number;
+  errors?: string[];
 };
 export type BankImportReport = { mode: "kontrol" | "aktar"; files: BankFileResult[]; saved: number };
 
@@ -172,7 +181,7 @@ export async function runBankImport(
             .select({ brand: sql<string | null>`(select b.name from leases l join brands b on b.id = l.brand_id where l.unit_id = ${match.unitId} and l.start_date <= ${out.to} and l.end_date >= ${out.from} order by l.start_date desc limit 1)` })
             .from(units)
             .where(eq(units.id, match.unitId));
-          Object.assign(res, { ok: true, unitCode: out.unitCode, brand: u?.brand ?? null, format: out.format, lines: out.lines, from: out.from, to: out.to, skipped: out.skipped, duplicate: out.duplicate });
+          Object.assign(res, { ok: true, unitCode: out.unitCode, brand: u?.brand ?? null, format: out.format, lines: out.lines, from: out.from, to: out.to, skipped: out.skipped, duplicate: out.duplicate, net: out.summary.net, errors: out.errors });
           if (!out.duplicate) report.saved++;
         } catch (e) {
           if (!(e instanceof BankImportError)) throw e;

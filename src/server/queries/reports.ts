@@ -86,7 +86,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
     const data = await rows<{
       key: string; label: string; sub: string | null; unit_id: number | null; cpi: string;
       net: number | null; net_ly: number | null; receipts: number; m2: number; declared: number; expected: number;
-      lfl_net: number; lfl_ly: number; lfl_units: number; verified: number;
+      lfl_net: number; lfl_ly: number; lfl_units: number; verified: number; lfl_parts: { cpi: string; net: number; ly: number }[];
     }>(
       tx,
       sql`with mo as (select generate_series(${from}::date, ${to}::date, interval '1 month')::date as m),
@@ -106,10 +106,15 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
             where d.is_current and d.period_type = 'aylik' and (d.period_start between ${from} and ${to} or d.period_start between ${ly.from} and ${ly.to}) and ${mallIn("d.mall_id", mallIds)}
             group by d.unit_id, d.lease_id
           ),
+          -- Doğrulanan ek ciro sözleşmeye ve aya dağıtılır (B11): çok aylı vakanın yalnız seçili döneme düşen ayları sayılır
+          -- (aylara eşit pay), birden çok sözleşmesi olan birimde her sözleşme yalnız kendi vakasını taşır.
           v as (
-            select unit_id, sum(additional_turnover)::float8 as verified from cases
-            where status = 'kapandi' and decision in ('dogrulandi', 'kismen_dogrulandi') and month <= ${to} and coalesce(month_to, month) >= ${from} and ${mallIn("mall_id", mallIds)}
-            group by unit_id
+            select c.lease_id, sum(c.additional_turnover * (
+                     select count(*) from generate_series(greatest(c.month, ${from}::date), least(coalesce(c.month_to, c.month), ${to}::date), interval '1 month')
+                   )::numeric / ((extract(year from age(coalesce(c.month_to, c.month), c.month)) * 12 + extract(month from age(coalesce(c.month_to, c.month), c.month)) + 1)))::float8 as verified
+            from cases c
+            where c.status = 'kapandi' and c.decision in ('dogrulandi', 'kismen_dogrulandi') and c.month <= ${to} and coalesce(c.month_to, c.month) >= ${from} and ${mallIn("c.mall_id", mallIds)}
+            group by c.lease_id
           ),
           base as (
             select coalesce(s.unit_id, ex.unit_id) as unit_id, coalesce(s.lease_id, ex.lease_id) as lease_id, s.net, s.net_ly, s.receipts,
@@ -125,10 +130,12 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
                  coalesce(sum(base.net) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_net,
                  coalesce(sum(base.net_ly) filter (where base.n_cur = ${M} and base.n_ly = ${M}),0)::float8 as lfl_ly,
                  count(*) filter (where base.n_cur = ${M} and base.n_ly = ${M})::int as lfl_units,
+                 coalesce(json_agg(json_build_object('cpi', coalesce(c.cpi_code, 'tufe_genel'), 'net', base.net, 'ly', base.net_ly))
+                   filter (where base.n_cur = ${M} and base.n_ly = ${M}), '[]'::json) as lfl_parts,
                  coalesce(sum(v.verified),0)::float8 as verified
           from base join units u on u.id = base.unit_id join malls m on m.id = u.mall_id
           join leases l on l.id = base.lease_id join brands b on b.id = l.brand_id join categories c on c.id = b.category_id
-          left join v on v.unit_id = base.unit_id
+          left join v on v.lease_id = base.lease_id
           group by 1 order by sum(base.net) desc nulls last`,
     );
 
@@ -152,16 +159,29 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
     const total = data.reduce((s, r) => s + (r.net ?? 0), 0);
     // Değişim yalnız iki dönemin tüm aylarını beyan etmiş mağazalarla (karşılaştırılabilir kapsam) hesaplanır.
-    // Reel değişim satırda ve toplamda aynı yöntemle: her satır kendi kategori TÜFE'siyle arındırılır.
-    let lflNet = 0, lflLy = 0, lflReal = 0, lflUnits = 0;
+    // Reel değişim her kırılımda aynı yöntemle (B06): her mağaza kendi kategori TÜFE'siyle arındırılır, satır ve portföy
+    // toplamı bu arındırılmış değerlerin toplamıdır. Böylece portföy reel değişimi kategori, AVM ya da kat kırılımında aynıdır.
+    // Nominal değişim TÜFE verisinin bulunmasından bağımsızdır.
+    let lflNet = 0, lflLy = 0, lflReal = 0, lflRealLy = 0, lflUnits = 0;
     const list: ReportRow[] = data.map((r) => {
       const change = r.lfl_ly > 0 ? r.lfl_net / r.lfl_ly - 1 : null;
-      const def = deflator(r.cpi);
-      if (r.lfl_ly > 0 && def) {
+      let real = 0, realLy = 0, realOk = r.lfl_parts.length > 0;
+      for (const p of r.lfl_parts) {
+        const d = deflator(p.cpi);
+        if (!d) realOk = false;
+        else {
+          real += (p.net ?? 0) / d;
+          realLy += p.ly ?? 0;
+        }
+      }
+      if (r.lfl_ly > 0) {
         lflNet += r.lfl_net;
         lflLy += r.lfl_ly;
-        lflReal += r.lfl_net / def;
         lflUnits += r.lfl_units;
+        if (realOk) {
+          lflReal += real;
+          lflRealLy += realLy;
+        }
       }
       const status: ReportRow["status"] = r.declared === 0 ? "beyan_yok" : r.declared < r.expected ? "eksik" : "tam";
       return {
@@ -174,7 +194,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
         m2: r.m2,
         receipts: r.receipts,
         change,
-        realChange: change != null && def ? (1 + change) / def - 1 : null,
+        realChange: change != null && realOk && realLy > 0 ? real / realLy - 1 : null,
         perM2: r.declared > 0 && r.m2 > 0 ? (r.net ?? 0) / r.m2 / months : null,
         share: r.declared > 0 && total > 0 ? (r.net ?? 0) / total : null,
         declared: r.declared,
@@ -232,7 +252,7 @@ export async function getPeriodReport(user: AuthUser, mallIds: number[], gParam:
         net: totNet,
         netLy: totLy,
         change: totalsChange,
-        realChange: lflLy > 0 ? lflReal / lflLy - 1 : null,
+        realChange: lflRealLy > 0 ? lflReal / lflRealLy - 1 : null,
         perM2: totM2 > 0 ? totNet / totM2 / months : null,
         receipts: totReceipts,
         basket: totReceipts > 0 ? totNet / totReceipts : null,

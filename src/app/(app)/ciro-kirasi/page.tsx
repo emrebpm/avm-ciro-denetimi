@@ -4,7 +4,7 @@ import { buttonClass } from "@/components/ui/button";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
-import { ACCRUAL_KINDS, getAccruals, getErpBatches, needsAuditRecalc, type AccrualKind } from "@/server/queries/rent";
+import { ACCRUAL_KINDS, approvalHash, getAccruals, getErpBatches, needsAuditRecalc, type AccrualKind } from "@/server/queries/rent";
 import { approveAccruals, prepareErpBatch, recalcMonth, rejectAccrual, reverseAccrualAction, updateErpBatch } from "@/server/actions/rent";
 import { billable } from "@/server/services/accruals";
 import { ERP_STATUS_LABELS } from "@/server/services/erp";
@@ -111,7 +111,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
       </StatGrid>
       {kind === "yil_sonu" ? (
         <Callout className="mb-4" title="Yıl sonu mutabakatı">
-          Yıllık mutabakatlı sözleşmede ciro kirası yıllık matrah üzerinden hesaplanır. &quot;Fark&quot; sütunu ödenecek yıllık kiradan yıl içinde faturalanan tutar düşülerek bulunur ve ERP dosyasına aynen yazılır; eksi tutar kiracıya alacaktır.
+          Yıllık mutabakatlı sözleşmede ciro kirası yıllık matrah üzerinden hesaplanır. &quot;Fark&quot; sütunu ödenecek yıllık kiradan yılın asgari kirası (ERP&apos;nin sözleşme faturası keser) ve yıl içinde bu sistemden faturalanan ek kira düşülerek bulunur ve ERP dosyasına aynen yazılır; eksi tutar kiracıya alacaktır.
         </Callout>
       ) : null}
       {kind === "duzeltme" ? (
@@ -259,7 +259,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                     {canApprove ? (
                       <TD className="text-right">
                         {a.declaration_missing || (a.status === "onaylandi" && a.erp_batch_id) ? null : (
-                          <RowActions key={`${a.id}-${a.status}-${a.erp_batch_id ?? ""}`} id={a.id} status={a.status} kind={a.kind} approvalBlocked={needsAuditRecalc(a)} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
+                          <RowActions key={`${a.id}-${a.status}-${a.erp_batch_id ?? ""}`} id={a.id} status={a.status} kind={a.kind} approvalBlocked={needsAuditRecalc(a)} fingerprint={a.status === "taslak" ? approvalHash([a]) : undefined} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
                         )}
                       </TD>
                     ) : null}

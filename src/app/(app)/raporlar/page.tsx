@@ -152,7 +152,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         </TableWrap>
       </Card>
       <p className="mt-3 text-[12px] text-ink-3">
-        Değişim oranları, iki dönemin tüm aylarını beyan etmiş mağazalarla (karşılaştırılabilir kapsam) hesaplanır; yeni açılan ve eksik beyanlı mağazalar değişime girmez. Reel değişimde her satır kendi kategori TÜFE&apos;siyle arındırılır. &quot;Beyan yok&quot; satırında sözleşmesi süren ama dönemde hiç beyan vermemiş mağaza gösterilir; geçerli sıfır beyan &quot;sıfır beyan&quot; notuyla ayrılır. Beyan sütunu verilen / beklenen aylık beyan sayısıdır. Tutarlar beyan edilen net ciroya göredir; denetimle doğrulanan ek ciro ayrı sütundadır.
+        Değişim oranları, iki dönemin tüm aylarını beyan etmiş mağazalarla (karşılaştırılabilir kapsam) hesaplanır; yeni açılan ve eksik beyanlı mağazalar değişime girmez. Reel değişimde her mağaza kendi kategori TÜFE&apos;siyle arındırılır; AVM ve kat kırılımında da aynı yöntem kullanıldığı için portföy reel değişimi her kırılımda aynıdır. Çok aylı vakanın doğrulanan ek cirosu aylara eşit dağıtılır, dönemde yalnız seçili aylara düşen pay görünür. &quot;Beyan yok&quot; satırında sözleşmesi süren ama dönemde hiç beyan vermemiş mağaza gösterilir; geçerli sıfır beyan &quot;sıfır beyan&quot; notuyla ayrılır. Beyan sütunu verilen / beklenen aylık beyan sayısıdır. Tutarlar beyan edilen net ciroya göredir; denetimle doğrulanan ek ciro ayrı sütundadır.
       </p>
     </>
   );

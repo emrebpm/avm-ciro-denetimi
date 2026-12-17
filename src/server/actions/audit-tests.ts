@@ -332,8 +332,9 @@ export async function uploadBankStatement(_s: AuditActionState, fd: FormData): P
     const out = await withScope(user.scope, (tx) => storeBankStatement(tx, user, { unitId, leaseId: toId(fd.get("leaseId")) ?? undefined, content, fileName: file.name, bank }));
     revalidatePath(`/mutabakat/${unitId}`);
     if (out.duplicate) return { ok: true, message: "Bu ekstre seçili sözleşmeye daha önce yüklenmiş." };
-    const skipped = out.skipped ? ` ${out.skipped} satır okunamadı.` : "";
-    return { ok: true, message: `${out.format} ekstresinden ${out.lines} hareket alındı (${out.from.split("-").reverse().join(".")} – ${out.to.split("-").reverse().join(".")}).${skipped}` };
+    const skipped = out.skipped ? ` ${out.skipped} satır okunamadı (${out.errors.slice(0, 2).join("; ")}).` : "";
+    const net = ` Net toplam ${out.summary.net.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL (alacak ${out.summary.credit.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL).`;
+    return { ok: true, message: `${out.format} ekstresinden ${out.lines} hareket alındı (${out.from.split("-").reverse().join(".")} – ${out.to.split("-").reverse().join(".")}).${net}${skipped}` };
   });
 }
 

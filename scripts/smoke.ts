@@ -135,6 +135,8 @@ async function api(): Promise<Result[]> {
     ["geçersiz anahtar", post("/api/v1/beyan/donem", {}, "avm_yok"), 401],
     ["bozuk JSON", post("/api/v1/beyan/donem", "{"), 400],
     ["olmayan ay", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2026-13", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["olmayan ay (tam tarih)", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2025-13-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
+    ["sıfırıncı ay", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2025-00-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["çeyrek başı olmayan 3 aylık", post("/api/v1/beyan/donem", { birimKodu: "B-01", donemTuru: "uc_aylik", donem: "2026-08", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["bitmemiş dönem", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2099-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],

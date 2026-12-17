@@ -392,12 +392,53 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
     };
   }, [drawer]);
 
+  // Mobil menü bir diyalogdur: açılınca odak menüye geçer, Tab menü içinde döner, Escape kapatır, kapanınca odak açan
+  // düğmeye döner. Arka plan karartması fareyle kapatır ama klavye durağı değildir (tek "Menüyü kapat" düğmesi).
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerOpener = useRef<HTMLButtonElement>(null);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  useEffect(() => {
+    if (!drawer) return;
+    const panel = drawerRef.current;
+    const opener = drawerOpener.current;
+    const focusables = () =>
+      [...(panel?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])') ?? [])].filter(
+        (el) => el.offsetParent !== null || el === document.activeElement,
+      );
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeDrawer();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey && (active === first || !panel?.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !panel?.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener && document.contains(opener) && opener.offsetParent !== null) opener.focus();
+    };
+  }, [drawer, closeDrawer]);
+
   return (
     <>
       {/* Üst çubuk zeminden ayrı beyaz bir kart; kayan içerik üstteki zemin şeridinin altından geçer. */}
       <div data-topbar className="sticky top-0 z-30 bg-canvas px-3 pt-3 sm:px-5 sm:pt-4 xl:px-0 xl:pt-5">
       <header className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 rounded-[16px] bg-surface px-2.5 text-ink shadow-[var(--shadow-float)] sm:gap-3 sm:px-3">
-        <button type="button" onClick={() => setDrawer(true)} className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-line text-ink-2 hover:border-line-strong hover:bg-hover-soft xl:hidden" aria-label={t("Menüyü aç")}>
+        <button ref={drawerOpener} type="button" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-haspopup="dialog" className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-line text-ink-2 hover:border-line-strong hover:bg-hover-soft xl:hidden" aria-label={t("Menüyü aç")}>
           <Menu className="size-4" strokeWidth={2} aria-hidden />
         </button>
         <button
@@ -451,8 +492,8 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
 
       {drawer ? (
         <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label={t("Menü")}>
-          <button type="button" className="absolute inset-0 bg-[#0a111f]/50" onClick={() => setDrawer(false)} aria-label={t("Menüyü kapat")} />
-          <div className="absolute inset-y-0 left-0 flex w-[296px] max-w-[85vw] flex-col rounded-r-[var(--radius-shell)] bg-surface text-ink shadow-[var(--shadow-pop)]">
+          <div aria-hidden className="absolute inset-0 bg-[#0a111f]/50" onClick={closeDrawer} />
+          <div ref={drawerRef} className="absolute inset-y-0 left-0 flex w-[296px] max-w-[85vw] flex-col rounded-r-[var(--radius-shell)] bg-surface text-ink shadow-[var(--shadow-pop)]">
             <div className="flex h-16 items-center justify-between border-b border-line-soft px-4">
               <span className="flex items-center gap-2.5 text-[14px] font-semibold">
                 <BrandLogo className="h-5" />

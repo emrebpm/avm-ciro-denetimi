@@ -6,6 +6,7 @@ import { mallIn, rows } from "./common";
 import { accrualPenalty, PENALTY_SELECT, type AccrualPenalty, type PenaltyCols } from "@/server/services/penalty";
 import { AUDIT_CALCULATION_VERSION, billable } from "@/server/services/accruals";
 import { listBatches } from "@/server/services/erp";
+import { approvalFingerprint } from "@/server/services/approval-check";
 
 export type AccrualRow = {
   id: number;
@@ -45,6 +46,10 @@ export type AccrualRow = {
 export type AccrualKind = "aylik" | "yil_sonu" | "denetim_farki" | "duzeltme";
 export const ACCRUAL_KINDS: AccrualKind[] = ["aylik", "yil_sonu", "denetim_farki", "duzeltme"];
 
+/** Onay teyidinin parmak izi (ekranda görülen satırlar, tutarlar ve ceza); sunucu onayda aynısını yeniden hesaplar. */
+export const approvalHash = (xs: AccrualRow[]) =>
+  approvalFingerprint(xs.map((a) => ({ id: a.id, billable: billable(a), turnover: a.turnover, alreadyInvoiced: a.already_invoiced, penalty: a.penalty?.amount ?? 0 })));
+
 export const needsAuditRecalc = (a: Pick<AccrualRow, "status" | "kind" | "audit_calculation_version">) =>
   a.status === "taslak" && a.kind === "denetim_farki" && a.audit_calculation_version !== AUDIT_CALCULATION_VERSION;
 
@@ -82,6 +87,8 @@ export async function getAccruals(user: AuthUser, mallIds: number[], kind: Accru
       draftNoCaseSum: sum(draftsNoCase, (a) => a.payable_rent),
       draftNoCaseBillable: sum(draftsNoCase, billable),
       draftNoCasePenalty: sum(draftsNoCase, pen),
+      draftHash: approvalHash(drafts),
+      draftNoCaseHash: approvalHash(draftsNoCase),
       missing: list.filter((a) => a.declaration_missing && a.status === "taslak").length,
       approved: approvedRows.length,
       approvedSum: sum(approvedRows, billable),

@@ -16,7 +16,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed/index.ts",
     "db:setup": "npm run db:seed",
-    "db:hazirla": "node --import tsx scripts/hazirla.ts"
+    "db:hazirla": "node --import tsx scripts/hazirla.ts",
+    "db:dizin": "node --import tsx scripts/dizin-kontrol.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

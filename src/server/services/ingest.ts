@@ -24,10 +24,13 @@ export async function storeRaw(tx: Tx, ctx: { mallId: number; tenantId: number }
   return r.id;
 }
 
-/** Beyan, son günün (İstanbul) bitiminden sonra gelirse geç sayılır. */
+/**
+ * Beyan, son günün (İstanbul) bitiminden sonra gelirse geç sayılır: sınır ertesi günün 00.00'ıdır (B07). Son gün
+ * 23.59.59,999'da gelen beyan zamanındadır, ertesi gün 00.00.00,000'da gelen geçtir.
+ */
 export function isLateSubmission(type: PeriodType, periodStart: string, dueDay: number, at: Date): boolean {
-  const deadline = new Date(`${periodDueDate(type, periodStart, dueDay)}T23:59:59+03:00`);
-  return at.getTime() > deadline.getTime();
+  const nextDayStart = new Date(`${addDays(periodDueDate(type, periodStart, dueDay), 1)}T00:00:00+03:00`);
+  return at.getTime() >= nextDayStart.getTime();
 }
 
 async function findLease(tx: Tx, ctx: IngestContext, unitCode: string, from: string, to: string) {

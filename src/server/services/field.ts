@@ -5,15 +5,17 @@
  */
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
-import { addDays, addMonths, eachMonth, monthStart } from "@/lib/dates";
+import { addDays, addMonths, eachMonth, monthStart, todayIstanbul } from "@/lib/dates";
 import { imputeFootfall } from "@/domain/forecast/models";
 import { dailyCorrelation } from "@/domain/stat-tests/tests";
 import { projectObservation, type ObservationResult } from "@/domain/field/observation";
 import type { AnyDb } from "./analysis";
 
 /** Mağazanın güncel sözleşmesi, kiracı unvanı ve kayıtlı cihaz sayıları. */
-export async function loadFieldContext(db: AnyDb, unitId: number) {
-  const [row] = await db
+export async function loadFieldContext(db: AnyDb, unitId: number, scope: { from?: string; to?: string; leaseId?: number; overlaps?: boolean } = {}) {
+  const from = scope.from ?? todayIstanbul();
+  const to = scope.to ?? from;
+  const candidates = await db
     .select({
       unitId: s.units.id,
       unitCode: s.units.code,
@@ -21,6 +23,7 @@ export async function loadFieldContext(db: AnyDb, unitId: number) {
       leaseId: s.leases.id,
       tenantId: s.leases.tenantId,
       leaseStart: s.leases.startDate,
+      leaseEnd: s.leases.endDate,
       definition: s.leases.turnoverDefinition,
       isFranchise: s.leases.isFranchise,
       brand: s.brands.name,
@@ -33,14 +36,17 @@ export async function loadFieldContext(db: AnyDb, unitId: number) {
     .innerJoin(s.brands, eq(s.brands.id, s.leases.brandId))
     .innerJoin(s.categories, eq(s.categories.id, s.brands.categoryId))
     .innerJoin(s.tenants, eq(s.tenants.id, s.leases.tenantId))
-    .where(eq(s.leases.unitId, unitId))
+    .where(and(eq(s.leases.unitId, unitId),
+      lte(s.leases.startDate, scope.overlaps ? to : from), gte(s.leases.endDate, scope.overlaps ? from : to),
+      scope.leaseId != null ? eq(s.leases.id, scope.leaseId) : undefined))
     .orderBy(desc(s.leases.startDate))
-    .limit(1);
+    .limit(2);
+  const row = candidates.length === 1 ? candidates[0] : null;
   if (!row) return null;
   const devices = await db
     .select({ kind: s.devices.kind, n: sql<number>`count(*)::int` })
     .from(s.devices)
-    .where(and(eq(s.devices.unitId, unitId), eq(s.devices.active, true)))
+    .where(and(eq(s.devices.unitId, unitId), eq(s.devices.tenantId, row.tenantId), eq(s.devices.active, true)))
     .groupBy(s.devices.kind);
   return {
     ...row,
@@ -56,7 +62,7 @@ export type ObservationParams = { unitId: number; date: string; observedNet: num
  * verisinden ölçülür; Z verisi yoksa esneklik 1, günlük sapma 0,20 alınır (ihtiyatlı).
  */
 export async function buildObservationResult(db: AnyDb, p: ObservationParams): Promise<ObservationResult | null> {
-  const ctx = await loadFieldContext(db, p.unitId);
+  const ctx = await loadFieldContext(db, p.unitId, { from: p.date });
   if (!ctx) return null;
   const lastMonth = monthStart(addMonths(p.lastDataDate.slice(0, 7) + "-01", p.lastDataDate.slice(8, 10) === "01" ? -1 : 0));
   const firstMonth = addMonths(lastMonth, -((p.monthsBack ?? 12) - 1));
@@ -75,12 +81,14 @@ export async function buildObservationResult(db: AnyDb, p: ObservationParams): P
   };
   const closures = await db.select().from(s.unitClosures).where(eq(s.unitClosures.unitId, p.unitId));
   const closed = (d: string) => closures.some((c) => c.startDate <= d && d <= c.endDate);
-  const open = (d: string) => d >= ctx.leaseStart && !closed(d) && mdMap.get(d)?.isOpen !== false;
+  const open = (d: string) => d >= ctx.leaseStart && d <= ctx.leaseEnd && !closed(d) && mdMap.get(d)?.isOpen !== false;
 
   const zRows = await db
     .select({ date: s.evidence.businessDate, net: sql<number>`sum(${s.evidence.netTotal})::float8` })
     .from(s.evidence)
-    .where(and(eq(s.evidence.unitId, p.unitId), eq(s.evidence.kind, "z_raporu"), gte(s.evidence.businessDate, addDays(p.lastDataDate, -365))))
+    .where(and(eq(s.evidence.unitId, p.unitId), eq(s.evidence.tenantId, ctx.tenantId), eq(s.evidence.kind, "z_raporu"),
+      gte(s.evidence.businessDate, addDays(p.lastDataDate, -365)), gte(s.evidence.businessDate, ctx.leaseStart),
+      lte(s.evidence.businessDate, ctx.leaseEnd), lte(s.evidence.businessDate, p.lastDataDate)))
     .groupBy(s.evidence.businessDate);
   const z = new Map(zRows.filter((r) => r.date).map((r) => [r.date!, r.net ?? 0]));
   const corr = z.size >= 60 ? dailyCorrelation({ unitId: p.unitId, categoryCode: ctx.categoryCode, z, footfall, closed, from: addDays(p.lastDataDate, -365), to: p.lastDataDate }) : null;
@@ -99,7 +107,7 @@ export async function buildObservationResult(db: AnyDb, p: ObservationParams): P
   const decl = await db
     .select()
     .from(s.declarations)
-    .where(and(eq(s.declarations.unitId, p.unitId), eq(s.declarations.isCurrent, true), eq(s.declarations.periodType, "aylik"), gte(s.declarations.periodStart, firstMonth), lte(s.declarations.periodStart, lastMonth)))
+    .where(and(eq(s.declarations.leaseId, ctx.leaseId), eq(s.declarations.isCurrent, true), eq(s.declarations.periodType, "aylik"), gte(s.declarations.periodStart, firstMonth), lte(s.declarations.periodStart, lastMonth)))
     .orderBy(asc(s.declarations.periodStart));
   const terms = await db.select().from(s.leaseTerms).where(eq(s.leaseTerms.leaseId, ctx.leaseId)).orderBy(asc(s.leaseTerms.validFrom));
   const termFor = (m: string) => [...terms].reverse().find((t) => t.validFrom <= m && (!t.validTo || t.validTo >= m)) ?? terms[0];
@@ -143,7 +151,7 @@ export async function saveObservation(
   db: AnyDb,
   p: ObservationParams & { startTime: string; endTime: string; observedGross: number; vatRate: number; receiptCount: number | null; customerCount: number | null; note: string | null; caseId?: number | null; createdBy: number | null },
 ) {
-  const ctx = await loadFieldContext(db, p.unitId);
+  const ctx = await loadFieldContext(db, p.unitId, { from: p.date });
   if (!ctx) throw new Error("Mağazanın sözleşmesi bulunamadı");
   const result = await buildObservationResult(db, p);
   const [row] = await db

@@ -291,14 +291,7 @@ function SidebarFooter({ user, rail = false, onToggle }: { user: ShellUser; rail
           <a href={BPM.site} className="hover:text-brand-500 hover:underline">
             BPM Türkiye
           </a>
-          <span className="flex items-center gap-2">
-            {user.demo ? <span title={demoTitle}>{t("Demo ortamı")}</span> : null}
-            {user.version ? (
-              <span className="code text-ink-4" title={t("Yayındaki sürüm")}>
-                {user.version}
-              </span>
-            ) : null}
-          </span>
+          {user.demo ? <span title={demoTitle}>{t("Demo ortamı")}</span> : null}
         </div>
       ) : null}
       {onToggle ? (

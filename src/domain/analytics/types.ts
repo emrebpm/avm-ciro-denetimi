@@ -22,6 +22,7 @@ export type UnitInfo = {
 
 /** Aylık beyan (güncel sürüm). */
 export type DeclRow = {
+  leaseId?: number;
   month: string; // ayın ilk günü
   gross: number;
   refunds: number;
@@ -38,6 +39,7 @@ export type DeclRow = {
 
 /** 3 aylık veya yıllık dönem beyanı. */
 export type PeriodDecl = {
+  leaseId?: number;
   type: "uc_aylik" | "yillik";
   start: string;
   end: string;
@@ -49,6 +51,7 @@ export type PeriodDecl = {
 };
 
 export type ZRow = {
+  tenantId?: number;
   date: string;
   deviceId: number;
   zNo: number;
@@ -60,7 +63,7 @@ export type ZRow = {
   receipts: number;
 };
 
-export type PosRow = { date: string; deviceId: number; card: number; txn: number };
+export type PosRow = { date: string; deviceId: number; card: number; txn: number; tenantId?: number };
 
 export type MallDayRow = { date: string; footfall: number; isOpen: boolean; counterStatus: string };
 
@@ -82,6 +85,7 @@ export type AnalysisInput = {
   months: string[]; // analiz edilecek tam aylar (ayın ilk günü)
   lastDataDate: string; // verinin son günü (dün)
   units: UnitInfo[];
+  leasesByUnit?: Map<number, UnitInfo[]>;
   sales: Map<number, Map<string, DeclRow>>; // unitId → ay → güncel aylık beyan
   periods: Map<number, PeriodDecl[]>; // unitId → 3 aylık ve yıllık beyanlar
   z: Map<number, ZRow[]>; // unitId → Z raporları (tarih sıralı)

@@ -57,7 +57,7 @@ export function InboxButton() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={total ? `${t("Bekleyen işler")}: ${total}` : t("Bekleyen işler")}
-        title={t("Bekleyen işler")}
+        title={total ? t("Bekleyen işler: onay, yanıt ya da süre bekleyen {n} iş", { n: total }) : t("Bekleyen işler")}
         className="relative flex size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white"
       >
         <Bell className="size-[18px]" strokeWidth={1.8} aria-hidden />
@@ -81,7 +81,7 @@ export function InboxButton() {
         >
           <div className="flex items-baseline justify-between gap-3 border-b border-line px-3.5 py-2.5">
             <p className="text-[13px] font-semibold">{t("Bekleyen işler")}</p>
-            <p className="text-[12px] text-ink-3">{t("Rolünüze göre")}</p>
+            <p className="text-[12px] text-ink-3">{total ? t("{n} iş · rolünüze göre", { n: total }) : t("Rolünüze göre")}</p>
           </div>
           {items === null ? (
             <p className="px-3.5 py-4 text-[13px] text-ink-3">{t("Yükleniyor…")}</p>

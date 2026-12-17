@@ -707,6 +707,7 @@ export const accruals = pgTable(
     status: accrualStatusEnum("status").notNull().default("taslak"),
     /** Beyan gelmedi: yalnız asgari kira tahakkuk eder, ciro kirası beyan bekler. */
     declarationMissing: boolean("declaration_missing").notNull().default(false),
+    auditCalculationVersion: smallint("audit_calculation_version"),
     caseId: integer("case_id"),
     /** Onayda dondurulan geç beyan cezası (taslakta boş; ekranda sözleşmeden hesaplanır). */
     lateDays: smallint("late_days"),
@@ -971,6 +972,7 @@ export const bankLines = pgTable(
     tenantId: integer("tenant_id").notNull(),
     unitId: integer("unit_id").notNull(),
     documentId: integer("document_id").notNull().references(() => auditDocuments.id),
+    transactionRef: text("transaction_ref"),
     bank: text("bank"),
     txnDate: day("txn_date").notNull(),
     valueDate: day("value_date").notNull(),

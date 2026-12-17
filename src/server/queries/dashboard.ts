@@ -6,7 +6,10 @@ import { addDays, addMonths, eachMonth, monthEnd, todayIstanbul } from "@/lib/da
 import { periodDueDate } from "@/domain/periods";
 import { latestRun, mallIn, one, rows } from "./common";
 
-export async function getDashboard(user: AuthUser, mallIds: number[]) {
+/** Öncelikli mağaza sırası: beklenen kayıp (risk × tahmini kira etkisi, varsayılan), yalnız risk puanı ya da yalnız tahmini kira etkisi. */
+export type PriorityOrder = "oncelik" | "risk" | "etki";
+
+export async function getDashboard(user: AuthUser, mallIds: number[], opts: { order?: PriorityOrder } = {}) {
   return withScope(user.scope, async (tx) => {
     const run = await latestRun(tx, user.orgId);
     const today = todayIstanbul();
@@ -102,7 +105,7 @@ export async function getDashboard(user: AuthUser, mallIds: number[]) {
               join leases l on l.id = r.lease_id join brands b on b.id = l.brand_id join categories c on c.id = b.category_id
               join units u on u.id = r.unit_id join malls m on m.id = r.mall_id
               where r.run_id = ${run.id} and r.month = ${month} and r.probability >= 30 and ${mallIn("r.mall_id", mallIds)}
-              order by r.priority desc, r.probability desc limit 8`,
+              order by ${opts.order === "risk" ? sql`r.probability desc, r.est_rent_loss desc` : opts.order === "etki" ? sql`r.est_rent_loss desc, r.probability desc` : sql`r.priority desc, r.probability desc`} limit 8`,
         )
       : [];
 

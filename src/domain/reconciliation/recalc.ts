@@ -2,8 +2,7 @@
  * Ciro yeniden hesaplama ve fark: her ay için
  *
  *   yeniden hesaplanan ciro = Z raporları net toplamı
- *                           + ÖKC dışı satışlar (e-fatura, ÖKC'den geçmeyen paket servis ve yemek kartı, başka unvanla kesilen faturalar)
- *                           + bankada görünüp Z'de görünmeyen kartlı ve nakit tahsilat (KDV'den arındırılmış)
+ *                           + birbiriyle örtüşebilen satış ve tahsilat kaynaklarından belgelenen en yüksek ek tutar
  *
  * Bağımsız kaynaklar (600 hesap, KDV matrahı payı, franchise raporu, royalty ve reklam fonundan geri hesap,
  * manuel liste) ayrı ayrı beyanla kıyaslanır. Denetim cirosu seçilen esasa göre belirlenir (varsayılan:
@@ -40,6 +39,7 @@ export const RECON_RULES: Record<string, { title: string; certainty: Certainty }
   M16: { title: "Manuel ciro listesi beyandan yüksek", certainty: "guclu" },
   M17: { title: "ÖKC dışı faturalı satışlar beyana girmemiş", certainty: "kesin" },
   M18: { title: "Nakit eşik altına bölünerek yatırılmış", certainty: "zayif" },
+  M19: { title: "Satış ve tahsilat belgeleri örtüşebilir", certainty: "zayif" },
 };
 
 const COMPARE: Partial<Record<DocKind, string>> = {
@@ -102,25 +102,38 @@ export function recalculate(args: {
     const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
 
     // Eklemeler (ÖKC dışı satış ve banka farkları)
-    const additions: RecalcMonth["additions"] = [];
+    const documentSources = new Map<DocKind, RecalcMonth["additions"]>();
+    const documentKeys = new Set<string>();
     for (const doc of docs) {
       const spec = DOC_KINDS[doc.kind];
       const net = docNet(doc, args.vatRate);
       if (net == null) continue;
       const additive = spec.role === "ek_satis" && (doc.kind !== "paket_servis" || doc.outsideOkc);
       const cardAdd = doc.kind === "yemek_karti" && doc.outsideOkc;
-      if (additive || cardAdd) additions.push({ kind: doc.kind, label: doc.counterparty ? `${spec.label} (${doc.counterparty})` : spec.label, net: round2(net) });
+      if ((!additive && !cardAdd) || net <= 0) continue;
+      const key = JSON.stringify([doc.kind, doc.counterparty?.trim().toLocaleLowerCase("tr-TR") ?? "", round2(net)]);
+      if (documentKeys.has(key)) continue;
+      documentKeys.add(key);
+      const source = documentSources.get(doc.kind) ?? [];
+      source.push({ kind: doc.kind, label: doc.counterparty ? `${spec.label} (${doc.counterparty})` : spec.label, net: round2(net) });
+      documentSources.set(doc.kind, source);
     }
-    if (bank?.posOver) additions.push({ kind: "banka_pos", label: "Bankada olup Z'de olmayan kartlı tahsilat", net: round2(bank.posOver / (1 + args.vatRate)) });
-    if (bank?.cashExcess) additions.push({ kind: "banka_nakit", label: "Z nakdini aşan yatırılan nakit", net: round2(bank.cashExcess / (1 + args.vatRate)) });
-    if (bank?.foreignPos) additions.push({ kind: "yabanci_pos", label: "Başka VKN'li POS'tan geçen tahsilat", net: round2(bank.foreignPos / (1 + args.vatRate)) });
+    const bankAdditions: RecalcMonth["additions"] = [];
+    if (bank?.posOver && bank.posOver > 0) bankAdditions.push({ kind: "banka_pos", label: "Bankada olup Z'de olmayan kartlı tahsilat", net: round2(bank.posOver / (1 + args.vatRate)) });
+    if (bank?.cashExcess && bank.cashExcess > 0) bankAdditions.push({ kind: "banka_nakit", label: "Z nakdini aşan yatırılan nakit", net: round2(bank.cashExcess / (1 + args.vatRate)) });
+    if (bank?.foreignPos && bank.foreignPos > 0) bankAdditions.push({ kind: "yabanci_pos", label: "Başka VKN'li POS'tan geçen tahsilat", net: round2(bank.foreignPos / (1 + args.vatRate)) });
+    // Dönem toplamları arasında satış/ödeme kimliği yok. Ayrı olduğu kanıtlanamayan kaynaklar toplanmaz.
+    const sum = (source: RecalcMonth["additions"]) => round2(source.reduce((total, line) => total + line.net, 0));
+    const alternatives = [...documentSources.values(), ...(bankAdditions.length ? [bankAdditions] : [])];
+    const additions = alternatives.reduce((best, source) => sum(source) > sum(best) ? source : best, []);
+    if (alternatives.length > 1) flag("M19", "Satış ve tahsilat belgelerinin aynı işlemleri içerme ihtimali var. Ayrı satışlar belgelenene kadar en yüksek kaynak toplamı kullanıldı.", 0);
     const addSum = additions.reduce((s, a) => s + a.net, 0);
     const zCoverage = z && z.openDays > 0 ? Math.min(1, z.days / z.openDays) : null;
     const zMissingDays = z ? Math.max(0, z.openDays - z.days) : null;
     // Hesap Z toplamından başlar. Z'si eksik gün varsa beyan da bir alt sınırdır (kiracının kendi bildirimi):
     // ikisinin büyüğü esas alınır. Eksik günler için tahmin eklenmez; ekranda ayrı satır olarak gösterilir.
     let recalcBase: RecalcMonth["recalcBase"] = null;
-    if (z && (zCoverage == null || zCoverage >= 0.9 || declaredNet == null || z.net >= declaredNet)) recalcBase = { label: zMissingDays ? `Z raporları (${z.days} gün)` : "Z raporları", net: round2(z.net) };
+    if (z && (!zMissingDays || declaredNet == null || z.net >= declaredNet)) recalcBase = { label: zMissingDays ? `Z raporları (${z.days} gün)` : "Z raporları", net: round2(z.net) };
     else if (z && declaredNet != null) recalcBase = { label: `Beyan (Z ${z.days}/${z.openDays} gün, Z toplamından yüksek)`, net: round2(declaredNet) };
     else if (addSum > 0 && declaredNet != null) recalcBase = { label: "Beyan (Z raporu yok)", net: round2(declaredNet) };
     const recalculated = recalcBase ? round2(recalcBase.net + addSum) : null;
@@ -172,7 +185,7 @@ export function recalculate(args: {
     if (bank?.cashExcess) flag("M12", `Bankaya yatırılan nakit, Z raporundaki nakit satışı ${tl(bank.cashExcess)} aşıyor.`, bank.cashExcess / (1 + args.vatRate));
     if (bank?.foreignPos) flag("M13", `Kiracı dışındaki bir vergi numarasına kayıtlı POS'tan ${tl(bank.foreignPos)} tahsilat.`, bank.foreignPos / (1 + args.vatRate));
     for (const doc of docs.filter((x) => x.kind === "baska_unvan_fatura")) flag("M14", `${doc.counterparty ?? "Başka şirket"} adına kesilen mağaza satışı: ${tl(docNet(doc, args.vatRate) ?? 0)}.`, docNet(doc, args.vatRate) ?? 0);
-    const eInv = sumBy("e_fatura");
+    const eInv = documentSources.has("e_fatura") ? sum(documentSources.get("e_fatura")!) : 0;
     if (eInv && declaredNet != null && z && declaredNet < z.net + eInv - tol(declaredNet)) flag("M17", `ÖKC dışı faturalı satış ${tl(eInv)}; beyan Z toplamı + faturaları karşılamıyor.`, z.net + eInv - declaredNet);
     for (const f of args.receiptFlags.get(month) ?? []) flag("M15", `Fiş dökümü: ${f}.`, 0);
     const st = args.structuring.get(month);
@@ -181,7 +194,7 @@ export function recalculate(args: {
     // Denetim cirosu
     const RANK: Record<Certainty, number> = { kesin: 3, guclu: 2, zayif: 1 };
     const candidates: { source: string; value: number; rank: number }[] = [];
-    if (recalculated != null) candidates.push({ source: "Yeniden hesaplama (Z + ÖKC dışı + banka)", value: recalculated, rank: 3 });
+    if (recalculated != null) candidates.push({ source: "Yeniden hesaplama (matrah + ek satış dayanağı)", value: recalculated, rank: 3 });
     for (const s of sources) if (s.role === "kaynak") candidates.push({ source: s.label, value: s.net, rank: RANK[RECON_RULES[COMPARE[s.kind]!]?.certainty ?? "zayif"] });
     type Pick = { source: string; value: number } | null;
     let chosen: Pick = null;
@@ -192,7 +205,7 @@ export function recalculate(args: {
       chosen = near.reduce((a, b) => (b.rank > a.rank || (b.rank === a.rank && b.value > a.value) ? b : a));
     } else if (basis === "yeniden_hesaplama") chosen = recalculated != null ? candidates[0] : null;
     else {
-      const s = sources.find((x) => x.kind === basis);
+      const s = sources.find((x) => x.kind === basis && x.role === "kaynak");
       chosen = s ? { source: s.label, value: s.net } : null;
     }
     const gap = chosen && declaredNet != null ? Math.max(0, chosen.value - declaredNet) : 0;

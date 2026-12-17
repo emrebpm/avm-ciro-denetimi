@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
-import { ACCRUAL_KINDS, getAccruals, getErpBatches, type AccrualKind } from "@/server/queries/rent";
+import { ACCRUAL_KINDS, getAccruals, getErpBatches, needsAuditRecalc, type AccrualKind } from "@/server/queries/rent";
 import { approveAccruals, prepareErpBatch, recalcMonth, rejectAccrual, reverseAccrualAction, updateErpBatch } from "@/server/actions/rent";
 import { billable } from "@/server/services/accruals";
 import { ERP_STATUS_LABELS } from "@/server/services/erp";
@@ -39,7 +39,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
   const batches = canApprove ? await getErpBatches(user, ids, kind) : [];
   const overMin = list.filter((a) => a.additional_rent > 0).length;
   const missing = list.filter((a) => a.declaration_missing && a.status === "taslak");
-  const openCaseDrafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing && a.open_case_id);
+  const openCaseDrafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing && !needsAuditRecalc(a) && a.open_case_id);
   const scopeLabel = `${[...new Set(list.map((a) => a.mall))].join(", ") || "Seçili AVM'ler"} · ${kind === "aylik" && month ? formatMonth(month) : KIND_LABEL[kind]}`;
   const penalized = list.filter((a) => a.penalty && (a.penalty.amount == null || a.penalty.amount > 0));
   const penaltySum = penalized.reduce((s, a) => s + (a.penalty?.amount ?? 0), 0);
@@ -84,7 +84,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                       ))}
                     </select>
                   </label>
-                  <p className="text-[12px] text-ink-3">Beyanı gelen taslaklar güncellenir, eksikler &quot;beyan bekleniyor&quot; olarak açılır. Onaylı kayda dokunulmaz: fark düzeltme satırı olur. Aralık seçilirse yıl sonu kaydı da kurulur.</p>
+                  <p className="text-[12px] text-ink-3">Beyanı gelen taslaklar güncellenir. Eksik dönemler &quot;beyan bekleniyor&quot; durumuna alınır. Onaylı tutarlardaki fark ayrı düzeltme kaydına yazılır. Kapanmış yıllarda yıl sonu hesabı da güncellenir.</p>
                 </ActionForm>
               </div>
             </details>
@@ -248,12 +248,13 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                         </Badge>
                       )}
                       {a.open_case_id && a.status === "taslak" ? <p className="mt-0.5 text-[11.5px] text-warn">Açık vaka #{a.open_case_id}</p> : null}
+                      {needsAuditRecalc(a) ? <p className="mt-0.5 text-[11.5px] text-warn">Yeniden hesaplama gerekiyor</p> : null}
                       {a.erp_ref ? <p className="mt-0.5 text-[11.5px] text-ink-3">{a.erp_ref}</p> : null}
                     </TD>
                     {canApprove ? (
                       <TD className="text-right">
                         {a.declaration_missing || (a.status === "onaylandi" && a.erp_batch_id) ? null : (
-                          <RowActions key={`${a.id}-${a.status}-${a.erp_batch_id ?? ""}`} id={a.id} status={a.status} kind={a.kind} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
+                          <RowActions key={`${a.id}-${a.status}-${a.erp_batch_id ?? ""}`} id={a.id} status={a.status} kind={a.kind} approvalBlocked={needsAuditRecalc(a)} approve={approveAccruals} reject={rejectAccrual} reverse={reverseAccrualAction} />
                         )}
                       </TD>
                     ) : null}

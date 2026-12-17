@@ -87,18 +87,6 @@ export type UnitHeader = {
 export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?: string) {
   return withScope(user.scope, async (tx) => {
     const run = await latestRun(tx, user.orgId);
-    const header = await one<UnitHeader>(
-      tx,
-      sql`select u.id as unit_id, u.code as unit_code, u.floor, u.net_m2, u.gross_m2, u.location_type, m.id as mall_id, m.name as mall,
-                 l.id as lease_id, l.contract_no, l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.document_protocol, l.audit_right, l.declaration_due_day,
-                 b.name as brand, c.name as category, c.code as category_code, t.id as tenant_id, t.legal_name as tenant, t.tax_no
-          from units u join malls m on m.id = u.mall_id
-          left join lateral (select * from leases l where l.unit_id = u.id order by l.start_date desc limit 1) l on true
-          left join brands b on b.id = l.brand_id left join categories c on c.id = b.category_id left join tenants t on t.id = l.tenant_id
-          where u.id = ${unitId}`,
-    );
-    if (!header) return null;
-
     const months = run
       ? (
           await rows<{ month: string }>(
@@ -112,6 +100,21 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
     const month = monthParam && months.includes(monthParam) ? monthParam : (months.at(-1) ?? run?.toMonth ?? `${todayIstanbul().slice(0, 7)}-01`);
     const mEnd = monthEnd(month);
     const from18 = addMonths(month, -17);
+    const header = await one<UnitHeader>(
+      tx,
+      sql`select u.id as unit_id, u.code as unit_code, u.floor, u.net_m2, u.gross_m2, u.location_type, m.id as mall_id, m.name as mall,
+                 l.id as lease_id, l.contract_no, l.start_date::text, l.end_date::text, l.reconciliation, l.turnover_definition, l.document_protocol, l.audit_right, l.declaration_due_day,
+                 b.name as brand, c.name as category, c.code as category_code, t.id as tenant_id, t.legal_name as tenant, t.tax_no
+          from units u join malls m on m.id = u.mall_id
+          left join declarations d on d.unit_id = u.id and d.is_current and d.period_type = 'aylik' and d.period_start = ${month}
+          left join leases l on l.unit_id = u.id and l.start_date <= ${mEnd} and l.end_date >= ${month}
+            and (l.id = d.lease_id or (d.lease_id is null and not exists (
+              select 1 from leases other where other.unit_id = u.id and other.id <> l.id and other.start_date <= ${mEnd} and other.end_date >= ${month}
+            )))
+          left join brands b on b.id = l.brand_id left join categories c on c.id = b.category_id left join tenants t on t.id = l.tenant_id
+          where u.id = ${unitId}`,
+    );
+    if (!header) return null;
 
     const monthly = await rows<{
       month: string; declared: number | null; expected: number | null; lower: number | null; upper: number | null; peer: number | null; traffic: number | null; regression: number | null;
@@ -119,20 +122,29 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
     }>(
       tx,
       sql`with s as (
-            select g.month::date as month, d.net, d.vat, extract(day from (g.month + interval '1 month - 1 day'))::int as days, d.is_late as late, d.submitted_at, d.version
+            select g.month::date as month, d.net, d.vat, extract(day from (g.month + interval '1 month - 1 day'))::int as days, d.is_late as late, d.submitted_at, d.version,
+                   l.id as lease_id, l.tenant_id, greatest(g.month::date,l.start_date) as evidence_from,
+                   least((g.month + interval '1 month - 1 day')::date,l.end_date) as evidence_to
             from generate_series(greatest(${from18}::date, (select date_trunc('month', min(start_date))::date from leases where unit_id = ${unitId})), ${month}::date, '1 month') g(month)
             left join declarations d on d.unit_id = ${unitId} and d.is_current and d.period_type = 'aylik' and d.period_start = g.month::date
+            left join leases l on l.unit_id = ${unitId} and l.start_date <= g.month + interval '1 month - 1 day' and l.end_date >= g.month
+              and (l.id = d.lease_id or (d.lease_id is null and not exists (
+                select 1 from leases other where other.unit_id = l.unit_id and other.id <> l.id
+                  and other.start_date <= g.month + interval '1 month - 1 day' and other.end_date >= g.month
+              )))
           ), z as (
-            select date_trunc('month', business_date)::date as month, sum(net_total) as z_net, count(distinct business_date) as z_days
-            from evidence where unit_id = ${unitId} and kind = 'z_raporu' and business_date between ${from18} and ${mEnd} group by 1
+            select s.month, sum(e.net_total) as z_net, count(distinct e.business_date) as z_days
+            from s join evidence e on e.unit_id = ${unitId} and e.tenant_id = s.tenant_id and e.kind = 'z_raporu'
+              and e.business_date between s.evidence_from and s.evidence_to group by 1
           ), p as (
-            select date_trunc('month', business_date)::date as month, sum(card_total) as pos_card, count(distinct business_date) as pos_days
-            from evidence where unit_id = ${unitId} and kind = 'pos_gun_sonu' and business_date between ${from18} and ${mEnd} group by 1
+            select s.month, sum(e.card_total) as pos_card, count(distinct e.business_date) as pos_days
+            from s join evidence e on e.unit_id = ${unitId} and e.tenant_id = s.tenant_id and e.kind = 'pos_gun_sonu'
+              and e.business_date between s.evidence_from and s.evidence_to group by 1
           )
           select s.month::text, s.net::float8 as declared, f.expected::float8, f.lower::float8, f.upper::float8, f.peer::float8, f.traffic::float8, f.regression::float8, f.weights, f.cold_start,
                  z.z_net::float8, p.pos_card::float8, s.vat::float8, s.days::int, coalesce(z.z_days,0)::int as z_days, coalesce(p.pos_days,0)::int as pos_days, s.late, s.submitted_at, s.version
           from s left join z using (month) left join p using (month)
-          left join forecasts_monthly f on f.unit_id = ${unitId} and f.month = s.month and f.run_id = ${run?.id ?? 0}
+          left join forecasts_monthly f on f.unit_id = ${unitId} and f.lease_id = s.lease_id and f.month = s.month and f.run_id = ${run?.id ?? 0}
           order by s.month`,
     );
 
@@ -140,9 +152,9 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
     const periods = await rows<{ id: number; period_type: Exclude<PeriodType, "aylik">; period_start: string; period_end: string; net: number; monthly_sum: number | null; months: number; is_late: boolean; submitted_at: string; note: string | null }>(
       tx,
       sql`select d.id, d.period_type::text, d.period_start::text, d.period_end::text, d.net::float8, d.is_late, d.submitted_at, d.note,
-                 (select sum(m.net) from declarations m where m.unit_id = d.unit_id and m.is_current and m.period_type = 'aylik' and m.period_start between d.period_start and d.period_end)::float8 as monthly_sum,
-                 (select count(*) from declarations m where m.unit_id = d.unit_id and m.is_current and m.period_type = 'aylik' and m.period_start between d.period_start and d.period_end)::int as months
-          from declarations d where d.unit_id = ${unitId} and d.is_current and d.period_type in ('uc_aylik', 'yillik')
+                 (select sum(m.net) from declarations m where m.lease_id = d.lease_id and m.is_current and m.period_type = 'aylik' and m.period_start between d.period_start and d.period_end)::float8 as monthly_sum,
+                 (select count(*) from declarations m where m.lease_id = d.lease_id and m.is_current and m.period_type = 'aylik' and m.period_start between d.period_start and d.period_end)::int as months
+          from declarations d where d.lease_id = ${header.lease_id} and d.is_current and d.period_type in ('uc_aylik', 'yillik')
           order by d.period_end desc, d.period_type limit 8`,
     );
 
@@ -150,7 +162,7 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
       ? await rows<{ id: number; rule_code: string; certainty: "kesin" | "guclu" | "zayif"; severity: number; metric: number | null; threshold: number | null; gap_amount: number | null; message: string; suppressed: boolean; suppression_reason: string | null; month: string }>(
           tx,
           sql`select id, rule_code, certainty::text as certainty, severity, metric, threshold, gap_amount::float8, message, suppressed, suppression_reason, month::text
-              from findings where run_id = ${run.id} and unit_id = ${unitId} and month between ${addMonths(month, -5)} and ${month}
+              from findings where run_id = ${run.id} and unit_id = ${unitId} and lease_id = ${header.lease_id} and month between ${addMonths(month, -5)} and ${month}
               order by month desc, case certainty when 'kesin' then 0 when 'guclu' then 1 else 2 end, severity desc`,
         )
       : [];
@@ -159,7 +171,7 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
       ? await one<{ probability: number; declared: number; est_turnover_gap: number; est_rent_loss: number; priority: number; has_certain: boolean; in_random_sample: boolean; explanation: RiskExplanation }>(
           tx,
           sql`select probability, declared::float8, est_turnover_gap::float8, est_rent_loss::float8, priority, has_certain, in_random_sample, explanation
-              from risk_scores where run_id = ${run.id} and unit_id = ${unitId} and month = ${month}`,
+              from risk_scores where run_id = ${run.id} and unit_id = ${unitId} and lease_id = ${header.lease_id} and month = ${month}`,
         )
       : null;
 
@@ -176,7 +188,7 @@ export async function getUnitDetail(user: AuthUser, unitId: number, monthParam?:
 
     const casesList = await rows<{ id: number; title: string; status: string; month: string; month_to: string; decision: string | null; additional_rent: number | null; opened_at: Date }>(
       tx,
-      sql`select id, title, status::text, month::text, coalesce(month_to, month)::text as month_to, decision::text, additional_rent::float8, opened_at from cases where unit_id = ${unitId} order by opened_at desc`,
+      sql`select id, title, status::text, month::text, coalesce(month_to, month)::text as month_to, decision::text, additional_rent::float8, opened_at from cases where unit_id = ${unitId} and lease_id = ${header.lease_id} order by opened_at desc`,
     );
 
     const closures = await rows<{ reason: string; start_date: string; end_date: string; note: string | null }>(

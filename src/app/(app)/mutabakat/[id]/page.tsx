@@ -18,6 +18,7 @@ import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { AccrualForm, AddDocumentForm, BankUploadForm, LeaseAuditForm, ReceiptUploadForm } from "@/components/forms/recon-forms";
 import { getUnitTitle } from "@/server/queries/units";
 import { possessive } from "@/lib/tr";
+import { ParamSelect } from "@/components/filters/param-select";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -34,7 +35,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
   if (!unitId) notFound();
   const sp = await searchParams;
   const basis = (param(sp, "dayanak") ?? "en_yuksek") as Basis;
-  const rec = await getReconciliation(user, unitId, { basis });
+  const rec = await getReconciliation(user, unitId, { basis, leaseId: toId(param(sp, "sozlesme")) ?? undefined });
   if (!rec) notFound();
   const { unit, result, pos, cash, docs, lines, receiptDocs, head } = rec;
   const canEdit = can(user.role, "mutabakat.yonet");
@@ -42,7 +43,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
   const findings = result.months.flatMap((m) => m.findings);
   const active = result.months.filter((m) => m.declared != null || m.sources.length || m.additions.length);
   const highlight = param(sp, "ay");
-  const q = (b: string) => `?dayanak=${b}`;
+  const q = (b: string) => `?dayanak=${b}&sozlesme=${unit.leaseId}`;
   const manualDocs = docs.filter((d) => d.kind !== "banka_ekstresi" && d.kind !== "fis_dokumu");
   const statements = docs.filter((d) => d.kind === "banka_ekstresi");
 
@@ -77,11 +78,18 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
         }
       />
 
+      {unit.leases.length > 1 ? (
+        <div className="mb-4">
+          <ParamSelect name="sozlesme" label="Sözleşme" value={String(unit.leaseId)}
+            options={unit.leases.map((l) => ({ value: String(l.leaseId), label: `${l.brand} · ${formatMonth(l.leaseStart, true)} – ${formatMonth(l.leaseEnd, true)}` }))} />
+        </div>
+      ) : null}
+      {rec.rentError ? <Callout title="Kira farkı hesaplanamadı">{rec.rentError}</Callout> : null}
       <StatGrid className="mb-4">
-        <Stat label="Beyan (12 ay, net)" value={formatTL(result.totals.declared)} />
-        <Stat label="Denetim cirosu" value={formatTL(result.totals.audited)} hint={basis === "en_yuksek" ? "Her ay en yüksek güvenilir kaynak" : basis === "yeniden_hesaplama" ? "Z + ÖKC dışı + banka farkı" : docLabel(basis)} />
+        <Stat label="Beyan (seçili sözleşme, net)" value={formatTL(result.totals.declared)} />
+        <Stat label="Denetim cirosu" value={formatTL(result.totals.audited)} hint={basis === "en_yuksek" ? "Her ay en yüksek güvenilir kaynak" : basis === "yeniden_hesaplama" ? "Ciro tabanı ve ek satış dayanağı" : docLabel(basis)} />
         <Stat label="Beyan edilmeyen ciro" value={formatTL(result.totals.gap)} tone={result.totals.gap > 0 ? "alarm" : undefined} hint={result.totals.declared > 0 ? `Beyanın ${possessive(formatPercent(result.totals.gap / result.totals.declared))}` : undefined} />
-        <Stat label="İlave ciro kirası" value={formatTL(result.totals.additionalRent)} tone={result.totals.additionalRent > 0 ? "alarm" : undefined} hint={`${findings.length} bulgu · ${findings.filter((f) => f.certainty === "kesin").length} kesin`} />
+        <Stat label="İlave ciro kirası" value={rec.rentError ? "—" : formatTL(result.totals.additionalRent)} tone={result.totals.additionalRent > 0 ? "alarm" : undefined} hint={findings.length ? `${findings.length} belge bulgusu · ${findings.filter((f) => f.certainty === "kesin").length} kesin` : result.totals.gap > 0 ? "Belge bulgusu yok; fark yeniden hesaplamadan" : "Belge bulgusu yok"} />
       </StatGrid>
 
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -189,7 +197,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                   Seçili dayanağa göre {formatTL(result.totals.additionalRent)} ilave ciro kirası. Taslak tahakkuk olarak finans onayına gönderilir; onaylanmış ayların
                   tahakkukuna dokunulmaz.{head.accruals ? ` Bu dönem için ${head.accruals} taslak/onaylı denetim farkı tahakkuku var.` : ""}
                 </p>
-                <AccrualForm unitId={unitId} basis={basis} label="Tahakkuk taslağı oluştur" />
+                <AccrualForm unitId={unitId} leaseId={unit.leaseId} basis={basis} label="Tahakkuk taslağı oluştur" />
               </div>
             ) : null}
           </Card>
@@ -212,7 +220,11 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-3 text-[13px] text-ink-3">Girilen belgeler beyanla uyumlu.</p>
+              <p className="px-4 py-3 text-[13px] text-ink-3">
+                {result.totals.gap > 0
+                  ? "Girilen belgelerde ayrı bir fark yok. Çalışma kâğıdındaki fark ciro yeniden hesaplamasından geliyor (Z raporu matrahı ve ek satış dayanağı)."
+                  : "Girilen belgeler beyanla uyumlu."}
+              </p>
             )}
           </Card>
 
@@ -246,6 +258,16 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                       </tbody>
                     </Table>
                   </TableWrap>
+                  {pos.months.some((m) => m.uncovered > 0) ? (
+                    <p className="border-t border-line px-4 py-2 text-[12px] text-ink-2">
+                      Z raporu olmayan günlerde bankaya geçen kartlı tahsilat:{" "}
+                      {pos.months
+                        .filter((m) => m.uncovered > 0)
+                        .map((m) => `${formatMonth(m.month, true)} ${formatTL(m.uncovered)}`)
+                        .join(" · ")}
+                      . Fazla sayılmaz ve ciroya eklenmez (beyan bu günleri de kapsar); o günlerin Z raporlarını isteyin.
+                    </p>
+                  ) : null}
                   {pos.foreign.length ? (
                     <Callout tone="critical" className="m-3" title="Başka vergi numarasına kayıtlı POS">
                       {pos.foreign.map((f) => `${f.taxNo}: ${formatTL(f.amount)} (${f.days} gün, terminal ${f.terminals.join(", ") || "?"})`).join(" · ")}
@@ -372,19 +394,19 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
               <Card>
                 <CardHeader title="Belge ekle" />
                 <CardBody>
-                  <AddDocumentForm unitId={unitId} defaultMonth={rec.to} />
+                  <AddDocumentForm unitId={unitId} leaseId={unit.leaseId} defaultMonth={rec.to} />
                 </CardBody>
               </Card>
               <Card>
                 <CardHeader title="Banka ekstresi" />
                 <CardBody>
-                  <BankUploadForm unitId={unitId} />
+                  <BankUploadForm unitId={unitId} leaseId={unit.leaseId} />
                 </CardBody>
               </Card>
               <Card>
                 <CardHeader title="Fiş dökümü" />
                 <CardBody>
-                  <ReceiptUploadForm unitId={unitId} />
+                  <ReceiptUploadForm unitId={unitId} leaseId={unit.leaseId} />
                 </CardBody>
               </Card>
               <Card>
@@ -392,6 +414,8 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                 <CardBody>
                   <LeaseAuditForm
                     unitId={unitId}
+                    leaseId={unit.leaseId}
+                    leaseStart={unit.leaseStart}
                     value={{ recordsAccess: unit.recordsAccess, isFranchise: unit.isFranchise, franchisor: unit.franchisor, royaltyRate: unit.royaltyRate, adFundRate: unit.adFundRate }}
                   />
                 </CardBody>

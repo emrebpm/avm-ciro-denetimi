@@ -9,12 +9,13 @@ import { AMOUNT_HINT } from "@/lib/number";
 
 const groups = [...new Set(MANUAL_DOC_KINDS.map((k) => DOC_KINDS[k].group))];
 
-export function AddDocumentForm({ unitId, defaultMonth }: { unitId: number; defaultMonth: string }) {
+export function AddDocumentForm({ unitId, leaseId, defaultMonth }: { unitId: number; leaseId: number; defaultMonth: string }) {
   const [kind, setKind] = useState<DocKind>("muhasebe_600");
   const spec: DocKindSpec = DOC_KINDS[kind];
   return (
     <ActionForm action={addAuditDocument} submitLabel="Belgeyi ekle">
       <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="leaseId" value={leaseId} />
       <Field label="Belge" htmlFor="kind" hint={spec.description}>
         <Select id="kind" name="kind" value={kind} onChange={(e) => setKind(e.target.value as DocKind)}>
           {groups.map((g) => (
@@ -66,10 +67,11 @@ export function AddDocumentForm({ unitId, defaultMonth }: { unitId: number; defa
   );
 }
 
-export function BankUploadForm({ unitId }: { unitId: number }) {
+export function BankUploadForm({ unitId, leaseId }: { unitId: number; leaseId: number }) {
   return (
     <ActionForm action={uploadBankStatement} submitLabel="Ekstreyi yükle" variant="secondary">
       <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="leaseId" value={leaseId} />
       <Field label="Banka" htmlFor="bank">
         <Input id="bank" name="bank" placeholder="Banka adı (isteğe bağlı)" />
       </Field>
@@ -80,10 +82,11 @@ export function BankUploadForm({ unitId }: { unitId: number }) {
   );
 }
 
-export function ReceiptUploadForm({ unitId }: { unitId: number }) {
+export function ReceiptUploadForm({ unitId, leaseId }: { unitId: number; leaseId: number }) {
   return (
     <ActionForm action={uploadReceipts} submitLabel="Fiş dökümünü yükle" variant="secondary">
       <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="leaseId" value={leaseId} />
       <Field label="Fiş dökümü (CSV)" htmlFor="receiptFile" hint="Sütunlar: fiş no, tarih, saat, tutar, iptal (evet/hayır), iptal saati. Satıştan hemen sonra yapılan yüksek tutarlı iptaller aranır.">
         <input id="receiptFile" name="file" type="file" required accept=".csv,.txt" className="block w-full text-[13px]" />
       </Field>
@@ -93,9 +96,13 @@ export function ReceiptUploadForm({ unitId }: { unitId: number }) {
 
 export function LeaseAuditForm({
   unitId,
+  leaseId,
+  leaseStart,
   value,
 }: {
   unitId: number;
+  leaseId: number;
+  leaseStart: string;
   value: { recordsAccess: boolean; isFranchise: boolean; franchisor: string | null; royaltyRate: number | null; adFundRate: number | null };
 }) {
   const [franchise, setFranchise] = useState(value.isFranchise);
@@ -103,6 +110,8 @@ export function LeaseAuditForm({
   return (
     <ActionForm action={saveLeaseAuditSettings} submitLabel="Kaydet" variant="secondary" resetOnSuccess={false}>
       <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="leaseId" value={leaseId} />
+      <input type="hidden" name="leaseStart" value={leaseStart} />
       <label className="flex items-start gap-2 text-[13px]">
         <input type="checkbox" name="recordsAccess" defaultChecked={value.recordsAccess} className="mt-0.5" />
         <span>
@@ -130,10 +139,11 @@ export function LeaseAuditForm({
   );
 }
 
-export function AccrualForm({ unitId, basis, label }: { unitId: number; basis: string; label: string }) {
+export function AccrualForm({ unitId, leaseId, basis, label }: { unitId: number; leaseId: number; basis: string; label: string }) {
   return (
     <ActionForm action={createReconAccruals} submitLabel={label} resetOnSuccess={false}>
       <input type="hidden" name="unitId" value={unitId} />
+      <input type="hidden" name="leaseId" value={leaseId} />
       <input type="hidden" name="basis" value={basis} />
     </ActionForm>
   );

@@ -7,7 +7,7 @@ import { cases, caseEvents, documentRequests } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
-import { openCaseTx, requestDocumentsTx } from "@/server/services/cases";
+import { CaseScopeError, openCaseTx, requestDocumentsTx } from "@/server/services/cases";
 import { docRequestMessage, suggestDocuments } from "@/domain/case-flow";
 
 export type BulkState = { ok?: boolean; error?: string; message?: string };
@@ -39,8 +39,16 @@ export async function bulkDesk(_p: BulkState, formData: FormData): Promise<BulkS
     let opened = 0;
     let existing = 0;
     let requested = 0;
+    let skipped = 0;
     for (const unitId of parsed.data.ids) {
-      const r = await openCaseTx(tx, user, unitId, month, sample.has(unitId) ? "rastgele_orneklem" : "risk_skoru");
+      let r: Awaited<ReturnType<typeof openCaseTx>>;
+      try {
+        r = await openCaseTx(tx, user, unitId, month, sample.has(unitId) ? "rastgele_orneklem" : "risk_skoru");
+      } catch (e) {
+        if (!(e instanceof CaseScopeError)) throw e;
+        skipped++;
+        continue;
+      }
       if (!r.created) {
         existing++;
         continue;
@@ -54,7 +62,7 @@ export async function bulkDesk(_p: BulkState, formData: FormData): Promise<BulkS
         requested++;
       }
     }
-    return { opened, existing, requested };
+    return { opened, existing, requested, skipped };
   });
 
   revalidatePath("/denetim");
@@ -62,6 +70,7 @@ export async function bulkDesk(_p: BulkState, formData: FormData): Promise<BulkS
   const parts = [`${result.opened} vaka açıldı`];
   if (result.requested) parts.push(`${result.requested} kiracıya belge talebi gitti`);
   if (result.existing) parts.push(`${result.existing} mağazanın bu ay için zaten vakası var`);
+  if (result.skipped) parts.push(`${result.skipped} mağazada ayın sözleşmesi belirlenemediği için vaka açılmadı`);
   return { ok: true, message: `${parts.join("; ")}.` };
 }
 

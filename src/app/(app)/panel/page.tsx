@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
-import { getDashboard } from "@/server/queries/dashboard";
+import { getDashboard, type PriorityOrder } from "@/server/queries/dashboard";
 import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -21,6 +21,9 @@ import { CASE_EVENT_LABELS } from "@/domain/labels";
 import { getDataState } from "@/server/queries/setup-state";
 import { GettingStarted } from "@/components/domain/getting-started";
 import { HowCalc } from "@/components/ui/how-calc";
+import { Segmented } from "@/components/ui/tabs";
+import { RULE_CATALOG } from "@/domain/rules/catalog";
+import { param, type SearchParams } from "@/lib/utils";
 
 export const metadata = { title: "Genel bakış" };
 
@@ -33,8 +36,10 @@ const LEVELS = [
 
 const EVENT_DOT: Record<string, string> = { karar: "bg-good", kiraci_yaniti: "bg-[#2b5fd9]", belge_talebi: "bg-ink-3", olusturuldu: "bg-ink" };
 
-export default async function PanelPage() {
+export default async function PanelPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("panel.gor");
+  const sira = param(await searchParams, "sira");
+  const order: PriorityOrder = sira === "risk" || sira === "etki" ? sira : "oncelik";
   // Yeni ortam: sözleşme yüklenmeden göstergeler anlamsız (hepsi sıfır); kurulum adımları gösterilir.
   const state = await getDataState(user);
   if (state.leases === 0 || state.declarations === 0)
@@ -49,16 +54,17 @@ export default async function PanelPage() {
   const { ids } = await getSelectedMallIds(user);
   const malls = await getUserMalls(user);
   const canAudit = can(user.role, "denetim.gor");
-  const [d, activity] = await Promise.all([getDashboard(user, ids), canAudit ? getRecentCaseActivity(user, ids, 5) : Promise.resolve(null)]);
+  const [d, activity] = await Promise.all([getDashboard(user, ids, { order }), canAudit ? getRecentCaseActivity(user, ids, 5) : Promise.resolve(null)]);
   const scopeLabel = ids.length === malls.length && malls.length > 1 ? "Portföy (tüm AVM'ler)" : malls.filter((m) => ids.includes(m.id)).map((m) => m.name).join(", ");
   const totalUnits = d.distribution.reduce((s, x) => s + x.n, 0);
   const aydPerM2 = d.ayd?.value;
   const missingDecl = d.kpi.expected - d.kpi.declared;
   const queueLoss = d.certainQueue.reduce((s, q) => s + q.rent_loss, 0);
-  const queueUnits = new Set(d.certainQueue.map((q) => q.unit_id)).size;
+  const groups = groupCertain(d.certainQueue);
+  const queueUnits = groups.length;
   const todo = [
     canAudit && d.certainQueue.length
-      ? { key: "kesin", label: `Vakası açılmamış kesin bulgu · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay`, n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi (mağaza-ay başına bir kez)", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
+      ? { key: "kesin", label: `Vakası açılmamış kesin bulgu · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay`, n: d.certainQueue.length, amount: queueLoss, amountLabel: "tahmini kira etkisi · tüm aylar (mağaza-ay başına bir kez)", href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
       : null,
     missingDecl > 0 && can(user.role, "beyan.takip") ? { key: "eksik", label: `${formatMonth(d.month)} beyanı gelmeyen mağaza`, n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
     // İş listesinde yalnız rolün yapabileceği işler: düzeltme onayı ve tahakkuk onayı finansın işidir.
@@ -211,7 +217,7 @@ export default async function PanelPage() {
           <div className="grid grid-cols-3 border-b border-line">
             {[
               { label: "İncelenecek", value: String(d.kpi.flagged), sub: `${d.kpi.certain} mağazada kesin bulgu`, alarm: d.kpi.certain > 0, title: "Risk puanı 30 ve üstü" },
-              { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `tümü ${formatTLCompact(d.kpi.estRentLoss)}`, title: "İncelenecek mağazaların tahmini kira etkisi" },
+              { label: `Kira etkisi (${formatMonth(d.month)})`, value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `incelenecek ${d.kpi.flagged} mağaza · tüm mağazalar ${formatTLCompact(d.kpi.estRentLoss)}`, title: `Model tahmini: yalnız ${formatMonth(d.month)} ayı. "Yapılacaklar"daki tutar ise vakası açılmamış kesin bulguların tüm aylardaki toplamıdır.` },
               { label: "Açık vaka", value: String(d.kpi.openCases), sub: "talep, denetim, karar" },
             ].map((k, i) => (
               <div key={k.label} title={"title" in k ? k.title : undefined} className={i ? "border-l border-line px-4 py-3.5 sm:px-5" : "px-4 py-3.5 sm:px-5"}>
@@ -249,16 +255,16 @@ export default async function PanelPage() {
               <div id="kesin-bulgular" className="scroll-mt-16" />
               <CardHeader
                 title="Vakası açılmamış kesin bulgular"
-                description={`Tüm aylar · son analiz · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay · toplam etki ${formatTL(queueLoss)}`}
+                description={`Tüm aylar · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay · toplam etki ${formatTL(queueLoss)} · mağaza bazında, etkisi büyük olan üstte`}
               />
-              <CertainList items={d.certainQueue.slice(0, 5)} canOpen={can(user.role, "vaka.yonet")} />
-              {d.certainQueue.length > 5 ? (
+              <CertainGroups groups={groups.slice(0, 5)} canOpen={can(user.role, "vaka.yonet")} />
+              {groups.length > 5 ? (
                 <details className="group border-t border-line">
                   <summary className="cursor-pointer list-none px-4 py-2.5 text-[12.5px] font-medium text-brand-600 hover:bg-surface-2 sm:px-5">
-                    <span className="group-open:hidden">Tümünü göster ({d.certainQueue.length - 5} mağaza-ay daha)</span>
+                    <span className="group-open:hidden">Tümünü göster ({groups.length - 5} mağaza daha)</span>
                     <span className="hidden group-open:inline">Kısalt</span>
                   </summary>
-                  <CertainList items={d.certainQueue.slice(5)} canOpen={can(user.role, "vaka.yonet")} />
+                  <CertainGroups groups={groups.slice(5)} canOpen={can(user.role, "vaka.yonet")} />
                 </details>
               ) : null}
             </Card>
@@ -266,7 +272,20 @@ export default async function PanelPage() {
           <Card>
             <CardHeader
               title="Öncelikli mağazalar"
-              actions={canAudit ? <LinkButton href="/denetim" size="sm">Tümü</LinkButton> : null}
+              description={`${formatMonth(d.month)} · ${ORDER_HINT[order]}`}
+              actions={
+                <>
+                  <Segmented
+                    active={order}
+                    items={[
+                      { key: "oncelik", label: "Öncelik", href: "?sira=oncelik" },
+                      { key: "risk", label: "Risk", href: "?sira=risk" },
+                      { key: "etki", label: "Kira etkisi", href: "?sira=etki" },
+                    ]}
+                  />
+                  {canAudit ? <LinkButton href="/denetim" size="sm">Tümü</LinkButton> : null}
+                </>
+              }
             />
             {d.topRisks.length ? (
               <>
@@ -404,34 +423,72 @@ export default async function PanelPage() {
   );
 }
 
-type CertainRow = { unit_id: number; brand: string; unit_code: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number };
+type CertainRow = { unit_id: number; brand: string; unit_code: string; mall: string; month: string; rule_codes: string[]; message: string; finding_count: number; rent_loss: number };
+type CertainGroup = { unit_id: number; brand: string; unit_code: string; mall: string; months: string[]; rule_codes: string[]; message: string; findings: number; rent_loss: number; top_month: string };
 
-/** Kesin bulgu kuyruğu: mağaza-ay başına tek satır, kurallar kod olarak yan yana. */
-function CertainList({ items, canOpen }: { items: CertainRow[]; canOpen: boolean }) {
+const RULE_NAMES = new Map(RULE_CATALOG.map((r) => [r.code, r.name]));
+const ORDER_HINT: Record<PriorityOrder, string> = {
+  oncelik: "sıra: risk puanı × tahmini kira etkisi (beklenen kayıp)",
+  risk: "sıra: risk puanı",
+  etki: "sıra: tahmini kira etkisi",
+};
+
+/** Mağaza-ay satırlarını mağaza başına toplar: aylar, kurallar, toplam etki ve en büyük etkili ayın açıklaması. */
+function groupCertain(rows: CertainRow[]): CertainGroup[] {
+  const by = new Map<number, CertainGroup>();
+  for (const r of rows) {
+    const g = by.get(r.unit_id);
+    if (!g) {
+      by.set(r.unit_id, { unit_id: r.unit_id, brand: r.brand, unit_code: r.unit_code, mall: r.mall, months: [r.month], rule_codes: [...r.rule_codes], message: r.message, findings: r.finding_count, rent_loss: r.rent_loss, top_month: r.month });
+      continue;
+    }
+    g.months.push(r.month);
+    g.findings += r.finding_count;
+    for (const c of r.rule_codes) if (!g.rule_codes.includes(c)) g.rule_codes.push(c);
+    // Satırlar etkiye göre sıralı gelir: ilk satırın açıklaması en büyük etkili aydır.
+    g.rent_loss += r.rent_loss;
+  }
+  for (const g of by.values()) {
+    g.months.sort();
+    g.rule_codes.sort();
+  }
+  return [...by.values()].sort((a, b) => b.rent_loss - a.rent_loss);
+}
+
+const monthSpan = (months: string[]) =>
+  months.length === 1 ? formatMonth(months[0]) : `${months.length} ay · ${formatMonth(months[0], true)} – ${formatMonth(months[months.length - 1], true)}`;
+
+/** Kesin bulgu kuyruğu: mağaza başına tek satır; kural adı kodun yanında yazılır, aylar aralık olarak görünür. */
+function CertainGroups({ groups, canOpen }: { groups: CertainGroup[]; canOpen: boolean }) {
   return (
     <ul className="divide-y divide-line">
-      {items.map((q) => (
-        <li key={`${q.unit_id}-${q.month}`} className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-nowrap sm:px-5">
-          <span className="mt-0.5 flex flex-wrap gap-1">
-            {q.rule_codes.map((c) => (
-              <span key={c} className="code rounded-[3px] border border-critical px-1 text-[11.5px] text-critical">
-                {c}
-              </span>
-            ))}
-          </span>
+      {groups.map((g) => (
+        <li key={g.unit_id} className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-nowrap sm:px-5">
           <span className="min-w-0 flex-1">
             <span className="text-[13px] font-medium text-ink">
-              {q.brand} <span className="code text-[11.5px] text-ink-3">{q.unit_code}</span> · {formatMonth(q.month)}
+              {g.brand} <span className="code text-[11.5px] text-ink-3">{g.unit_code}</span>
+              <span className="font-normal text-ink-3"> · {g.mall} · {monthSpan(g.months)}</span>
             </span>
-            <span className="block text-[12.5px] text-ink-3">
-              {q.message}
-              {q.finding_count > 1 ? ` · +${q.finding_count - 1} bulgu daha` : ""}
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {g.rule_codes.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1 text-[12px] text-ink-2" title={RULE_NAMES.get(c)}>
+                  <span className="code rounded-[3px] border border-critical px-1 text-[11px] text-critical">{c}</span>
+                  {RULE_NAMES.get(c) ?? ""}
+                </span>
+              ))}
+            </span>
+            <span className="mt-0.5 block text-[12.5px] text-ink-3">
+              {formatMonth(g.top_month)}: {g.message}
+              {g.findings > 1 ? ` · toplam ${g.findings} bulgu` : ""}
             </span>
           </span>
           {/* Telefonda tutar ve düğme metnin altında sağa yaslı satır olur; geniş ekranda sağ sütun. */}
           <span className="flex basis-full items-center justify-end gap-3 sm:basis-auto">
-            <span className="num text-[12.5px] whitespace-nowrap text-ink-2">{formatTL(q.rent_loss)}</span>
-            <LinkButton href={`/magazalar/${q.unit_id}?ay=${q.month}`} size="sm">
+            <span className="num text-right text-[12.5px] whitespace-nowrap text-ink-2">
+              {formatTL(g.rent_loss)}
+              {g.months.length > 1 ? <span className="block text-[11px] text-ink-3">{g.months.length} ay toplamı</span> : null}
+            </span>
+            <LinkButton href={`/magazalar/${g.unit_id}?ay=${g.months[g.months.length - 1]}`} size="sm">
               {canOpen ? "Vaka aç" : "İncele"}
             </LinkButton>
           </span>

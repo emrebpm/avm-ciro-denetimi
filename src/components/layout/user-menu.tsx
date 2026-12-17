@@ -75,7 +75,7 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
 }
 
 /** Üst çubuktaki kullanıcı menüsü: tema, dil, kısayollar, tanıtım turu ve çıkış. */
-export function UserMenu({ user }: { user: { name: string; role: string } }) {
+export function UserMenu({ user }: { user: { name: string; role: string; version?: string | null } }) {
   const t = useT();
   const locale = useLocale();
   const setLocale = useSetLocale();
@@ -224,6 +224,11 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
               {t("Çıkış yap")}
             </button>
           </form>
+          {user.version ? (
+            <p className="border-t border-line px-3 pt-2 pb-1 text-[11.5px] text-ink-3" title={t("Yayındaki sürüm")}>
+              {t("Sürüm")} <span className="code">{user.version}</span>
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

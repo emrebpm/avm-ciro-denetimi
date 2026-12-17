@@ -10,6 +10,7 @@ import type { ObservationResult } from "@/domain/field/observation";
 import type { Basis } from "@/domain/reconciliation/recalc";
 import { loadFieldContext } from "@/server/services/field";
 import { loadReconciliation } from "@/server/services/reconciliation";
+import { AccrualBasisError, priceReconciliation } from "@/server/services/accruals";
 import type { AnyDb } from "@/server/services/analysis";
 import { latestRun, mallIn, one, rows } from "./common";
 
@@ -241,13 +242,13 @@ export async function getReconList(user: AuthUser, mallIds: number[]) {
 }
 
 /** Mutabakat çalışma kâğıdı: son 12 ay (seçilen aya kadar). */
-export async function getReconciliation(user: AuthUser, unitId: number, opts: { basis?: Basis } = {}) {
+export async function getReconciliation(user: AuthUser, unitId: number, opts: { basis?: Basis; leaseId?: number } = {}) {
   const today = todayIstanbul();
   const lastDataDate = addDays(today, -1);
   const to = `${addMonths(today, -1).slice(0, 7)}-01`;
   const from = addMonths(to, -11);
   return withScope(user.scope, async (tx) => {
-    const rec = await loadReconciliation(tx as unknown as AnyDb, unitId, { from, to, lastDataDate, basis: opts.basis });
+    const rec = await loadReconciliation(tx as unknown as AnyDb, unitId, { from, to, lastDataDate, ...opts });
     if (!rec) return null;
     const head = await one<{ mall: string; mall_id: number; tenant_id: number; lease_end: string; accruals: number }>(
       tx,
@@ -255,6 +256,15 @@ export async function getReconciliation(user: AuthUser, unitId: number, opts: { 
                  (select count(*)::int from accruals a where a.lease_id = l.id and a.kind = 'denetim_farki' and a.case_id is null and a.period_start between ${from} and ${to}) as accruals
           from leases l join malls m on m.id = l.mall_id where l.id = ${rec.unit.leaseId}`,
     );
-    return { ...rec, head: head!, from, to, lastDataDate };
+    let rentError: string | null = null;
+    let result = rec.result;
+    try {
+      result = await priceReconciliation(tx, rec.unit.leaseId, result);
+    } catch (error) {
+      if (!(error instanceof AccrualBasisError)) throw error;
+      rentError = error.message;
+      result = { months: result.months.map((m) => ({ ...m, additionalRent: 0 })), totals: { ...result.totals, additionalRent: 0 } };
+    }
+    return { ...rec, result, rentError, head: head!, from: rec.months[0] ?? from, to: rec.months.at(-1) ?? to, lastDataDate };
   });
 }

@@ -112,6 +112,28 @@ describe("banka ekstresi", () => {
     expect(cash.structuring).toHaveLength(1);
   });
 
+  it("Z raporu olmayan günün kartlı tahsilatı fazla sayılmaz, ayrıca raporlanır", () => {
+    const csv = [
+      "İşlem Tarihi;Valör;Açıklama;Tutar;Komisyon;Terminal;Üye İşyeri VKN",
+      "01.11.2026;02.11.2026;POS üye işyeri tahsilatı;9.800,00;200,00;T1;1234567890",
+      "02.11.2026;03.11.2026;POS üye işyeri tahsilatı;7.840,00;160,00;T1;1234567890",
+      "03.11.2026;04.11.2026;POS üye işyeri tahsilatı;14.700,00;300,00;T1;1234567890",
+    ].join("\n");
+    const { lines } = parseBankCsv(csv);
+    // 2 Kasım için Z raporu yok; 3 Kasım'da bankaya Z kartlıdan 5.000 TL fazla geçmiş
+    const z = [
+      { date: "2026-11-01", card: 10_000, cash: 0, other: 0 },
+      { date: "2026-11-03", card: 10_000, cash: 0, other: 0 },
+    ];
+    const all = reconcilePos(lines, z, { ownTaxNo: "1234567890" });
+    expect(all.overAmount).toBe(13_000); // eski davranış: Z'siz gün de fazla sayılırdı
+    const pos = reconcilePos(lines, z, { ownTaxNo: "1234567890", onlyZDays: true });
+    expect(pos.overDays).toBe(1);
+    expect(pos.overAmount).toBe(5_000);
+    expect(pos.days.find((d) => d.date === "2026-11-02")?.covered).toBe(false);
+    expect(pos.months).toEqual([{ month: "2026-11-01", zCard: 20_000, bank: 33_000, over: 5_000, days: 3, uncovered: 8_000 }]);
+  });
+
   it("MT940 okur", () => {
     const mt = [":20:EKSTRE", ":25:TR000000000000000000000000", ":61:2611021102C9800,00NTRFPOS", ":86:POS UYE ISYERI TAHSILAT TERM T1 VKN 1234567890 KOM 200,00", ":61:2611031103D500,00NTRF", ":86:HAVALE"].join("\n");
     const { lines } = parseMt940(mt);
@@ -155,11 +177,11 @@ describe("ciro yeniden hesaplama", () => {
       termsFor: () => ({ minRent: 40_000, tiers: [{ from: 0, rate: 0.08 }] }),
     });
     const m = res.months[0];
-    expect(m.recalculated).toBe(870_000); // 820.000 + 30.000 + 22.000/1,1
+    expect(m.recalculated).toBe(850_000); // Ayrı satışları kanıtlanmadıkça fatura ve banka tutarı toplanmaz.
     expect(m.audited).toBe(1_000_000); // royalty geri hesabı en yüksek
     expect(m.gap).toBe(200_000);
     expect(m.additionalRent).toBe(16_000);
-    expect(m.findings.map((f) => f.code).sort()).toEqual(["M05", "M11", "M17"]);
+    expect(m.findings.map((f) => f.code).sort()).toEqual(["M05", "M11", "M17", "M19"]);
     const basis = recalculate({ ...{ months: [month], declared: new Map([[month, { net: 800_000, refunds: 0, discounts: 0, vat: 0, cash: 0, card: 0, other: 0 }]]), z: new Map(), docs: [], bank: new Map(), receiptFlags: new Map(), structuring: new Map(), vatRate: 0.1, definition: def, termsFor: () => ({ minRent: 0, tiers: [{ from: 0, rate: 0.08 }] }) }, basis: "yeniden_hesaplama" });
     expect(basis.months[0].audited).toBeNull();
     expect(basis.totals.gap).toBe(0);

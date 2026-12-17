@@ -1,12 +1,13 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auditDocuments, bankLines, fieldVisits, leases, tenantInterviews } from "@/db/schema";
 import { withScope, type Tx } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
-import { writeAuditDifference } from "@/server/services/accruals";
+import { AccrualBasisError, lockAccrualYear, priceReconciliation, writeAuditDifference } from "@/server/services/accruals";
 import { addDays, addMonths, monthEnd, todayIstanbul } from "@/lib/dates";
 import { parseAmount } from "@/lib/number";
 import { formatTL } from "@/lib/format";
@@ -31,7 +32,7 @@ async function guard(fn: () => Promise<AuditActionState>): Promise<AuditActionSt
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof UserError) return { error: e.message };
+    if (e instanceof UserError || e instanceof AccrualBasisError) return { error: e.message };
     throw e;
   }
 }
@@ -64,9 +65,9 @@ const rateOf = (fd: FormData, k: string) => {
   return n > 1 ? n / 100 : n;
 };
 
-async function contextOrFail(tx: Tx, unitId: number) {
-  const ctx = await loadFieldContext(tx as unknown as AnyDb, unitId);
-  if (!ctx) throw new UserError("Mağazanın sözleşmesi bulunamadı");
+async function contextOrFail(tx: Tx, unitId: number, scope?: Parameters<typeof loadFieldContext>[2]) {
+  const ctx = await loadFieldContext(tx as unknown as AnyDb, unitId, scope);
+  if (!ctx) throw new UserError("Tarihler seçili sözleşmeye uymuyor veya tek bir sözleşme belirlenemedi.");
   return ctx;
 }
 
@@ -112,7 +113,7 @@ export async function createMysteryVisit(_s: AuditActionState, fd: FormData): Pr
       if (!c.ok) throw new UserError(c.error);
     }
     await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const ctx = await contextOrFail(tx, unitId, { from: visitDate });
       const ev = evaluateMysteryVisit(v, { registeredRegisters: ctx.registeredRegisters, registeredPos: ctx.registeredPos, tenantTaxNo: ctx.taxNo, tenantName: ctx.legalName });
       const fileIds: number[] = [];
       for (const f of photos) fileIds.push((await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id }, f)).id);
@@ -155,7 +156,7 @@ export async function createInterview(_s: AuditActionState, fd: FormData): Promi
     }
     if (!Object.keys(answers).length) throw new UserError("En az bir soruyu yanıtlayın");
     await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const ctx = await contextOrFail(tx, unitId, { from: date });
       const ev = evaluateInterview(answers, { registeredRegisters: ctx.registeredRegisters, registeredPos: ctx.registeredPos, franchise: ctx.isFranchise });
       const [row] = await tx
         .insert(tenantInterviews)
@@ -267,7 +268,7 @@ export async function addAuditDocument(_s: AuditActionState, fd: FormData): Prom
       if (!c.ok) throw new UserError(c.error);
     }
     await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const ctx = await contextOrFail(tx, unitId, { from: `${month}-01`, to: monthEnd(`${month}-01`), leaseId: toId(fd.get("leaseId")) ?? undefined, overlaps: true });
       const fileId = files[0] ? (await storeFile(tx, { mallId: ctx.mallId, tenantId: ctx.tenantId, unitId, userId: user.id }, files[0])).id : null;
       const [row] = await tx
         .insert(auditDocuments)
@@ -329,12 +330,19 @@ export async function uploadBankStatement(_s: AuditActionState, fd: FormData): P
     const file = filesOf(fd, "file")[0];
     if (!unitId || !file) throw new UserError("Ekstre dosyasını seçin (CSV, TXT veya MT940)");
     if (!/\.(csv|txt|sta|mt940|940)$/i.test(file.name)) throw new UserError("Yalnız CSV, TXT veya MT940 (.sta) ekstre yüklenebilir");
-    const parsed = parseBankFile(await readText(file), { valueLagDays: 1 });
+    const content = await readText(file);
+    const hash = createHash("sha256").update(content.replace(/\r\n/g, "\n").trim()).digest("hex");
+    const parsed = parseBankFile(content, { valueLagDays: 1 });
     if (!parsed.lines.length) throw new UserError(parsed.errors[0] ?? "Dosyada okunabilir hareket bulunamadı");
     const dates = parsed.lines.map((l) => l.txnDate).sort();
     const bank = str(fd, "bank").slice(0, 120) || null;
     const n = await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const ctx = await contextOrFail(tx, unitId, { from: dates[0], to: dates[dates.length - 1], leaseId: toId(fd.get("leaseId")) ?? undefined });
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`banka_ekstresi:${ctx.leaseId}:${hash}`}))`);
+      const [duplicate] = await tx.select({ id: auditDocuments.id }).from(auditDocuments).where(and(
+        eq(auditDocuments.leaseId, ctx.leaseId), eq(auditDocuments.kind, "banka_ekstresi"), sql`${auditDocuments.details}->>'sha256' = ${hash}`,
+      )).limit(1);
+      if (duplicate) return 0;
       const [doc] = await tx
         .insert(auditDocuments)
         .values({
@@ -347,7 +355,7 @@ export async function uploadBankStatement(_s: AuditActionState, fd: FormData): P
           periodEnd: dates[dates.length - 1],
           amount: Math.round(parsed.lines.reduce((a, l) => a + l.amount, 0) * 100) / 100,
           fileName: file.name.slice(0, 200),
-          details: { format: parsed.format, satir: parsed.lines.length, hatalar: parsed.errors.slice(0, 20), banka: bank },
+          details: { format: parsed.format, satir: parsed.lines.length, hatalar: parsed.errors.slice(0, 20), banka: bank, sha256: hash },
           createdBy: user.id,
         })
         .returning({ id: auditDocuments.id });
@@ -365,12 +373,14 @@ export async function uploadBankStatement(_s: AuditActionState, fd: FormData): P
         terminalId: l.terminalId,
         merchantTaxNo: l.merchantTaxNo,
         description: l.description.slice(0, 500),
+        transactionRef: l.transactionRef ?? null,
       }));
       for (let i = 0; i < rowsToInsert.length; i += 1000) await tx.insert(bankLines).values(rowsToInsert.slice(i, i + 1000));
       await audit(tx, user, { action: "mutabakat.banka_ekstresi", entity: "audit_documents", entityId: doc.id, mallId: ctx.mallId, after: { birim: ctx.unitCode, dosya: file.name, satir: rowsToInsert.length, bicim: parsed.format } });
       return rowsToInsert.length;
     });
     revalidatePath(`/mutabakat/${unitId}`);
+    if (!n) return { ok: true, message: "Bu ekstre seçili sözleşmeye daha önce yüklenmiş." };
     const skipped = parsed.errors.length ? ` ${parsed.errors.length} satır okunamadı.` : "";
     return { ok: true, message: `${parsed.format} ekstresinden ${n} hareket alındı (${dates[0].split("-").reverse().join(".")} – ${dates[dates.length - 1].split("-").reverse().join(".")}).${skipped}` };
   });
@@ -388,7 +398,7 @@ export async function uploadReceipts(_s: AuditActionState, fd: FormData): Promis
     const analysis = analyzeReceipts(parsed.receipts, { closing: "22:00" });
     const dates = parsed.receipts.map((r) => r.date).sort();
     const msg = await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const ctx = await contextOrFail(tx, unitId, { from: dates[0], to: dates[dates.length - 1], leaseId: toId(fd.get("leaseId")) ?? undefined });
       const [doc] = await tx
         .insert(auditDocuments)
         .values({
@@ -427,7 +437,8 @@ export async function saveLeaseAuditSettings(_s: AuditActionState, fd: FormData)
       adFundRate: isFranchise ? rateOf(fd, "adFundRate") : null,
     };
     await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId);
+      const leaseStart = str(fd, "leaseStart");
+      const ctx = await contextOrFail(tx, unitId, { leaseId: toId(fd.get("leaseId")) ?? undefined, from: isDate(leaseStart) ? leaseStart : undefined });
       const [before] = await tx
         .select({ recordsAccess: leases.recordsAccess, isFranchise: leases.isFranchise, franchisor: leases.franchisor, royaltyRate: leases.royaltyRate, adFundRate: leases.adFundRate })
         .from(leases)
@@ -454,15 +465,19 @@ export async function createReconAccruals(_s: AuditActionState, fd: FormData): P
     const to = `${addMonths(today, -1).slice(0, 7)}-01`;
     const from = addMonths(to, -11);
     const res = await withScope(user.scope, async (tx) => {
-      const rec = await loadReconciliation(tx as unknown as AnyDb, unitId, { from, to, lastDataDate: addDays(today, -1), basis });
+      const rec = await loadReconciliation(tx as unknown as AnyDb, unitId, { from, to, lastDataDate: addDays(today, -1), basis, leaseId: toId(fd.get("leaseId")) ?? undefined });
       if (!rec) throw new UserError("Mağazanın sözleşmesi bulunamadı");
       let created = 0;
       let updated = 0;
       let skipped = 0;
       let total = 0;
       const lease = { leaseId: rec.unit.leaseId, mallId: rec.unit.mallId, tenantId: rec.unit.tenantId, unitId };
+      for (const year of new Set(rec.result.months.filter((m) => m.gap > 0).map((m) => m.month.slice(0, 4)))) {
+        await lockAccrualYear(tx, lease.leaseId, year);
+      }
+      const result = await priceReconciliation(tx, lease.leaseId, rec.result);
       // Tek tahakkuk defteri: aynı ay için vaka kararı ya da onaylı kayıt farkı karşılıyorsa ikinci kayıt açılmaz.
-      for (const m of rec.result.months.filter((x) => x.additionalRent > 0)) {
+      for (const m of result.months.filter((x) => x.additionalRent > 0)) {
         const w = await writeAuditDifference(tx, lease, m.month, m.additionalRent, m.additionalTurnover, { caseId: null, origin: "mutabakat", note: `Ciro yeniden hesaplama: ${m.auditedSource ?? "belgeler"}` });
         if (w.action === "kapsandi") skipped++;
         else if (w.action === "guncellendi") updated++;

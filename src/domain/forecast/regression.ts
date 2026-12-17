@@ -14,6 +14,7 @@
  */
 import { addMonths, dayOfWeek, eachDay, eachMonth, monthEnd } from "@/lib/dates";
 import { mean, median } from "@/domain/stats";
+import { leaseForMonth } from "@/domain/leases";
 import { leverage, olsFit, tQuantile } from "@/domain/inference";
 import { imputeFootfall } from "@/domain/forecast/models";
 import type { AnalysisInput } from "@/domain/analytics/types";
@@ -141,16 +142,18 @@ export function buildPanel(input: AnalysisInput, extras: RegressionExtras): Pane
     return v;
   };
 
-  for (const u of input.units) {
-    const closures = input.closures.get(u.unitId) ?? [];
+  for (const unit of input.units) {
+    const closures = input.closures.get(unit.unitId) ?? [];
     const closed = (d: string) => closures.some((c) => c.start <= d && d <= c.end);
-    const cpiCode = input.categoryCpiCode.get(u.categoryCode) ?? "tufe_genel";
-    const cpi = cpiFilled.get(cpiCode) ?? cpiFilled.get("tufe_genel");
-    const own = input.sales.get(u.unitId);
+    const own = input.sales.get(unit.unitId);
     for (const month of allMonths) {
       const mEnd = monthEnd(month) < input.lastDataDate ? monthEnd(month) : input.lastDataDate;
-      if (u.leaseStart > mEnd || u.leaseEnd < month || month > input.lastDataDate) continue;
-      const days = eachDay(month, mEnd).filter((d) => d >= u.leaseStart);
+      const decl = own?.get(month);
+      const u = leaseForMonth(input.leasesByUnit?.get(unit.unitId) ?? [unit], month, decl?.leaseId, mEnd);
+      if (!u) continue;
+      const cpiCode = input.categoryCpiCode.get(u.categoryCode) ?? "tufe_genel";
+      const cpi = cpiFilled.get(cpiCode) ?? cpiFilled.get("tufe_genel");
+      const days = eachDay(month, mEnd).filter((d) => d >= u.leaseStart && d <= u.leaseEnd);
       if (!days.length) continue;
       const x = monthFeatures({
         days,
@@ -163,12 +166,11 @@ export function buildPanel(input: AnalysisInput, extras: RegressionExtras): Pane
         cpi: cpi?.get(month) ?? NaN,
       });
       if (!x) continue;
-      const decl = own?.get(month);
       const openShare = days.filter((d) => !closed(d)).length / days.length;
       // Yarım ay ve daha az açık kalınan ay ile ay ortasında açılış ayı eğitime girmez (düzeyi bozar)
       const fullMonth = u.leaseStart <= month;
       const train = !!decl && decl.net > 0 && openShare >= 0.5 && fullMonth;
-      rows.push({ unitId: u.unitId, month, group: u.categoryCode, y: decl && decl.net > 0 ? decl.net : null, x, train });
+      rows.push({ unitId: input.leasesByUnit ? u.leaseId : u.unitId, month, group: u.categoryCode, y: decl && decl.net > 0 ? decl.net : null, x, train });
     }
   }
   return rows;

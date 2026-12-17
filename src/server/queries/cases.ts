@@ -124,7 +124,7 @@ export async function getCase(user: AuthUser, id: number) {
           where f.case_id = ${id} or (f.unit_id = ${c.unit_id} and f.case_id is null and (f.captured_at at time zone 'Europe/Istanbul')::date between ${c.month} and (${c.month_to}::date + interval '2 month'))
           order by f.captured_at`,
     );
-    const documented = await documentedGap(tx, { unitId: c.unit_id, month: c.month, monthTo: c.month_to });
+    const documented = await documentedGap(tx, { unitId: c.unit_id, leaseId: c.lease_id, month: c.month, monthTo: c.month_to });
     // Belge mutabakatına yüklenen muhasebe, banka ve franchise belgeleri (bulgunun dayanağı vakada görünür).
     const auditDocs = await rows<{ id: number; kind: string; period_start: string; period_end: string; amount: number; vat_included: boolean; file_name: string | null; file_id: number | null; counterparty: string | null }>(
       tx,

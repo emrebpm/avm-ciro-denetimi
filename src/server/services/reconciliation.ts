@@ -6,7 +6,7 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { eachDay, eachMonth, monthEnd } from "@/lib/dates";
-import { reconcileCash, reconcilePos, type BankLine, type ZDay } from "@/domain/reconciliation/bank";
+import { distinctStatementLines, reconcileCash, reconcilePos, type BankLine, type ZDay } from "@/domain/reconciliation/bank";
 import { recalculate, type Basis, type MonthBank, type MonthDeclared, type MonthZ } from "@/domain/reconciliation/recalc";
 import type { AuditDoc, DocKind } from "@/domain/reconciliation/documents";
 import type { ReceiptAnalysis } from "@/domain/reconciliation/receipts";
@@ -14,8 +14,8 @@ import type { AnyDb } from "./analysis";
 
 export type ReconciliationUnit = Awaited<ReturnType<typeof loadUnitInfo>>;
 
-async function loadUnitInfo(db: AnyDb, unitId: number) {
-  const [row] = await db
+async function loadUnitInfo(db: AnyDb, unitId: number, from: string, to: string, leaseId?: number) {
+  const leases = await db
     .select({
       unitId: s.units.id,
       unitCode: s.units.code,
@@ -23,6 +23,7 @@ async function loadUnitInfo(db: AnyDb, unitId: number) {
       leaseId: s.leases.id,
       tenantId: s.leases.tenantId,
       leaseStart: s.leases.startDate,
+      leaseEnd: s.leases.endDate,
       definition: s.leases.turnoverDefinition,
       reconciliation: s.leases.reconciliation,
       recordsAccess: s.leases.recordsAccess,
@@ -42,30 +43,33 @@ async function loadUnitInfo(db: AnyDb, unitId: number) {
     .innerJoin(s.brands, eq(s.brands.id, s.leases.brandId))
     .innerJoin(s.categories, eq(s.categories.id, s.brands.categoryId))
     .innerJoin(s.tenants, eq(s.tenants.id, s.leases.tenantId))
-    .where(eq(s.leases.unitId, unitId))
-    .orderBy(desc(s.leases.startDate))
-    .limit(1);
+    .where(and(eq(s.leases.unitId, unitId), lte(s.leases.startDate, to), gte(s.leases.endDate, from)))
+    .orderBy(desc(s.leases.startDate), desc(s.leases.id));
+  const row = leaseId == null ? leases[0] : leases.find((l) => l.leaseId === leaseId);
   if (!row) return null;
   const terms = await db.select().from(s.leaseTerms).where(eq(s.leaseTerms.leaseId, row.leaseId)).orderBy(asc(s.leaseTerms.validFrom));
   return {
     ...row,
+    leases: leases.map(({ leaseId, leaseStart, leaseEnd, brand }) => ({ leaseId, leaseStart, leaseEnd, brand })),
     termsFor: (month: string) => {
-      const t = [...terms].reverse().find((x) => x.validFrom <= month && (!x.validTo || x.validTo >= month)) ?? terms[0];
+      const t = [...terms].reverse().find((x) => x.validFrom <= monthEnd(month) && (!x.validTo || x.validTo >= month));
       return t ? { minRent: t.minRentMonthly, tiers: t.tiers } : { minRent: 0, tiers: [{ from: 0, rate: 0 }] };
     },
   };
 }
 
-export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from: string; to: string; lastDataDate: string; basis?: Basis }) {
-  const unit = await loadUnitInfo(db, unitId);
+export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from: string; to: string; lastDataDate: string; basis?: Basis; leaseId?: number }) {
+  const through = monthEnd(opts.to) < opts.lastDataDate ? monthEnd(opts.to) : opts.lastDataDate;
+  const unit = await loadUnitInfo(db, unitId, opts.from, through, opts.leaseId);
   if (!unit) return null;
-  const months = eachMonth(opts.from, opts.to);
-  const end = monthEnd(opts.to) < opts.lastDataDate ? monthEnd(opts.to) : opts.lastDataDate;
+  const start = unit.leaseStart > opts.from ? unit.leaseStart : opts.from;
+  const end = unit.leaseEnd < through ? unit.leaseEnd : through;
+  const months = eachMonth(start, end);
 
   const decl = await db
     .select()
     .from(s.declarations)
-    .where(and(eq(s.declarations.unitId, unitId), eq(s.declarations.isCurrent, true), eq(s.declarations.periodType, "aylik"), gte(s.declarations.periodStart, opts.from), lte(s.declarations.periodStart, opts.to)));
+    .where(and(eq(s.declarations.leaseId, unit.leaseId), eq(s.declarations.tenantId, unit.tenantId), eq(s.declarations.isCurrent, true), eq(s.declarations.periodType, "aylik"), gte(s.declarations.periodStart, opts.from), lte(s.declarations.periodStart, end)));
   const declared = new Map<string, MonthDeclared>(decl.map((d) => [d.periodStart, { net: d.net, refunds: d.refunds, discounts: d.discounts, vat: d.vat, cash: d.cash, card: d.card, other: d.other }]));
   const vatNet = decl.reduce((a, d) => a + d.net, 0);
   const vatRate = vatNet > 0 ? decl.reduce((a, d) => a + d.vat, 0) / vatNet : 0.2;
@@ -79,7 +83,7 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
       other: sql<number>`sum(coalesce(${s.evidence.otherTotal}, 0))::float8`,
     })
     .from(s.evidence)
-    .where(and(eq(s.evidence.unitId, unitId), eq(s.evidence.kind, "z_raporu"), gte(s.evidence.businessDate, opts.from), lte(s.evidence.businessDate, end)))
+    .where(and(eq(s.evidence.unitId, unitId), eq(s.evidence.tenantId, unit.tenantId), eq(s.evidence.kind, "z_raporu"), gte(s.evidence.businessDate, start), lte(s.evidence.businessDate, end)))
     .groupBy(s.evidence.businessDate)
     .orderBy(s.evidence.businessDate);
   const zDays: ZDay[] = zRows.filter((r) => r.date).map((r) => ({ date: r.date!, card: r.card ?? 0, cash: r.cash ?? 0, other: r.other ?? 0 }));
@@ -105,17 +109,18 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
   const docRows = await db
     .select()
     .from(s.auditDocuments)
-    .where(and(eq(s.auditDocuments.unitId, unitId), gte(s.auditDocuments.periodStart, opts.from), lte(s.auditDocuments.periodStart, opts.to)))
+    .where(and(eq(s.auditDocuments.leaseId, unit.leaseId), eq(s.auditDocuments.tenantId, unit.tenantId), gte(s.auditDocuments.periodStart, opts.from), lte(s.auditDocuments.periodStart, end)))
     .orderBy(asc(s.auditDocuments.periodStart), asc(s.auditDocuments.id));
   const docs: AuditDoc[] = docRows.map((d) => ({ id: d.id, kind: d.kind as DocKind, month: `${d.periodStart.slice(0, 7)}-01`, amount: d.amount, rate: d.rate, vatIncluded: d.vatIncluded, outsideOkc: d.outsideOkc, counterparty: d.counterparty }));
 
   const lineRows = await db
-    .select()
+    .select({ line: s.bankLines })
     .from(s.bankLines)
-    .where(and(eq(s.bankLines.unitId, unitId), gte(s.bankLines.txnDate, opts.from), lte(s.bankLines.txnDate, end)))
-    .orderBy(asc(s.bankLines.txnDate));
-  const lines: BankLine[] = lineRows.map((l) => ({ txnDate: l.txnDate, valueDate: l.valueDate, kind: l.kind as BankLine["kind"], amount: l.amount, commission: l.commission, terminalId: l.terminalId, merchantTaxNo: l.merchantTaxNo, description: l.description }));
-  const pos = reconcilePos(lines, zDays, { ownTaxNo: unit.taxNo });
+    .innerJoin(s.auditDocuments, eq(s.bankLines.documentId, s.auditDocuments.id))
+    .where(and(eq(s.auditDocuments.leaseId, unit.leaseId), eq(s.bankLines.tenantId, unit.tenantId), gte(s.bankLines.txnDate, start), lte(s.bankLines.txnDate, end)))
+    .orderBy(asc(s.bankLines.documentId), asc(s.bankLines.id));
+  const lines = distinctStatementLines(lineRows.map(({ line }) => ({ ...line, kind: line.kind as BankLine["kind"] })));
+  const pos = reconcilePos(lines, zDays, { ownTaxNo: unit.taxNo, onlyZDays: true });
   const cash = reconcileCash(lines, zDays);
   const bank = new Map<string, MonthBank>();
   const bump = (m: string, k: keyof MonthBank, v: number) => {
@@ -123,9 +128,12 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
     b[k] += v;
     bank.set(m, b);
   };
-  const hasZ = zDays.length > 0;
-  if (hasZ) for (const m of pos.months) if (m.over > 0) bump(m.month, "posOver", m.over);
-  if (hasZ) for (const m of cash.excess) bump(m.month, "cashExcess", m.deposits - m.zCash);
+  // Z'si eksik günlerin tahsilatı fazla sayılmaz (pos.months[].uncovered olarak ekranda ayrıca görünür).
+  for (const m of pos.months) if (m.over > 0) bump(m.month, "posOver", m.over);
+  for (const m of cash.excess) {
+    const coverage = z.get(m.month);
+    if (coverage && coverage.days >= coverage.openDays) bump(m.month, "cashExcess", m.deposits - m.zCash);
+  }
   const own = unit.taxNo.replace(/\D/g, "");
   for (const l of lines) if (l.kind === "pos" && l.merchantTaxNo && l.merchantTaxNo !== own) bump(`${l.txnDate.slice(0, 7)}-01`, "foreignPos", l.amount + l.commission);
   const structuring = new Map<string, number>();
@@ -139,24 +147,22 @@ export async function loadReconciliation(db: AnyDb, unitId: number, opts: { from
   }
 
   const result = recalculate({ months: months.filter((m) => m <= end), declared, z, docs, bank, receiptFlags, structuring, vatRate, definition: unit.definition, termsFor: unit.termsFor, basis: opts.basis });
-  return { unit, months, vatRate, docs: docRows, lines: lineRows, pos, cash, receiptDocs, result };
+  return { unit, months, vatRate, docs: docRows, lines, pos, cash, receiptDocs, result };
 }
 
 /** Kesin bulgular R33'e, güçlü bulgular R34'e gider (zayıf bulgular yalnız mutabakat ekranında kalır). */
 export async function reconciliationFindings(db: AnyDb, mallIds: number[], opts: { from: string; to: string; lastDataDate: string }) {
-  const units = new Set<number>();
-  if (!mallIds.length) return new Map<number, Map<string, { ruleCode: string; severity: number; gapAmount: number | null; message: string; details: Record<string, unknown> }[]>>();
-  const d = await db.selectDistinct({ unitId: s.auditDocuments.unitId }).from(s.auditDocuments).where(inArray(s.auditDocuments.mallId, mallIds));
-  const b = await db.selectDistinct({ unitId: s.bankLines.unitId }).from(s.bankLines).where(inArray(s.bankLines.mallId, mallIds));
-  for (const r of [...d, ...b]) units.add(r.unitId);
   const out = new Map<number, Map<string, { ruleCode: string; severity: number; gapAmount: number | null; message: string; details: Record<string, unknown> }[]>>();
-  for (const unitId of units) {
-    const rec = await loadReconciliation(db, unitId, { from: opts.from, to: opts.to, lastDataDate: opts.lastDataDate });
+  if (!mallIds.length) return out;
+  const documents = await db.selectDistinct({ unitId: s.auditDocuments.unitId, leaseId: s.auditDocuments.leaseId })
+    .from(s.auditDocuments).where(inArray(s.auditDocuments.mallId, mallIds));
+  for (const { unitId, leaseId } of documents) {
+    const rec = await loadReconciliation(db, unitId, { ...opts, leaseId });
     if (!rec) continue;
     for (const m of rec.result.months) {
       for (const f of m.findings) {
         if (f.certainty === "zayif") continue;
-        const byMonth = out.get(unitId) ?? new Map();
+        const byMonth = out.get(leaseId) ?? new Map();
         const list = byMonth.get(m.month) ?? [];
         list.push({
           ruleCode: f.certainty === "kesin" ? "R33" : "R34",
@@ -166,7 +172,7 @@ export async function reconciliationFindings(db: AnyDb, mallIds: number[], opts:
           details: { kaynak: "mutabakat", kod: f.code, fark: f.gap },
         });
         byMonth.set(m.month, list);
-        out.set(unitId, byMonth);
+        out.set(leaseId, byMonth);
       }
     }
   }

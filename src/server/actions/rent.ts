@@ -7,7 +7,7 @@ import { withScope } from "@/db/scoped";
 import { requirePermission } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { freezePenalties } from "@/server/services/penalty";
-import { recalcPeriod, reverseAccrual } from "@/server/services/accruals";
+import { AUDIT_CALCULATION_VERSION, lockAccrualYear, recalcPeriod, reverseAccrual, syncYearEndAccrual } from "@/server/services/accruals";
 import { batchRef, batchTotal, buildErpCsv, ERP_STATUS_LABELS, sha256 } from "@/server/services/erp";
 import { getAccruals, ACCRUAL_KINDS, type AccrualKind } from "@/server/queries/rent";
 import { todayIstanbul } from "@/lib/dates";
@@ -33,31 +33,67 @@ export async function approveAccruals(_p: ActionState, formData: FormData): Prom
   const res = await withScope(user.scope, async (tx) => {
     const where = and(
       eq(accruals.status, "taslak"),
-      eq(accruals.declarationMissing, false),
       eq(accruals.kind, kind),
       inArray(accruals.mallId, mallIds),
       id ? eq(accruals.id, id) : sql`true`,
       month && !id ? eq(accruals.periodStart, month) : sql`true`,
       skipOpenCases && !id
-        ? sql`not exists (select 1 from cases c where c.unit_id = ${accruals.unitId} and c.status <> 'kapandi' and ${accruals.periodStart} between c.month and coalesce(c.month_to, c.month))`
+        ? sql`not exists (select 1 from cases c where c.lease_id = ${accruals.leaseId} and c.status <> 'kapandi' and ${accruals.periodStart} between c.month and coalesce(c.month_to, c.month))`
         : sql`true`,
     );
-    // Kutuda gösterilen satır sayısı ile onaylanacak küme aynı olmalı (ekran açıkken yeni taslak geldiyse yeniden bakılır).
-    if (expected != null && !id) {
-      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(accruals).where(where);
-      if (n !== expected) return { error: `Onaylanacak satır sayısı değişti (${expected} → ${n}). Sayfayı yenileyip toplamı yeniden kontrol edin.` } as ActionState;
+    const candidates = await tx.select().from(accruals).where(where).orderBy(accruals.leaseId, accruals.periodStart, accruals.id);
+    const years = new Map<string, { leaseId: number; year: string }>();
+    for (const a of candidates) {
+      const year = a.periodStart.slice(0, 4);
+      years.set(`${a.leaseId}:${year}`, { leaseId: a.leaseId, year });
     }
-    const updated = await tx.update(accruals).set({ status: "onaylandi", approvedBy: user.id, approvedAt: new Date() }).where(where).returning({ id: accruals.id, additionalRent: accruals.additionalRent });
+    for (const { leaseId, year } of years.values()) await lockAccrualYear(tx, leaseId, year);
+    const refreshError = { error: "Tahakkuk veya mahsup değişti. Sayfayı yenileyip tutarı yeniden kontrol edin." };
+    const approvedIds: number[] = [];
+    for (const candidate of candidates) {
+      const [a] = await tx.select().from(accruals).where(and(where, eq(accruals.id, candidate.id))).for("update");
+      if (!a) return refreshError;
+      if (a.kind === "denetim_farki" && a.auditCalculationVersion !== AUDIT_CALCULATION_VERSION) {
+        if (id) return { error: "Bu denetim farkı eski hesapla üretildi. Mutabakat veya vaka kaydından yeniden hesaplayın." };
+        continue;
+      }
+      const [parent] = a.refAccrualId ? await tx.select({ kind: accruals.kind }).from(accruals).where(eq(accruals.id, a.refAccrualId)) : [];
+      const annual = a.kind === "yil_sonu" || (a.kind === "duzeltme" && parent?.kind === "yil_sonu" && a.origin !== "ters_kayit");
+      if (annual) {
+        const refreshed = await syncYearEndAccrual(tx, a.leaseId, Number(a.periodStart.slice(0, 4)), { origin: "onay_kontrolu" });
+        if (refreshed.action === "yok" || refreshed.approvalBlocked) {
+          if (id) return { error: "Yıl sonu onayı için beyanların ve aylık tahakkukların tamamlanması gerekiyor." };
+          continue;
+        }
+        const [current] = await tx.select().from(accruals).where(eq(accruals.id, a.id));
+        if (current?.status !== "taslak" || current.declarationMissing || current.turnover !== candidate.turnover ||
+            current.additionalRent !== candidate.additionalRent || current.alreadyInvoiced !== candidate.alreadyInvoiced) return refreshError;
+      }
+      if (a.declarationMissing) continue;
+      if (a.additionalRent !== candidate.additionalRent || a.turnover !== candidate.turnover) return refreshError;
+      approvedIds.push(a.id);
+    }
+    if (expected != null && !id && approvedIds.length !== expected) {
+      return { error: `Onaylanacak satır sayısı değişti (${expected} → ${approvedIds.length}). Sayfayı yenileyip toplamı yeniden kontrol edin.` };
+    }
+    if (!approvedIds.length) return { error: "Onaylanacak taslak tahakkuk yok." };
+    const updated = await tx.update(accruals).set({ status: "onaylandi", approvedBy: user.id, approvedAt: new Date() })
+      .where(and(where, inArray(accruals.id, approvedIds), eq(accruals.declarationMissing, false)))
+      .returning({ id: accruals.id, additionalRent: accruals.additionalRent });
     if (!updated.length) return { error: "Onaylanacak taslak tahakkuk yok." } as ActionState;
-    await freezePenalties(tx, updated.map((u) => u.id));
+    const penalty = await freezePenalties(tx, updated.map((u) => u.id));
+    if (kind === "aylik" || kind === "duzeltme") {
+      for (const { leaseId, year } of years.values()) await syncYearEndAccrual(tx, leaseId, Number(year), { origin: "aylik_mahsup" });
+    }
     const total = Math.round(updated.reduce((s, u) => s + u.additionalRent, 0) * 100) / 100;
     await audit(tx, user, {
       action: "tahakkuk.onayla",
       entity: "accruals",
       entityId: id ?? `${kind}:${month ?? "tum"}`,
-      after: { adet: updated.length, faturalanacak: total, acikVakaHaric: skipOpenCases },
+      after: { adet: updated.length, faturalanacak: total, gecBeyanCezasi: penalty, acikVakaHaric: skipOpenCases },
     });
-    return { ok: true, message: id ? `Tahakkuk #${id} onaylandı (faturalanacak ${formatTL(total)}).` : `${updated.length} tahakkuk onaylandı (faturalanacak ${formatTL(total)}).` } as ActionState;
+    const bill = `faturalanacak ${formatTL(total)}${penalty > 0 ? ` + ${formatTL(penalty)} geç beyan cezası` : ""}`;
+    return { ok: true, message: id ? `Tahakkuk #${id} onaylandı (${bill}).` : `${updated.length} tahakkuk onaylandı (${bill}).` } as ActionState;
   });
   revalidatePath("/ciro-kirasi");
   return res;

@@ -10,7 +10,8 @@ import { cn, param, type SearchParams } from "@/lib/utils";
 import { CASE_STATUS_LABELS, type CaseStatus } from "@/domain/labels";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card } from "@/components/ui/card";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { RiskMatrix } from "@/components/charts/risk-matrix";
 import { Stat, StatGrid } from "@/components/ui/stat";
 import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
@@ -72,6 +73,24 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
         <Stat label="Rastgele örneklem" value={String(summary.sample)} hint="Düşük riskli mağazalardan tarafsız kontrol" />
         <Stat label="Vakası açılmış" value={`${summary.with_case} / ${summary.total}`} hint="Bu ay için" />
       </StatGrid>
+
+      {list.length >= 3 ? (
+        <Card className="mt-4 hidden md:block">
+          <CardHeader title="Risk matrisi" description={<Tx vars={{ m: formatMonth(month), n: formatNumber(list.length) }}>{"{m} · listedeki {n} mağaza · sağ üstteki mağazalar önce incelenir; noktaya tıklayınca mağaza açılır"}</Tx>} />
+          <CardBody className="pt-2 pb-1">
+            <RiskMatrix
+              points={list.map((r) => ({
+                id: r.unit_id,
+                brand: r.brand,
+                sub: `${r.mall} · ${r.unit_code}`,
+                risk: r.probability,
+                loss: r.est_rent_loss,
+                href: `/magazalar/${r.unit_id}?ay=${month}`,
+              }))}
+            />
+          </CardBody>
+        </Card>
+      ) : null}
 
       <Card className="mt-4">
         <div className="border-b border-line px-4 py-3 sm:px-5">
@@ -149,7 +168,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     </div>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {r.explanation.length ? <RuleCodes codes={r.explanation.map((e) => e.ruleCode)} /> : <span className="text-[12px] text-ink-3">Bulgu yok</span>}
+                    {r.explanation.length ? <RuleCodes codes={byRule(r.explanation).map((e) => e.ruleCode)} /> : <span className="text-[12px] text-ink-3">Bulgu yok</span>}
                     {r.in_random_sample ? (
                       <Badge tone="brand" icon={<Dices aria-hidden />}>
                         Örneklem
@@ -218,16 +237,17 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                       <TD className="w-[38%] max-w-0">
                         {r.explanation.length ? (
                           <ul className="space-y-1">
-                            {r.explanation.slice(0, 3).map((e) => (
+                            {byRule(r.explanation).slice(0, 3).map((e) => (
                               <li key={e.ruleCode} className="flex min-w-0 items-center gap-2 text-[12.5px]">
                                 <CertaintyBadge certainty={e.certainty} />
                                 <span className="code shrink-0 text-ink-3">{e.ruleCode}</span>
-                                <span className="min-w-0 truncate text-ink-2" title={e.message}>
+                                <span className="min-w-0 truncate text-ink-2" title={e.messages.join("\n")}>
                                   {RULE_NAMES.get(e.ruleCode)}
+                                  {e.messages.length > 1 ? <span className="text-ink-3"> · {e.messages.length} bulgu</span> : null}
                                 </span>
                               </li>
                             ))}
-                            {r.explanation.length > 3 ? <li className="text-[12px] text-ink-3">+{r.explanation.length - 3} bulgu daha</li> : null}
+                            {byRule(r.explanation).length > 3 ? <li className="text-[12px] text-ink-3">+{byRule(r.explanation).length - 3} kural daha</li> : null}
                           </ul>
                         ) : (
                           <span className="text-[12.5px] text-ink-3">Bulgu yok</span>
@@ -265,6 +285,17 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
 }
 
 type DeskRow = NonNullable<Awaited<ReturnType<typeof getAuditDesk>>>["list"][number];
+
+/** Aynı kuraldan birden çok bulgu (ör. bir gizli müşteri ziyaretinde iki ayrı R31) tek satırda, sayısıyla gösterilir. */
+function byRule(list: DeskRow["explanation"]) {
+  const out = new Map<string, { ruleCode: string; certainty: DeskRow["explanation"][number]["certainty"]; messages: string[] }>();
+  for (const e of list) {
+    const g = out.get(e.ruleCode);
+    if (g) g.messages.push(e.message);
+    else out.set(e.ruleCode, { ruleCode: e.ruleCode, certainty: e.certainty, messages: [e.message] });
+  }
+  return [...out.values()];
+}
 
 function CaseCell({ r, month, canManage }: { r: DeskRow; month: string; canManage: boolean }) {
   if (r.case_id) {

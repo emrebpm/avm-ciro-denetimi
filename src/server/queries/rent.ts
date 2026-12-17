@@ -4,7 +4,7 @@ import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { mallIn, rows } from "./common";
 import { accrualPenalty, PENALTY_SELECT, type AccrualPenalty, type PenaltyCols } from "@/server/services/penalty";
-import { billable } from "@/server/services/accruals";
+import { AUDIT_CALCULATION_VERSION, billable } from "@/server/services/accruals";
 import { listBatches } from "@/server/services/erp";
 
 export type AccrualRow = {
@@ -28,6 +28,7 @@ export type AccrualRow = {
   already_invoiced: number;
   status: string;
   declaration_missing: boolean;
+  audit_calculation_version: number | null;
   case_id: number | null;
   open_case_id: number | null;
   erp_ref: string | null;
@@ -44,6 +45,9 @@ export type AccrualRow = {
 export type AccrualKind = "aylik" | "yil_sonu" | "denetim_farki" | "duzeltme";
 export const ACCRUAL_KINDS: AccrualKind[] = ["aylik", "yil_sonu", "denetim_farki", "duzeltme"];
 
+export const needsAuditRecalc = (a: Pick<AccrualRow, "status" | "kind" | "audit_calculation_version">) =>
+  a.status === "taslak" && a.kind === "denetim_farki" && a.audit_calculation_version !== AUDIT_CALCULATION_VERSION;
+
 export async function getAccruals(user: AuthUser, mallIds: number[], kind: AccrualKind, month?: string, opts: { allMonths?: boolean; ids?: number[] } = {}) {
   return withScope(user.scope, async (tx) => {
     const months = (await rows<{ m: string }>(tx, sql`select distinct period_start::text as m from accruals where kind = 'aylik' and ${mallIn("mall_id", mallIds)} order by 1 desc limit 24`)).map((r) => r.m);
@@ -52,8 +56,8 @@ export async function getAccruals(user: AuthUser, mallIds: number[], kind: Accru
       tx,
       sql`select a.id, a.unit_id, a.lease_id, b.name as brand, u.code as unit_code, ml.name as mall, l.contract_no, t.legal_name as tenant, t.tax_no, a.kind::text,
                  a.period_start::text, a.period_end::text, a.turnover::float8, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8,
-                 a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.declaration_missing, a.case_id,
-                 (select c.id from cases c where c.unit_id = a.unit_id and c.status <> 'kapandi'
+                 a.additional_rent::float8, a.already_invoiced::float8, a.status::text, a.declaration_missing, a.audit_calculation_version, a.case_id,
+                 (select c.id from cases c where c.lease_id = a.lease_id and c.status <> 'kapandi'
                     and a.period_start between c.month and coalesce(c.month_to, c.month) order by c.id limit 1) as open_case_id,
                  a.erp_ref, us.name as approved_by, a.approved_at, a.mall_id, a.ref_accrual_id, a.origin, a.note, a.erp_batch_id, l.reconciliation, ${PENALTY_SELECT}
           from accruals a join leases l on l.id = a.lease_id join brands b on b.id = l.brand_id join units u on u.id = a.unit_id
@@ -65,7 +69,7 @@ export async function getAccruals(user: AuthUser, mallIds: number[], kind: Accru
     const list: AccrualRow[] = raw.map((r) => ({ ...r, penalty: accrualPenalty(r) }));
     // Toplamlar listeden hesaplanır: onay kutusu, ERP dosyası ve ekran aynı satır kümesini ve tek "faturalanacak" tanımını kullanır.
     const sum = (xs: AccrualRow[], f: (a: AccrualRow) => number) => Math.round(xs.reduce((t, a) => t + f(a), 0) * 100) / 100;
-    const drafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing);
+    const drafts = list.filter((a) => a.status === "taslak" && !a.declaration_missing && !needsAuditRecalc(a));
     const draftsNoCase = drafts.filter((a) => !a.open_case_id);
     const approvedRows = list.filter((a) => a.status === "onaylandi" && !a.erp_batch_id);
     const pen = (a: AccrualRow) => a.penalty?.amount ?? 0;

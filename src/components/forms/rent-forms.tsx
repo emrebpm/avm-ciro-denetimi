@@ -105,7 +105,7 @@ export function ApproveBox({ action, kind, month, mallIds, scopeLabel, totals, o
 }
 
 /** Satır işlemleri: tek satır onayı, ret (gerekçeyle) ve ters kayıt. Gerekçe alanı yalnız açılınca görünür. */
-export function RowActions({ id, status, kind, approve, reject, reverse }: { id: number; status: string; kind: string; approve: Action; reject: Action; reverse: Action }) {
+export function RowActions({ id, status, kind, approve, reject, reverse, approvalBlocked }: { id: number; status: string; kind: string; approve: Action; reject: Action; reverse: Action; approvalBlocked?: boolean }) {
   const [mode, setMode] = useState<"" | "ret" | "ters">("");
   const { state: aState, onSubmit: aSubmit, pending: aPending, ref: aRef } = useKeepForm(approve, {} as FormState);
   const { state: rejState, onSubmit: rejSubmit, pending: rejPending, ref: rejRef } = useKeepForm(reject, {} as FormState);
@@ -118,7 +118,7 @@ export function RowActions({ id, status, kind, approve, reject, reverse }: { id:
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex gap-1">
-        {status === "taslak" ? (
+        {status === "taslak" && !approvalBlocked ? (
           <form ref={aRef} onSubmit={aSubmit}>
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="kind" value={kind} />

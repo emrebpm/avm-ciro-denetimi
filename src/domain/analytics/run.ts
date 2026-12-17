@@ -6,6 +6,7 @@
 import { addMonths, daysInMonth, eachDay, eachMonth, monthEnd, monthStart } from "@/lib/dates";
 import { mean, median, quantile } from "@/domain/stats";
 import { contractTurnover } from "@/domain/rent";
+import { leaseForMonth } from "@/domain/leases";
 import { periodDueDate, periodEnd, periodMonths, periodsEndingIn } from "@/domain/periods";
 import {
   ensembleWeights,
@@ -20,6 +21,7 @@ import { pickRandomSample, scoreUnitMonth } from "@/domain/risk";
 import type { AnalysisInput, AnalysisOutput, FindingOut, MonthlyForecastOut, RiskOut, UnitInfo, ZRow } from "./types";
 
 type MonthAgg = {
+  leaseId?: number;
   net: number;
   gross: number;
   refunds: number;
@@ -33,7 +35,6 @@ type MonthAgg = {
 
 export function runAnalysis(input: AnalysisInput): AnalysisOutput {
   const started = Date.now();
-  const unitsById = new Map(input.units.map((u) => [u.unitId, u]));
   const firstMonth = input.months[0];
   const dataStart = minDate(input);
 
@@ -69,9 +70,9 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     return days.length ? days.filter((d) => !isClosed(unitId, d)).length / days.length : 1;
   };
 
-  const historyMonths = (unitId: number, before: string) => {
+  const historyMonths = (u: UnitInfo, before: string) => {
     let n = 0;
-    for (const [m, a] of agg.get(unitId) ?? []) if (m < before && a.net > 0) n++;
+    for (const [m, a] of agg.get(u.unitId) ?? []) if (m < before && a.net > 0 && (a.leaseId == null || a.leaseId === u.leaseId)) n++;
     return n;
   };
 
@@ -91,7 +92,12 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     const mEnd = monthEnd(month) < input.lastDataDate ? monthEnd(month) : input.lastDataDate;
     const days = eachDay(month, mEnd);
     // Sözleşmesi ay sonundan önce başlamış tüm mağazalar; beyan vermeyenler de (R07) değerlendirilir.
-    const active = input.units.filter((u) => u.leaseStart <= mEnd && u.leaseEnd >= month && (agg.get(u.unitId)?.has(month) || historyMonths(u.unitId, month) > 0));
+    const active = input.units.flatMap((u) => {
+      const decl = agg.get(u.unitId)?.get(month);
+      const lease = leaseForMonth(input.leasesByUnit?.get(u.unitId) ?? [u], month, decl?.leaseId, mEnd);
+      return lease && (decl || historyMonths(lease, month) > 0) ? [lease] : [];
+    });
+    const unitsById = new Map(active.map((u) => [u.unitId, u]));
 
     /* Emsal grup (kesitsel, nominal) */
     const peer = peerForecasts(
@@ -128,13 +134,13 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
     for (const u of active) {
       const decl = input.sales.get(u.unitId)?.get(month) ?? null;
       const a: MonthAgg = decl ?? { net: 0, gross: 0, refunds: 0, discounts: 0, vat: 0, cash: 0, card: 0, other: 0, receipts: 0 };
-      const coldStart = historyMonths(u.unitId, month) < 3;
+      const coldStart = historyMonths(u, month) < 3;
       const openShare = openShareOf(u.unitId, month);
 
       // Trafik zinciri (en fazla 3 gün kapalı kalınan, beyanı olan aylar)
       const hist = eachMonth(addMonths(month, -13), addMonths(month, -1))
         .map((m) => ({ m, a: agg.get(u.unitId)?.get(m) }))
-        .filter((x) => x.a && openShareOf(u.unitId, x.m) >= 0.9)
+        .filter((x) => x.a && (x.a.leaseId == null || x.a.leaseId === u.leaseId) && openShareOf(u.unitId, x.m) >= 0.9)
         .map((x) => ({ month: x.m, footfall: footfallMonthly.get(u.mallId)?.get(x.m) ?? 0, receipts: x.a!.receipts, net: x.a!.net }));
       const cpiCode = input.categoryCpiCode.get(u.categoryCode) ?? "tufe_genel";
       const cpiSeries = input.cpi.get(cpiCode) ?? input.cpi.get("tufe_genel");
@@ -148,12 +154,12 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
 
       // Çok değişkenli regresyon (sabit etkili log-log panel; src/domain/forecast/regression.ts)
       const own = agg.get(u.unitId);
-      const reg = input.regression?.get(u.unitId)?.get(month);
+      const reg = input.regression?.get(input.leasesByUnit ? u.leaseId : u.unitId)?.get(month);
       const regression = reg ? reg.expected : null;
       const peerValue = peer.has(u.unitId) ? peer.get(u.unitId)! * openShare * (days.length / daysInMonth(month)) : null;
 
-      const errs = pastErrors.get(u.unitId) ?? { peer: [], traffic: [], regression: [] };
-      pastErrors.set(u.unitId, errs);
+      const errs = pastErrors.get(u.leaseId) ?? { peer: [], traffic: [], regression: [] };
+      pastErrors.set(u.leaseId, errs);
       const available = { peer: peerValue != null && peerValue > 0, traffic: traffic != null && traffic > 0, regression: regression != null && regression > 0 };
       if (coldStart) {
         available.traffic = false;
@@ -195,7 +201,8 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
       }
 
       // Kurallar
-      const zAll = input.z.get(u.unitId) ?? [];
+      const belongs = (e: { date: string; tenantId?: number }) => e.date >= u.leaseStart && e.date <= u.leaseEnd && (e.tenantId == null || e.tenantId === u.tenantId);
+      const zAll = (input.z.get(u.unitId) ?? []).filter(belongs);
       const zMonth = zAll.filter((z) => z.date >= month && z.date <= mEnd);
       const zPrev = new Map<number, ZRow>();
       for (const z of zAll) if (z.date < month) zPrev.set(z.deviceId, z);
@@ -213,10 +220,13 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
       }
       const periods: PeriodCheck[] = [];
       for (const p of periodsEndingIn(month)) {
-        const pd = (input.periods.get(u.unitId) ?? []).find((x) => x.type === p.type && x.start === p.start);
+        const pd = (input.periods.get(u.unitId) ?? []).find((x) => x.type === p.type && x.start === p.start && (x.leaseId == null || x.leaseId === u.leaseId));
         if (!pd) continue;
-        const ms = periodMonths(p.type, p.start).filter((m) => m >= monthOf(u.leaseStart));
-        const declared = ms.filter((m) => own?.has(m));
+        const ms = periodMonths(p.type, p.start).filter((m) => m >= monthOf(u.leaseStart) && m <= u.leaseEnd);
+        const declared = ms.filter((m) => {
+          const d = own?.get(m);
+          return d && (d.leaseId == null || d.leaseId === u.leaseId);
+        });
         periods.push({
           type: p.type,
           start: p.start,
@@ -243,7 +253,7 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
         periods,
         z: zMonth,
         zPrevByDevice: zPrev,
-        pos: (input.pos.get(u.unitId) ?? []).filter((p) => p.date >= month && p.date <= mEnd),
+        pos: (input.pos.get(u.unitId) ?? []).filter((p) => p.date >= month && p.date <= mEnd && belongs(p)),
         mallDays: input.mallDays.get(u.mallId) ?? new Map(),
         activity: activityMap,
         activityMedianKwh: recentKwh.length ? median(recentKwh) : median([...activityMap.values()].map((x) => x.kwh)),
@@ -263,7 +273,7 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
       const unitFindings = evaluateRules(ctx, input.rules);
       findings.push(...unitFindings);
       for (const f of unitFindings) {
-        const key = `${u.unitId}|${f.ruleCode}`;
+        const key = `${u.leaseId}|${f.ruleCode}`;
         findingMonths.set(key, (findingMonths.get(key) ?? new Set()).add(month));
       }
 
@@ -277,7 +287,7 @@ export function runAnalysis(input: AnalysisInput): AnalysisOutput {
           findings: unitFindings,
           weights: ruleWeights,
           weakRepeated: (code) => {
-            const set = findingMonths.get(`${u.unitId}|${code}`);
+            const set = findingMonths.get(`${u.leaseId}|${code}`);
             return !!set && (set.has(addMonths(month, -1)) || set.has(addMonths(month, -2)));
           },
           minRent: terms.minRent,

@@ -24,7 +24,33 @@ export type BankLine = {
   terminalId: string | null;
   merchantTaxNo: string | null;
   description: string;
+  transactionRef?: string | null;
 };
+
+type StatementLine = BankLine & { bank: string | null; documentId: number };
+
+/** Kimlik yoksa farklı ekstrelerdeki aynı satırı tekilleştir, bir dosyadaki eşit tutarlı hareketleri koru. */
+export function distinctStatementLines<T extends StatementLine>(lines: T[]): T[] {
+  const seen = new Map<string, Set<number>>();
+  const occurrences = new Map<number, Map<string, number>>();
+  return lines.filter((line) => {
+    const bank = fold(line.bank?.trim() ?? "");
+    const ref = line.transactionRef?.trim();
+    const signature = JSON.stringify([bank, line.txnDate, line.valueDate, line.kind, line.amount, line.commission,
+      line.terminalId, line.merchantTaxNo, fold(line.description.trim()).replace(/\s+/g, " ")]);
+    const document = occurrences.get(line.documentId) ?? new Map<string, number>();
+    occurrences.set(line.documentId, document);
+    const count = (document.get(signature) ?? 0) + 1;
+    document.set(signature, count);
+    const key = ref ? JSON.stringify([bank, line.txnDate, line.terminalId, line.merchantTaxNo, ref]) : signature;
+    const ordinals = seen.get(key) ?? new Set<number>();
+    const ordinal = ref ? 1 : count;
+    if (ordinals.has(ordinal)) return false;
+    ordinals.add(ordinal);
+    seen.set(key, ordinals);
+    return true;
+  });
+}
 
 const fold = (s: string) =>
   s
@@ -103,6 +129,7 @@ const HEADER_KEYS: Record<keyof Omit<BankLine, "kind"> | "kind" | "credit" | "de
   commission: /^(komisyon|kesinti)/,
   terminalId: /^(terminal|terminal no|uye isyeri no|isyeri no)/,
   merchantTaxNo: /^(vkn|vergi no|uye isyeri vkn|tckn\/vkn)/,
+  transactionRef: /^(islem (no|numarasi|referansi)|referans|dekont no|transaction id)/,
   kind: /^(tur|islem turu|tip)/,
 };
 
@@ -142,6 +169,7 @@ export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {})
       terminalId: get("terminalId") || null,
       merchantTaxNo: get("merchantTaxNo").replace(/\D/g, "") || null,
       description,
+      transactionRef: get("transactionRef").slice(0, 160) || null,
     });
   });
   return { lines, errors: errors.slice(0, 20) };
@@ -155,14 +183,14 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
   const lines: BankLine[] = [];
   const errors: string[] = [];
   const blocks = text.replace(/\r/g, "").split(/\n(?=:\d{2}[A-Z]?:)/);
-  let pending: { value: string; entry: string | null; amount: number } | null = null;
+  let pending: { value: string; entry: string | null; amount: number; transactionRef: string | null } | null = null;
   const flush = (desc: string) => {
     if (!pending) return;
     const txn = pending.entry ? `${pending.value.slice(0, 4)}-${pending.entry.slice(0, 2)}-${pending.entry.slice(2, 4)}` : addDays(pending.value, -(opts.valueLagDays ?? 1));
     const vkn = desc.match(/VKN[:\s]*(\d{10,11})/i)?.[1] ?? null;
     const term = desc.match(/TERM(?:INAL)?[:\s]*([A-Z0-9]{2,})/i)?.[1] ?? null;
     const commission = Math.abs(parseAmount(desc.match(/KOM(?:ISYON)?[:\s]*([\d.,]+)/i)?.[1] ?? "0") || 0);
-    lines.push({ txnDate: txn, valueDate: pending.value, kind: classify(desc, pending.amount), amount: pending.amount, commission, terminalId: term, merchantTaxNo: vkn, description: desc.trim() });
+    lines.push({ txnDate: txn, valueDate: pending.value, kind: classify(desc, pending.amount), amount: pending.amount, commission, terminalId: term, merchantTaxNo: vkn, description: desc.trim(), transactionRef: pending.transactionRef });
     pending = null;
   };
   for (const b of blocks) {
@@ -177,7 +205,8 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
       }
       const value = parseDate(m[1])!;
       const amt = parseAmount(m[4]);
-      pending = { value, entry: m[2] ?? null, amount: m[3].endsWith("D") ? -amt : amt };
+      const bankRef = body.split("\n")[0].match(/\/\/([^\s/]{1,16})/)?.[1] ?? null;
+      pending = { value, entry: m[2] ?? null, amount: m[3].endsWith("D") ? -amt : amt, transactionRef: bankRef };
     } else if (tag === "86") flush(body.replace(/\n/g, " "));
   }
   flush("");
@@ -195,10 +224,13 @@ export function parseBankFile(text: string, opts: { valueLagDays?: number } = {}
 
 export type ZDay = { date: string; card: number; cash: number; other: number };
 
-export type PosDay = { date: string; zCard: number; bankGross: number; diff: number };
+export type PosDay = { date: string; zCard: number; bankGross: number; diff: number; covered: boolean };
 
-/** Gün gün POS mutabakatı (Z kart satışı KDV dahil, banka brüt = tahsilat + komisyon). */
-export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: number; ownTaxNo?: string } = {}) {
+/**
+ * Gün gün POS mutabakatı (Z kart satışı KDV dahil, banka brüt = tahsilat + komisyon). `onlyZDays`: Z raporu olmayan günlerin tahsilatı fazla sayılmaz (beyan o günleri zaten kapsar;
+ * Z'si eksik gün "Z'de olmayan satış" kanıtı değildir), ayda `uncovered` olarak ayrıca gösterilir.
+ */
+export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: number; ownTaxNo?: string; onlyZDays?: boolean } = {}) {
   const bank = new Map<string, number>();
   const foreign = new Map<string, { amount: number; days: Set<string>; terminals: Set<string> }>();
   const own = (opts.ownTaxNo ?? "").replace(/\D/g, "");
@@ -220,26 +252,30 @@ export function reconcilePos(lines: BankLine[], z: ZDay[], opts: { tolerance?: n
   const dates = [...new Set([...bank.keys()])].sort();
   const tol = opts.tolerance ?? 0.01;
   const days: PosDay[] = dates.map((d) => {
-    const zc = zMap.get(d)?.card ?? 0;
+    const zd = zMap.get(d);
+    const zc = zd?.card ?? 0;
     const b = bank.get(d) ?? 0;
-    return { date: d, zCard: r2(zc), bankGross: r2(b), diff: r2(b - zc) };
+    return { date: d, zCard: r2(zc), bankGross: r2(b), diff: r2(b - zc), covered: !!zd };
   });
-  const over = days.filter((d) => d.diff > Math.max(50, d.zCard * tol));
-  const byMonth = new Map<string, { zCard: number; bank: number; over: number; days: number }>();
+  const counted = (d: PosDay) => !opts.onlyZDays || d.covered;
+  const isOver = (d: PosDay) => counted(d) && d.diff > Math.max(50, d.zCard * tol);
+  const over = days.filter(isOver);
+  const byMonth = new Map<string, { zCard: number; bank: number; over: number; days: number; uncovered: number }>();
   for (const d of days) {
     const k = monthStart(d.date);
-    const v = byMonth.get(k) ?? { zCard: 0, bank: 0, over: 0, days: 0 };
+    const v = byMonth.get(k) ?? { zCard: 0, bank: 0, over: 0, days: 0, uncovered: 0 };
     v.zCard += d.zCard;
     v.bank += d.bankGross;
     v.days++;
-    if (d.diff > Math.max(50, d.zCard * tol)) v.over += d.diff;
+    if (isOver(d)) v.over += d.diff;
+    if (!counted(d)) v.uncovered += d.bankGross;
     byMonth.set(k, v);
   }
   return {
     days,
     overDays: over.length,
     overAmount: r2(over.reduce((s, d) => s + d.diff, 0)),
-    months: [...byMonth].map(([month, v]) => ({ month, zCard: r2(v.zCard), bank: r2(v.bank), over: r2(v.over), days: v.days })),
+    months: [...byMonth].map(([month, v]) => ({ month, zCard: r2(v.zCard), bank: r2(v.bank), over: r2(v.over), days: v.days, uncovered: r2(v.uncovered) })),
     foreign: [...foreign].map(([taxNo, f]) => ({ taxNo, amount: r2(f.amount), days: f.days.size, terminals: [...f.terminals] })),
   };
 }

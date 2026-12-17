@@ -1,14 +1,18 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { caseEvents, cases, documentRequests, leases, riskScores, units, brands } from "@/db/schema";
+import { caseEvents, cases, declarations, documentRequests, leases, riskScores, units, brands } from "@/db/schema";
 import type { Tx } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { audit } from "@/server/audit";
 import { latestRun } from "@/server/queries/common";
-import { addDays, monthEnd, todayIstanbul } from "@/lib/dates";
+import { addDays, eachMonth, monthEnd, todayIstanbul } from "@/lib/dates";
+import { leaseForMonth } from "@/domain/leases";
 import { formatMonth } from "@/lib/format";
 import { loadReconciliation } from "./reconciliation";
 import type { AnyDb } from "./analysis";
+
+/** Vaka dönemi sözleşme devrine denk geliyor ya da ayın sözleşmesi belirlenemiyor: toplu işlemler bu mağazayı atlar. */
+export class CaseScopeError extends Error {}
 
 /*
  * Vaka işlemlerinin işlem (transaction) içindeki ortak adımları. Tekil ekran işlemleri ve toplu
@@ -31,25 +35,27 @@ export async function openCaseTx(
   opts: { monthTo?: string | null; note?: string } = {},
 ): Promise<{ id: number; created: boolean }> {
   const monthTo = opts.monthTo && opts.monthTo > month ? opts.monthTo : null;
-  const [existing] = await tx
-    .select({ id: cases.id })
-    .from(cases)
-    .where(and(eq(cases.unitId, unitId), sql`${cases.month} <= ${monthTo ?? month} and coalesce(${cases.monthTo}, ${cases.month}) >= ${month}`))
-    .orderBy(desc(cases.id))
-    .limit(1);
-  if (existing) return { id: existing.id, created: false };
-  const run = await latestRun(tx, user.orgId);
-  const [risk] = run
-    ? await tx.select().from(riskScores).where(and(eq(riskScores.runId, run.id), eq(riskScores.unitId, unitId), eq(riskScores.month, monthTo ?? month))).limit(1)
-    : [];
-  const [info] = await tx
-    .select({ leaseId: leases.id, mallId: leases.mallId, tenantId: leases.tenantId, brand: brands.name, code: units.code })
+  const contracts = await tx
+    .select({ leaseId: leases.id, leaseStart: leases.startDate, leaseEnd: leases.endDate, mallId: leases.mallId, tenantId: leases.tenantId, brand: brands.name, code: units.code })
     .from(leases)
     .innerJoin(brands, eq(brands.id, leases.brandId))
     .innerJoin(units, eq(units.id, leases.unitId))
-    .where(and(eq(leases.unitId, unitId), sql`${leases.startDate} <= ${monthEnd(monthTo ?? month)} and ${leases.endDate} >= ${monthTo ?? month}`))
-    .limit(1);
-  if (!info) throw new Error("Bu ay için sözleşme bulunamadı");
+    .where(and(eq(leases.unitId, unitId), sql`${leases.startDate} <= ${monthEnd(monthTo ?? month)} and ${leases.endDate} >= ${month}`));
+  const submitted = await tx.select({ month: declarations.periodStart, leaseId: declarations.leaseId }).from(declarations)
+    .where(and(eq(declarations.unitId, unitId), eq(declarations.isCurrent, true), eq(declarations.periodType, "aylik"),
+      sql`${declarations.periodStart} between ${month} and ${monthTo ?? month}`));
+  const declaredLease = new Map(submitted.map((d) => [d.month, d.leaseId]));
+  const matches = eachMonth(month, monthTo ?? month).map((m) => leaseForMonth(contracts, m, declaredLease.get(m)));
+  const info = matches[0];
+  if (!info || matches.some((m) => m?.leaseId !== info.leaseId)) throw new CaseScopeError("Vaka dönemi için tek bir sözleşme belirlenemedi. Dönemi sözleşme bazında ayırın.");
+  const [existing] = await tx.select({ id: cases.id }).from(cases)
+    .where(and(eq(cases.leaseId, info.leaseId), sql`${cases.month} <= ${monthTo ?? month} and coalesce(${cases.monthTo}, ${cases.month}) >= ${month}`))
+    .orderBy(desc(cases.id)).limit(1);
+  if (existing) return { id: existing.id, created: false };
+  const run = await latestRun(tx, user.orgId);
+  const [risk] = run
+    ? await tx.select().from(riskScores).where(and(eq(riskScores.runId, run.id), eq(riskScores.leaseId, info.leaseId), eq(riskScores.month, monthTo ?? month))).limit(1)
+    : [];
   const rules = [...new Set(risk?.explanation.map((e) => e.ruleCode))].join(", ");
   const [c] = await tx
     .insert(cases)
@@ -100,9 +106,9 @@ export async function requestDocumentsTx(tx: Tx, user: AuthUser, c: Pick<CaseRow
  * Vakanın belgeli farkı: belge mutabakatının ay ay yeniden hesapladığı fark (Z + ÖKC dışı + banka ya da bağımsız kaynak)
  * ile Z raporu toplamının beyanı aştığı tutarın büyüğü. Model tahmini (risk skoru) belgeli fark değildir ve buraya girmez.
  */
-export async function documentedGap(tx: Tx, c: { unitId: number; month: string; monthTo: string | null }) {
+export async function documentedGap(tx: Tx, c: { unitId: number; leaseId: number; month: string; monthTo: string | null }) {
   const to = c.monthTo ?? c.month;
-  const rec = await loadReconciliation(tx as unknown as AnyDb, c.unitId, { from: c.month, to, lastDataDate: addDays(todayIstanbul(), -1) });
+  const rec = await loadReconciliation(tx as unknown as AnyDb, c.unitId, { from: c.month, to, leaseId: c.leaseId, lastDataDate: addDays(todayIstanbul(), -1) });
   const months = rec?.result.months ?? [];
   const reconGap = Math.round(months.reduce((s, m) => s + m.gap, 0) * 100) / 100;
   const zDeclared = months.filter((m) => m.zNet != null && m.declared != null);

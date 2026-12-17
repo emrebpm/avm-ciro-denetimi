@@ -11,7 +11,7 @@ import { latestRun, mallIn, rows } from "@/server/queries/common";
 import { getLegalOverview } from "@/server/queries/legal";
 import { runAndStoreAnalysis } from "@/server/services/analysis";
 import { recalcPeriod } from "@/server/services/accruals";
-import { openCaseTx } from "@/server/services/cases";
+import { CaseScopeError, openCaseTx } from "@/server/services/cases";
 import { AUTO_STEPS, analysisIsStale, type AutoStepKey } from "@/domain/wizard/autopilot";
 import { buildPlan, dataQuality } from "@/domain/wizard/facts";
 import { executiveSummary, portfolioActions, storeName } from "@/domain/wizard/narrative";
@@ -231,23 +231,38 @@ async function vaka(c: Ctx): Promise<Out> {
   const res = await withScope(user.scope, async (tx) => {
     let opened = 0;
     let existing = 0;
+    let skipped = 0;
     const names: string[] = [];
     for (const [unitId, u] of picked) {
       const months = [...u.months].sort();
       const first = months[0];
       const last = months[months.length - 1];
       const note = `AI denetim koşusu #${c.run.id}: kesin bulgu (${months.length === 1 ? formatMonth(first) : `${formatMonth(first)} – ${formatMonth(last)}, ${months.length} ay`}).`;
-      let r = await openCaseTx(tx, user, unitId, first, "risk_skoru", { monthTo: last, note });
-      if (!r.created && first !== last) r = await openCaseTx(tx, user, unitId, last, "risk_skoru", { note });
+      // Dönem sözleşme devrine denk gelirse yalnız son ay için vaka açılır; o da belirlenemiyorsa mağaza atlanır.
+      const tryOpen = async (from: string, to?: string) => {
+        try {
+          return await openCaseTx(tx, user, unitId, from, "risk_skoru", { monthTo: to, note });
+        } catch (e) {
+          if (e instanceof CaseScopeError) return null;
+          throw e;
+        }
+      };
+      let r = await tryOpen(first, last);
+      if ((!r || !r.created) && first !== last) r = await tryOpen(last);
+      if (!r) {
+        skipped++;
+        continue;
+      }
       if (r.created) {
         opened++;
         if (names.length < 5) names.push(`${u.brand} ${u.code}`);
       } else existing++;
     }
-    return { opened, existing, names };
+    return { opened, existing, skipped, names };
   });
   const lines = [L("{n} mağazada {m} mağaza-ay kesin bulgu: {o} vaka açıldı (mağaza başına tek vaka)", { n: units.length, m: monthsTotal, o: res.opened })];
   if (res.existing) lines.push(L("{e} mağazanın bu dönemi kapsayan vakası zaten vardı", { e: res.existing }));
+  if (res.skipped) lines.push(L("{s} mağazada dönem sözleşme devrine denk geldiği için vaka açılmadı; denetçi sözleşme bazında açmalı", { s: res.skipped }));
   if (res.names.length) lines.push(L("Yeni vakalar: {list}", { list: res.names.join(", ") }));
   if (units.length > CASE_LIMIT) lines.push(L("{n} mağaza daha Denetim masasında bekliyor (koşu en çok {k} vaka açar)", { n: units.length - CASE_LIMIT, k: CASE_LIMIT }));
   lines.push(L("Kiracıya belge talebi otomatik gitmez; vakadan siz gönderirsiniz."));

@@ -55,8 +55,9 @@ export function accrualPenalty(r: AccrualBase & PenaltyCols, today = todayIstanb
 }
 
 /** Onaylanan aylık tahakkuklarda cezayı dondurur (sözleşme maddesi sonradan değişse de onaylı tutar sabit kalır). */
-export async function freezePenalties(tx: Tx, ids: number[]) {
-  if (!ids.length) return;
+/** Onay anındaki gecikme cezasını satıra yazar; yazılan cezaların toplamını döndürür. */
+export async function freezePenalties(tx: Tx, ids: number[]): Promise<number> {
+  if (!ids.length) return 0;
   const list = await rows<AccrualBase & PenaltyCols & { id: number }>(
     tx,
     sql`select a.id, a.kind::text, 'taslak' as status, a.period_start::text, a.min_rent::float8, a.turnover_rent::float8, a.payable_rent::float8,
@@ -64,9 +65,12 @@ export async function freezePenalties(tx: Tx, ids: number[]) {
         from accruals a join leases l on l.id = a.lease_id
         where a.kind = 'aylik' and a.id = any(${sql.raw(`array[${ids.map(Number).join(",")}]::int[]`)})`,
   );
+  let total = 0;
   for (const r of list) {
     const p = accrualPenalty(r);
     if (!p || p.amount == null) continue;
     await tx.execute(sql`update accruals set late_days = ${p.daysLate}, late_penalty = ${p.amount} where id = ${r.id}`);
+    total += p.amount;
   }
+  return Math.round(total * 100) / 100;
 }

@@ -15,7 +15,7 @@ import { todayIstanbul } from "@/lib/dates";
 import { parseAmount } from "@/lib/number";
 import { formatMonth, formatTL } from "@/lib/format";
 import { documentedGap, openCaseTx, requestDocumentsTx } from "@/server/services/cases";
-import { auditDifferenceByMonth, reverseAccrual, writeAuditDifference } from "@/server/services/accruals";
+import { AccrualBasisError, auditDifferenceByMonth, reverseAccrual, writeAuditDifference } from "@/server/services/accruals";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
 
@@ -26,7 +26,7 @@ async function guard(fn: () => Promise<ActionState>): Promise<ActionState> {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof UserError) return { error: e.message };
+    if (e instanceof UserError || e instanceof AccrualBasisError) return { error: e.message };
     throw e;
   }
 }
@@ -172,7 +172,7 @@ async function decideCaseImpl(formData: FormData): Promise<ActionState> {
     let doc: Awaited<ReturnType<typeof documentedGap>> | null = null;
     const writes: Awaited<ReturnType<typeof writeAuditDifference>>[] = [];
     if (additionalTurnover > 0) {
-      doc = await documentedGap(tx, { unitId: c.unitId, month: c.month, monthTo });
+      doc = await documentedGap(tx, { unitId: c.unitId, leaseId: c.leaseId, month: c.month, monthTo });
       const limit = doc.gap * 1.05 + 1000;
       const overDoc = additionalTurnover > limit;
       const overHalf = doc.declared > 0 && additionalTurnover > doc.declared * 0.5;

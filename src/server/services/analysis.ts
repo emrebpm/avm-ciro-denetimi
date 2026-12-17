@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as s from "@/db/schema";
-import { addMonths, eachDay, monthStart } from "@/lib/dates";
+import { addMonths, eachDay, monthEnd, monthStart } from "@/lib/dates";
 import { periodDueDate } from "@/domain/periods";
 import { runAnalysis } from "@/domain/analytics/run";
 import { MODEL_VERSION } from "@/domain/forecast/models";
@@ -15,6 +15,7 @@ import { computeStatTests } from "./stat-tests";
 import { reconciliationFindings } from "./reconciliation";
 import { omnichannelFindings } from "./omnichannel";
 import { toIstanbulDateString } from "@/lib/format";
+import { leaseForMonth } from "@/domain/leases";
 import type {
   ActivityRow,
   AnalysisInput,
@@ -79,11 +80,12 @@ export async function loadAnalysisInput(
   for (const t of terms) termsByLease.set(t.leaseId, [...(termsByLease.get(t.leaseId) ?? []), t]);
 
   const unitMap = new Map<number, UnitInfo>();
+  const leasesByUnit = new Map<number, UnitInfo[]>();
   const categoryCpiCode = new Map<string, string>();
   for (const r of unitRows) {
     const leaseTerms = (termsByLease.get(r.leaseId) ?? []).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
     if (r.cpiCode) categoryCpiCode.set(r.categoryCode, r.cpiCode);
-    unitMap.set(r.unitId, {
+    const u: UnitInfo = {
       unitId: r.unitId,
       leaseId: r.leaseId,
       mallId: r.mallId,
@@ -97,16 +99,19 @@ export async function loadAnalysisInput(
       definition: r.definition,
       dueDay: r.dueDay,
       termsFor: (month: string) => {
-        const t = [...leaseTerms].reverse().find((x) => x.validFrom <= month && (!x.validTo || x.validTo >= month)) ?? leaseTerms[0];
+        const t = [...leaseTerms].reverse().find((x) => x.validFrom <= monthEnd(month) && (!x.validTo || x.validTo >= month));
         return t ? { minRent: t.minRentMonthly, tiers: t.tiers } : { minRent: 0, tiers: [{ from: 0, rate: 0 }] };
       },
-    });
+    };
+    leasesByUnit.set(r.unitId, [...(leasesByUnit.get(r.unitId) ?? []), u]);
+    if (u.leaseStart <= opts.lastDataDate || !unitMap.has(r.unitId)) unitMap.set(r.unitId, u);
   }
 
   const d = s.declarations;
   const declRows = await db
     .select({
       unitId: d.unitId,
+      leaseId: d.leaseId,
       type: d.periodType,
       start: d.periodStart,
       end: d.periodEnd,
@@ -140,7 +145,7 @@ export async function loadAnalysisInput(
       m.set(start, { month: start, ...r });
       sales.set(r.unitId, m);
     } else {
-      periods.set(r.unitId, [...(periods.get(r.unitId) ?? []), { type, start, end, net: r.net, gross: r.gross, refunds: r.refunds, discounts: r.discounts, isLate: r.isLate }]);
+      periods.set(r.unitId, [...(periods.get(r.unitId) ?? []), { type, start, end, leaseId: r.leaseId, net: r.net, gross: r.gross, refunds: r.refunds, discounts: r.discounts, isLate: r.isLate }]);
     }
     // Geç beyan, beyanın son gününün düştüğü aya sayılır.
     if (r.isLate) bump(r.unitId, monthStart(periodDueDate(type, start)), "late");
@@ -154,6 +159,7 @@ export async function loadAnalysisInput(
   const evRows = await db
     .select({
       unitId: s.evidence.unitId,
+      tenantId: s.evidence.tenantId,
       kind: s.evidence.kind,
       date: s.evidence.businessDate,
       deviceId: s.evidence.deviceId,
@@ -176,6 +182,7 @@ export async function loadAnalysisInput(
     if (e.kind === "z_raporu") {
       const list = z.get(e.unitId) ?? [];
       list.push({
+        tenantId: e.tenantId,
         date: e.date,
         deviceId: e.deviceId ?? 0,
         zNo: e.zNo ?? 0,
@@ -189,7 +196,7 @@ export async function loadAnalysisInput(
       z.set(e.unitId, list);
     } else {
       const list = pos.get(e.unitId) ?? [];
-      list.push({ date: e.date, deviceId: e.deviceId ?? 0, card: e.card ?? 0, txn: e.txn ?? 0 });
+      list.push({ date: e.date, tenantId: e.tenantId, deviceId: e.deviceId ?? 0, card: e.card ?? 0, txn: e.txn ?? 0 });
       pos.set(e.unitId, list);
     }
   }
@@ -270,6 +277,7 @@ export async function loadAnalysisInput(
     months,
     lastDataDate: opts.lastDataDate,
     units: [...unitMap.values()],
+    leasesByUnit,
     sales,
     periods,
     z,
@@ -304,16 +312,20 @@ export async function runAndStoreAnalysis(
   const extras = await loadRegressionExtras(db, orgId);
   const reg = rollingPanelForecasts(buildPanel(input, extras), input.months);
   input.regression = reg.forecasts;
-  input.external = await loadExternalFindings(db, extras.mallIds, opts);
+  input.external = await loadExternalFindings(db, extras.mallIds, opts, input);
 
   const out = runAnalysis(input);
   out.stats.regresyon = modelSummary(reg);
-  const unit = new Map(input.units.map((u) => [u.unitId, u]));
-  const ref = (unitId: number) => {
-    const u = unit.get(unitId)!;
+  const unit = new Map(input.units.flatMap((u) => {
+    const lease = leaseForMonth(input.leasesByUnit?.get(u.unitId) ?? [u], opts.toMonth, input.sales.get(u.unitId)?.get(opts.toMonth)?.leaseId, opts.lastDataDate);
+    return lease ? [[u.unitId, lease] as const] : [];
+  }));
+  const ref = (unitId: number, month?: string) => {
+    const u = month ? leaseForMonth(input.leasesByUnit?.get(unitId) ?? [], month, input.sales.get(unitId)?.get(month)?.leaseId, input.lastDataDate) : unit.get(unitId);
+    if (!u) throw new Error(`Analiz için sözleşme belirlenemedi: ${unitId} / ${month ?? "—"}`);
     return { mallId: u.mallId, tenantId: u.tenantId, unitId, leaseId: u.leaseId };
   };
-  const tests = await computeStatTests(db, input, out, extras.ayd);
+  const tests = await computeStatTests(db, { ...input, units: [...unit.values()] }, out, extras.ayd);
   const testSummary: Record<string, Record<string, number>> = {};
   for (const t of tests) {
     testSummary[t.code] ??= {};
@@ -321,9 +333,9 @@ export async function runAndStoreAnalysis(
   }
   out.stats.testler = testSummary;
 
-  await insertChunked(db, s.forecastsMonthly, out.monthly.map((m) => ({ runId: run.id, ...ref(m.unitId), ...m })));
-  await insertChunked(db, s.findings, out.findings.map((f) => ({ runId: run.id, ...ref(f.unitId), ...f })));
-  await insertChunked(db, s.riskScores, out.risks.map((r) => ({ runId: run.id, ...ref(r.unitId), ...r })));
+  await insertChunked(db, s.forecastsMonthly, out.monthly.map((m) => ({ runId: run.id, ...ref(m.unitId, m.month), ...m })));
+  await insertChunked(db, s.findings, out.findings.map((f) => ({ runId: run.id, ...ref(f.unitId, f.month), ...f })));
+  await insertChunked(db, s.riskScores, out.risks.map((r) => ({ runId: run.id, ...ref(r.unitId, r.month), ...r })));
   await insertChunked(
     db,
     s.testResults,
@@ -365,10 +377,12 @@ async function loadRegressionExtras(db: AnyDb, orgId: number) {
  * Saha testleri ve belge mutabakatından risk skoruna giren bulgular:
  * R31 gizli müşteride kesin bulgu, R32 tam gün gözlemine göre düşük beyan, R33/R34 belge mutabakatı, R50 omnikanal.
  */
-async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMonth: string; toMonth: string; lastDataDate: string }) {
+async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMonth: string; toMonth: string; lastDataDate: string }, input: AnalysisInput) {
   const out = new Map<number, Map<string, ExternalFinding[]>>();
   if (!mallIds.length) return out;
-  const add = (unitId: number, month: string, f: ExternalFinding) => {
+  const add = (unitId: number, leaseId: number, month: string, f: ExternalFinding) => {
+    const u = leaseForMonth(input.leasesByUnit?.get(unitId) ?? [], month, input.sales.get(unitId)?.get(month)?.leaseId, input.lastDataDate);
+    if (u?.leaseId !== leaseId) return;
     const byMonth = out.get(unitId) ?? new Map<string, ExternalFinding[]>();
     byMonth.set(month, [...(byMonth.get(month) ?? []), f]);
     out.set(unitId, byMonth);
@@ -377,13 +391,13 @@ async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMo
   for (const v of visits) {
     const month = monthStart(v.visitDate);
     for (const f of v.findings.filter((x) => x.certainty === "kesin"))
-      add(v.unitId, month, { ruleCode: "R31", severity: f.severity, gapAmount: f.gap ?? null, message: `Gizli müşteri (${v.visitDate.split("-").reverse().join(".")}): ${f.title}. ${f.message}`, details: { kaynak: "gizli_musteri", ziyaret: v.id, kod: f.code } });
+      add(v.unitId, v.leaseId, month, { ruleCode: "R31", severity: f.severity, gapAmount: f.gap ?? null, message: `Gizli müşteri (${v.visitDate.split("-").reverse().join(".")}): ${f.title}. ${f.message}`, details: { kaynak: "gizli_musteri", ziyaret: v.id, kod: f.code } });
   }
   const obs = await db.select().from(s.salesObservations).where(inArray(s.salesObservations.mallId, mallIds));
   for (const o of obs) {
     const months = (o.result?.months ?? []) as { month: string; declared: number; lower: number; gap: number }[];
     for (const m of months.filter((x) => x.gap > 0))
-      add(o.unitId, m.month, {
+      add(o.unitId, o.leaseId, m.month, {
         ruleCode: "R32",
         severity: Math.min(1, 0.5 + (m.gap / Math.max(1, m.declared)) * 2),
         gapAmount: m.gap,
@@ -392,8 +406,10 @@ async function loadExternalFindings(db: AnyDb, mallIds: number[], opts: { fromMo
       });
   }
   const rec = await reconciliationFindings(db, mallIds, { from: opts.fromMonth, to: opts.toMonth, lastDataDate: opts.lastDataDate });
-  for (const [unitId, byMonth] of rec) for (const [month, list] of byMonth) for (const f of list) add(unitId, month, f);
+  for (const [unitId, leases] of input.leasesByUnit ?? []) for (const lease of leases) {
+    for (const [month, list] of rec.get(lease.leaseId) ?? []) for (const f of list) add(unitId, lease.leaseId, month, f);
+  }
   // R50: omnikanal mutabakatında beyan dışında kalan, sözleşmeye göre ciroya dahil kanal satışı.
-  for (const o of await omnichannelFindings(db, mallIds, opts.fromMonth, opts.toMonth)) add(o.unitId, o.month, o.finding);
+  for (const o of await omnichannelFindings(db, mallIds, opts.fromMonth, opts.toMonth)) add(o.unitId, Number(o.finding.details.sozlesme), o.month, o.finding);
   return out;
 }

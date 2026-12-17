@@ -5,7 +5,8 @@
  * Demo hikâyeleri mevcut senaryoları farklı bir kanıtla doğrular:
  * - Moda Kuzey L-112 (nakit beyan dışı): gizli müşteriye fiş verilmedi; e-Defter 600 hesabı beyandan yüksek; görüşmede nakit düzensiz yatırılıyor.
  * - TeknoNokta L-005 (beyan POS'un altında, Temmuz–Eylül): KDV beyannamesi matrahı beyandan yüksek.
- * - Lezzet Sofrası F-03 (Ekim'de Z eksik): gizli müşteriye bilgi fişi verildi; banka POS ve nakit yatırma Z'yi aşıyor; tam gün gözlemi Ekim'i düşük gösteriyor.
+ * - Lezzet Sofrası F-03 (Ekim'de Z eksik): gizli müşteriye bilgi fişi verildi; tam gün gözlemi Ekim'i düşük gösteriyor. Banka ekstresi
+ *   yalnız Z'si olan günlerde Z ile kıyaslanır: Z'si eksik günlerin tahsilatı ciroya eklenmez (beyan zaten o günleri kapsar).
  * - Görüş Optik L-118: tam gün gözlemi beyanlarla uyumlu (karşılaştırma örneği).
  * - Kahve Durağı DF-02 (franchise; aylık beyan düşük): royalty ve reklam fonundan geri hesaplanan ciro beyandan yüksek.
  * - Minik Adımlar L-215 (hayali iade): 600 − 610 muhasebe cirosu beyandan yüksek; görüşmede iadeyi kasiyer onaylıyor.

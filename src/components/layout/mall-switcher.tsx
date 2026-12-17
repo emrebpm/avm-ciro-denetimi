@@ -52,12 +52,12 @@ export function MallSwitcher({ malls, value, variant = "panel" }: { malls: Mall[
         disabled={pending}
         className={cn(
           "flex items-center gap-1.5 rounded-[6px] text-left disabled:opacity-60",
-          variant === "header" ? "h-8 px-2 text-[14px] font-semibold text-white hover:bg-white/10" : "h-8 w-full border border-line-strong bg-surface-2 px-2 text-[14px] text-ink hover:bg-hover",
+          variant === "header" ? "h-9 rounded-[10px] px-2.5 text-[14px] font-semibold text-ink hover:bg-hover-soft" : "h-8 w-full border border-line-strong bg-surface-2 px-2 text-[14px] text-ink hover:bg-hover",
         )}
       >
         <span className="min-w-0 flex-1 truncate">{current?.name ?? t("Tüm AVM'ler")}</span>
-        {!current ? <span className={cn("num text-[12px] font-normal", variant === "header" ? "text-nav-ink" : "text-ink-3")}>{t("{n} AVM", { n: malls.length })}</span> : null}
-        <ChevronsUpDown className={cn("size-3.5 shrink-0", variant === "header" ? "text-nav-ink" : "text-ink-3")} aria-hidden />
+        {!current ? <span className="num text-[12px] font-normal text-ink-3">{t("{n} AVM", { n: malls.length })}</span> : null}
+        <ChevronsUpDown className="size-3.5 shrink-0 text-ink-3" aria-hidden />
         <span className="sr-only">{t("AVM seçimini değiştir")}</span>
       </button>
       {open ? (

@@ -91,7 +91,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
             <Link href="/magazalar" className="underline">Filtreleri temizle</Link>
           </EmptyState>
         ) : (
-          <TableWrap label="Mağaza listesi" sortable sticky>
+          <TableWrap label="Mağaza listesi" sortable sticky pageSize={25}>
             <Table>
               <THead>
                 <tr>

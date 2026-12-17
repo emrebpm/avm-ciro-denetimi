@@ -14,9 +14,10 @@ const STEPS = ["Verileri toplu yükle", "Tüm testler çalışır", "Bulgu ve va
 /**
  * "AI ile ciro denetimi" paneli: ürünün ana işi tek tıkla başlar, ama finansal göstergelerin önüne geçmez.
  * Gece laciverti düz zemin (degrade ve parıltı yok), petrol yeşili düğme; dört adım sade bir ilerleme şeridi.
- * layout "panel": genel bakışta öncelikli işlerin yanında dar sütun. "wide": veri yokken sayfa genişliğinde kısa şerit.
+ * layout "hero": genel bakışın en üstündeki ana eylem kartı (solda başlık, açıklama ve tek büyük düğme; sağda dört adım).
+ * "panel": dar sütun. "wide": veri yokken sayfa genişliğinde kısa şerit.
  */
-export async function AiAuditBanner({ user, hasData, layout = "wide", className }: { user: AuthUser; hasData: boolean; layout?: "panel" | "wide"; className?: string }) {
+export async function AiAuditBanner({ user, hasData, layout = "wide", className }: { user: AuthUser; hasData: boolean; layout?: "hero" | "panel" | "wide"; className?: string }) {
   const t = await getT();
   const [last] = await withScope(user.scope, (tx) =>
     tx
@@ -28,11 +29,15 @@ export async function AiAuditBanner({ user, hasData, layout = "wide", className 
   );
   const st = last ? (RUN_STATUS[last.status as keyof typeof RUN_STATUS] ?? RUN_STATUS.hata) : null;
   const panel = layout === "panel";
+  const hero = layout === "hero";
 
   const cta = (
     <Link
       href="/sihirbaz/otomatik"
-      className="btn group inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-action bg-action px-4 text-[14px] font-semibold text-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-colors hover:border-action-hover hover:bg-action-hover"
+      className={cn(
+        "btn group inline-flex items-center justify-center gap-2 border border-action bg-action font-semibold text-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-colors hover:border-action-hover hover:bg-action-hover",
+        hero ? "h-11 rounded-[12px] px-5 text-[15px]" : "h-10 rounded-[var(--radius-control)] px-4 text-[14px]",
+      )}
     >
       {hasData ? t("AI ile denetimi başlat") : t("Verileri yükle ve başlat")}
       <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
@@ -60,6 +65,42 @@ export async function AiAuditBanner({ user, hasData, layout = "wide", className 
       ))}
     </ol>
   );
+
+  if (hero)
+    return (
+      <section aria-labelledby="ai-denetim" className={cn("rounded-[var(--radius-card)] bg-hero text-white shadow-[var(--shadow-float)]", className)}>
+        <div className="flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-stretch lg:gap-6">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-nav-accent/15 text-nav-accent">
+                <Bot className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              </span>
+              <h2 id="ai-denetim" className="font-display text-[21px] leading-tight font-bold tracking-[-0.01em] sm:text-[23px]">
+                {t("AI ile ciro denetimi")}
+              </h2>
+            </div>
+            <p className="mt-3 max-w-[60ch] text-[13.5px] leading-relaxed text-nav-ink">
+              {t("Z raporu, POS ve banka ekstresini toplu yükleyin; AI tüm denetim testlerini çalıştırır, bulguları önceliklendirir, raporu ve yazışma taslaklarını onayınıza hazırlar.")}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 lg:mt-auto lg:pt-5">
+              {cta}
+              {lastRun}
+            </div>
+          </div>
+          <ol
+            className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-3 border-t border-white/10 pt-4 text-[13px] text-nav-ink sm:grid-cols-4 lg:w-[220px] lg:grid-cols-1 lg:content-center lg:gap-3.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6"
+            aria-label={t("Dört adım")}
+          >
+            {STEPS.map((s, i) => (
+              <li key={s} className="flex items-center gap-2.5">
+                <span className="num inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-nav-accent/45 text-[11.5px] font-bold text-nav-accent">{i + 1}</span>
+                {t(s)}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    );
 
   return (
     <section aria-labelledby="ai-denetim" className={cn("rounded-[var(--radius-card)] bg-nav text-white shadow-[0_4px_16px_rgba(15,27,51,0.18)]", className)}>

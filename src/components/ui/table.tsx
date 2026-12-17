@@ -6,11 +6,26 @@ import { SortableRegion } from "./sortable-region";
 /**
  * Yatay kaydırılabilir tablo alanı: klavyeyle odaklanır ve ekran okuyucuya adıyla duyurulur (WCAG 2.1.1, 4.1.2).
  * sortable: başlığa tıklayınca sıralama. sticky: uzun listede alan ekran yüksekliğinde kayar, başlık satırı sabit kalır.
+ * pageSize: uzun listede alt çubukta sayfalama (satır sayısı seçilebilir, "Tümü" dahil).
  */
-export function TableWrap({ children, className, label = "Tablo", sortable, sticky }: { children: ReactNode; className?: string; label?: string; sortable?: boolean; sticky?: boolean }) {
-  if (sortable || sticky)
+export function TableWrap({
+  children,
+  className,
+  label = "Tablo",
+  sortable,
+  sticky,
+  pageSize,
+}: {
+  children: ReactNode;
+  className?: string;
+  label?: string;
+  sortable?: boolean;
+  sticky?: boolean;
+  pageSize?: number;
+}) {
+  if (sortable || sticky || pageSize)
     return (
-      <SortableRegion label={label} sticky={sticky} className={className} enabled={!!sortable}>
+      <SortableRegion label={label} sticky={sticky} className={className} enabled={!!sortable} pageSize={pageSize}>
         {children}
       </SortableRegion>
     );
@@ -30,14 +45,15 @@ export function THead({ className, ...props }: ComponentProps<"thead">) {
 }
 
 /*
- * Tablo standardı: dikey çizgi yok, satırlar arasında ince ayraç, üzerine gelince hafif zemin; sayılar sağa yaslı ve
- * eş genişlikli. Yoğunluk (satır yüksekliği) kullanıcının satır aralığı tercihine bağlıdır (--row-py, --head-h).
+ * Tablo standardı: açık tonlu başlık satırı, dikey çizgi yok, satırlar arasında ince ayraç, üzerine gelince hafif zemin,
+ * seçilen satır (toplu işlem kutusu) vurgulu; sayılar sağa yaslı ve eş genişlikli. Yoğunluk (satır yüksekliği)
+ * kullanıcının satır aralığı tercihine bağlıdır (--row-py, --head-h).
  */
 export function TH({ className, numeric, children, ...props }: ComponentProps<"th"> & { numeric?: boolean }) {
   return (
     <th
       scope="col"
-      className={cn("h-[var(--head-h)] border-b border-line px-2.5 text-[12px] font-semibold whitespace-nowrap text-ink-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", numeric && "text-right", className)}
+      className={cn("h-[var(--head-h)] border-b border-line-soft px-2.5 text-[12px] font-semibold whitespace-nowrap text-ink-2 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", numeric && "text-right", className)}
       {...props}
     >
       {tx(children)}

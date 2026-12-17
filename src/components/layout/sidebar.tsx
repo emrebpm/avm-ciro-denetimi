@@ -198,12 +198,12 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                 onClick={() => toggleFold(s.key)}
                 aria-expanded={!isFolded}
                 title={s.hint ? t(s.hint) : undefined}
-                className="group/sec mb-1 flex w-full items-center justify-between rounded-[6px] px-2 py-1 text-left text-[11.5px] font-semibold tracking-[0.01em] text-nav-muted hover:bg-white/[0.05] hover:text-white"
+                className="group/sec mb-1 flex w-full items-center justify-between rounded-[8px] px-2.5 py-1 text-left text-[11.5px] font-semibold tracking-[0.01em] text-ink-4 hover:bg-hover-soft hover:text-ink-2"
               >
                 <span className="flex items-center gap-1.5">
                   {s.key === "__sik" ? <Star className="size-3 fill-current" aria-hidden /> : null}
                   {s.step ? (
-                    <span aria-hidden className="num flex size-[18px] items-center justify-center rounded-[5px] border border-nav-accent/40 bg-nav-accent/10 text-[10.5px] leading-none font-bold text-nav-accent">
+                    <span aria-hidden className="num flex size-[18px] items-center justify-center rounded-[5px] border border-brand-200 bg-brand-50 text-[10.5px] leading-none font-bold text-brand-600">
                       {s.step}
                     </span>
                   ) : null}
@@ -214,11 +214,11 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
               </button>
             ) : s.title && rail && gi > 0 ? (
               s.step ? (
-                <div aria-hidden title={t(s.title)} className="num mx-auto mt-3 mb-1 flex size-[18px] items-center justify-center rounded-[5px] border border-nav-accent/40 bg-nav-accent/10 text-[10.5px] leading-none font-bold text-nav-accent">
+                <div aria-hidden title={t(s.title)} className="num mx-auto mt-3 mb-1 flex size-[18px] items-center justify-center rounded-[5px] border border-brand-200 bg-brand-50 text-[10.5px] leading-none font-bold text-brand-600">
                   {s.step}
                 </div>
               ) : (
-                <div aria-hidden className="mx-1.5 my-2 h-px bg-nav-line" />
+                <div aria-hidden className="mx-1.5 my-2 h-px bg-line" />
               )
             ) : null}
             {items.length ? (
@@ -239,17 +239,16 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                         onBlur={() => setTip(null)}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "relative flex h-[34px] items-center gap-2.5 rounded-[8px] text-[13.5px] transition-colors duration-100",
+                          "relative flex h-9 items-center gap-2.5 rounded-[10px] text-[13.5px] transition-colors duration-100",
                           rail ? "justify-center" : "px-2.5",
                           !rail && pinnable && "group-focus-within/item:pr-8 group-hover/item:pr-8",
-                          active ? "bg-nav-accent/[0.14] font-semibold text-white" : "text-nav-ink hover:bg-white/[0.06] hover:text-white",
+                          active ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-2 hover:bg-hover-soft hover:text-ink",
                         )}
                       >
-                        {active ? <span aria-hidden className={cn("absolute top-2 bottom-2 w-[3px] rounded-full bg-nav-accent", rail ? "-left-2" : "-left-3")} /> : null}
-                        <Icon className={cn("size-4 shrink-0", active ? "text-nav-accent" : "text-nav-muted group-hover/item:text-white")} strokeWidth={1.75} aria-hidden />
+                        <Icon className={cn("size-[17px] shrink-0", active ? "text-brand-600" : "text-ink-4 group-hover/item:text-ink-2")} strokeWidth={1.75} aria-hidden />
                         {rail ? <span className="sr-only">{label}</span> : <span className="flex-1 truncate">{label}</span>}
-                        {!rail && it.tag ? <span className="rounded-[4px] bg-nav-accent px-1 text-[10.5px] leading-4 font-bold tracking-wide text-nav">{it.tag}</span> : null}
-                        {!rail && it.badge ? <span className="num rounded-[5px] bg-white/10 px-1.5 text-[12px] font-semibold text-white">{it.badge}</span> : null}
+                        {!rail && it.tag ? <span className="rounded-[4px] bg-action px-1 text-[10.5px] leading-4 font-bold tracking-wide text-white">{it.tag}</span> : null}
+                        {!rail && it.badge ? <span className="num rounded-[5px] bg-hover px-1.5 text-[12px] font-semibold text-ink-2">{it.badge}</span> : null}
                       </Link>
                       {!rail && pinnable ? (
                         <button
@@ -260,8 +259,8 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                           aria-label={fav ? t("Sık kullanılanlardan çıkar") : t("Sık kullanılanlara ekle")}
                           title={fav ? t("Sık kullanılanlardan çıkar") : t("Sık kullanılanlara ekle")}
                           className={cn(
-                            "absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-nav-muted opacity-0 group-hover/item:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100",
-                            fav && "text-nav-accent",
+                            "absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-ink-4 opacity-0 group-hover/item:opacity-100 hover:bg-hover hover:text-ink-2 focus-visible:opacity-100",
+                            fav && "text-brand-600",
                           )}
                         >
                           <Star className={cn("size-3.5", fav && "fill-current")} aria-hidden />
@@ -276,7 +275,7 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
         );
       })}
       {rail && tip ? (
-        <div role="tooltip" style={{ top: tip.top }} className="pointer-events-none fixed left-[68px] z-50 -translate-y-1/2 animate-fade rounded-[6px] bg-nav px-2 py-1 text-[12px] font-medium whitespace-nowrap text-white shadow-[var(--shadow-pop)]">
+        <div role="tooltip" style={{ top: tip.top }} className="pointer-events-none fixed left-[96px] z-50 -translate-y-1/2 animate-fade rounded-[6px] bg-nav px-2 py-1 text-[12px] font-medium whitespace-nowrap text-white shadow-[var(--shadow-pop)]">
           {tip.label}
         </div>
       ) : null}
@@ -288,10 +287,10 @@ function SidebarFooter({ user, rail = false, onToggle }: { user: ShellUser; rail
   const t = useT();
   const demoTitle = `${t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}${user.demoDate ? ` · ${t("Demo tarihi")} ${user.demoDate}` : ""}`;
   return (
-    <div className="border-t border-nav-line">
+    <div className="border-t border-line-soft">
       {!rail ? (
-        <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-[12px] whitespace-nowrap text-nav-muted">
-          <a href={BPM.site} className="hover:text-white hover:underline">
+        <div className="flex items-center justify-between gap-2 px-5 py-2.5 text-[12px] whitespace-nowrap text-ink-3">
+          <a href={BPM.site} className="hover:text-ink hover:underline">
             BPM Türkiye
           </a>
           {user.demo ? <span title={demoTitle}>{t("Demo ortamı")}</span> : null}
@@ -303,13 +302,13 @@ function SidebarFooter({ user, rail = false, onToggle }: { user: ShellUser; rail
           onClick={onToggle}
           title={`${rail ? t("Menüyü genişlet") : t("Menüyü daralt")} ([)`}
           aria-label={rail ? t("Menüyü genişlet") : t("Menüyü daralt")}
-          className={cn("flex h-10 w-full items-center gap-2 text-[12.5px] text-nav-muted hover:bg-white/[0.05] hover:text-white", rail ? "justify-center" : "border-t border-nav-line px-4")}
+          className={cn("flex h-10 w-full items-center gap-2 text-[12.5px] text-ink-3 hover:bg-hover-soft hover:text-ink", rail ? "justify-center" : "border-t border-line-soft px-5")}
         >
           {rail ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
           {!rail ? (
             <>
               <span className="flex-1 text-left">{t("Menüyü daralt")}</span>
-              <kbd className="rounded-[4px] border border-white/20 px-1 font-sans text-[11px]">[</kbd>
+              <kbd className="rounded-[4px] border border-line-strong px-1 font-sans text-[11px]">[</kbd>
             </>
           ) : null}
         </button>
@@ -318,20 +317,41 @@ function SidebarFooter({ user, rail = false, onToggle }: { user: ShellUser; rail
   );
 }
 
-/** Masaüstü kenar menüsü: üst çubuğun altında, sabit. Geniş, dar (yalnız simge) ya da gizli; tercih hatırlanır. */
-export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
+/** BPM logosu: temaya göre lacivert ya da açık renk (globals.css .brand-logo). */
+function BrandLogo({ className }: { className?: string }) {
+  return <span role="img" aria-label="BPM Türkiye" className={cn("brand-logo shrink-0", className)} />;
+}
+
+/**
+ * Masaüstü kenar menüsü: zeminden ayrı, yapışkan beyaz kart (logo, menü, alt bilgi). Geniş, dar (yalnız simge) ya da
+ * gizli; tercih hatırlanır.
+ */
+export function Sidebar(props: { sections: NavSection[]; user: ShellUser; productLabel: string }) {
   const { sidebar, toggleNarrow } = useShell();
+  const t = useT();
   if (sidebar === "gizli") return null;
   const rail = sidebar === "dar";
   return (
-    <aside className={cn("hidden shrink-0 bg-nav xl:block", rail ? "w-[60px]" : "w-[240px]")}>
-      {/* z-[25]: daraltılmış menünün ipucu sayfadaki sabit tablo başlıklarının üstünde kalsın (üst çubuk z-30). */}
-      <div className="sticky top-14 z-[25] flex h-[calc(100vh-56px)] flex-col">
-        <div className={cn("nav-scroll flex-1 overflow-y-auto py-4", rail ? "px-2" : "px-3")}>
-          <NavList sections={props.sections} rail={rail} pinnable />
-        </div>
-        <SidebarFooter user={props.user} rail={rail} onToggle={toggleNarrow} />
+    <aside
+      className={cn(
+        // z-[25]: daraltılmış menünün ipucu sayfadaki sabit tablo başlıklarının üstünde kalsın (üst çubuk z-30).
+        "sticky top-5 z-[25] my-5 hidden h-[calc(100vh-40px)] shrink-0 flex-col overflow-hidden rounded-[var(--radius-shell)] bg-surface shadow-[var(--shadow-float)] xl:flex",
+        rail ? "w-[64px]" : "w-[240px]",
+      )}
+    >
+      <Link href="/" title={t(props.productLabel)} className={cn("flex h-16 shrink-0 items-center gap-2.5 border-b border-line-soft whitespace-nowrap", rail ? "justify-center px-2" : "px-5")}>
+        <BrandLogo className={rail ? "h-[17px]" : "h-[21px]"} />
+        {!rail ? (
+          <>
+            <span aria-hidden className="h-5 w-px bg-line-strong" />
+            <span className="font-display text-[14.5px] font-bold tracking-[-0.01em] text-ink">{t(props.productLabel)}</span>
+          </>
+        ) : null}
+      </Link>
+      <div className={cn("nav-scroll flex-1 overflow-y-auto py-4", rail ? "px-2" : "px-3")}>
+        <NavList sections={props.sections} rail={rail} pinnable />
       </div>
+      <SidebarFooter user={props.user} rail={rail} onToggle={toggleNarrow} />
     </aside>
   );
 }
@@ -374,8 +394,10 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
 
   return (
     <>
-      <header data-topbar className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-nav-line bg-nav px-3 text-white sm:px-4">
-        <button type="button" onClick={() => setDrawer(true)} className="flex size-9 items-center justify-center rounded-[8px] border border-white/15 text-nav-ink hover:border-white/35 hover:text-white xl:hidden" aria-label={t("Menüyü aç")}>
+      {/* Üst çubuk zeminden ayrı beyaz bir kart; kayan içerik üstteki zemin şeridinin altından geçer. */}
+      <div data-topbar className="sticky top-0 z-30 bg-canvas px-3 pt-3 sm:px-5 sm:pt-4 xl:px-0 xl:pt-5">
+      <header className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 rounded-[16px] bg-surface px-2.5 text-ink shadow-[var(--shadow-float)] sm:gap-3 sm:px-3">
+        <button type="button" onClick={() => setDrawer(true)} className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-line text-ink-2 hover:border-line-strong hover:bg-hover-soft xl:hidden" aria-label={t("Menüyü aç")}>
           <Menu className="size-4" strokeWidth={2} aria-hidden />
         </button>
         <button
@@ -384,17 +406,17 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           aria-pressed={shell.sidebar !== "gizli"}
           aria-label={shell.sidebar === "gizli" ? t("Menüyü göster") : t("Menüyü gizle")}
           title={shell.sidebar === "gizli" ? t("Menüyü göster") : t("Menüyü gizle")}
-          className="hidden size-9 items-center justify-center rounded-[8px] text-nav-ink hover:bg-white/10 hover:text-white xl:flex"
+          className="hidden size-9 shrink-0 items-center justify-center rounded-[10px] text-ink-3 hover:bg-hover-soft hover:text-ink xl:flex"
         >
-          <Menu className="size-[18px]" strokeWidth={2} aria-hidden />
+          {shell.sidebar === "gizli" ? <PanelLeftOpen className="size-[18px]" strokeWidth={1.75} aria-hidden /> : <PanelLeftClose className="size-[18px]" strokeWidth={1.75} aria-hidden />}
         </button>
-        <Link href="/" className="flex shrink-0 items-center gap-2.5 font-semibold whitespace-nowrap hover:text-nav-ink">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/bpm-logo-white.png" alt="BPM Türkiye" width={47} height={20} className="h-[22px] w-auto" />
-          <span aria-hidden className="hidden h-5 w-px bg-white/25 sm:inline" />
-          <span className="hidden font-display text-[15px] font-bold tracking-[-0.01em] sm:inline">{t(props.productLabel)}</span>
+        {/* Logo masaüstünde kenar menüsünün başında; menü gizliyse ya da çekmece düzenindeyse burada. */}
+        <Link href="/" className={cn("flex shrink-0 items-center gap-2.5 whitespace-nowrap", shell.sidebar !== "gizli" && "xl:hidden")}>
+          <BrandLogo className="h-5" />
+          <span aria-hidden className="hidden h-5 w-px bg-line-strong sm:inline" />
+          <span className="hidden font-display text-[15px] font-bold tracking-[-0.01em] text-ink sm:inline">{t(props.productLabel)}</span>
         </Link>
-        <span aria-hidden className="hidden text-white/25 md:inline">/</span>
+        <span aria-hidden className={cn("hidden text-line-strong md:inline", shell.sidebar !== "gizli" && "xl:hidden")}>/</span>
         <div className="hidden min-w-0 md:block" data-tour="kapsam">
           {props.scope}
         </div>
@@ -404,7 +426,7 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
             href="/sihirbaz/otomatik"
             data-tour="ai"
             title={t("Verileri yükleyin; AI tüm denetim testlerini çalıştırıp sonuca ulaşsın")}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-action bg-action px-3 text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] hover:border-action-hover hover:bg-action-hover"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] border border-brand-200 bg-brand-50 px-3 text-[13px] font-semibold text-brand-700 transition-colors hover:border-brand-500 hover:bg-brand-100"
           >
             <Bot className="size-4" strokeWidth={2} aria-hidden />
             <span className="hidden lg:inline">{t("AI ile denetim")}</span>
@@ -415,41 +437,41 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           type="button"
           onClick={() => setPalette(true)}
           data-tour="arama"
-          className="flex h-9 items-center gap-2 rounded-[8px] border border-white/10 bg-white/[0.06] px-2.5 text-[13px] text-nav-ink hover:border-white/25 hover:bg-white/10 sm:w-64"
+          className="flex h-9 shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-2.5 text-[13px] text-ink-3 hover:border-line-strong hover:bg-hover-soft hover:text-ink-2 sm:w-64"
         >
           <Search className="size-4" strokeWidth={2} aria-hidden />
           <span className="hidden flex-1 text-left sm:inline">{t("Ara veya sayfaya git")}</span>
-          <kbd className="hidden rounded-[4px] border border-white/15 px-1 font-sans text-[11px] text-nav-muted sm:inline">Ctrl K</kbd>
+          <kbd className="hidden rounded-[4px] border border-line-strong px-1 font-sans text-[11px] text-ink-4 sm:inline">Ctrl K</kbd>
           <span className="sr-only sm:hidden">{t("Ara")}</span>
         </button>
         <InboxButton />
         <UserMenu user={props.user} />
       </header>
+      </div>
 
       {drawer ? (
         <div className="fixed inset-0 z-50 xl:hidden" role="dialog" aria-modal="true" aria-label={t("Menü")}>
           <button type="button" className="absolute inset-0 bg-[#0a111f]/50" onClick={() => setDrawer(false)} aria-label={t("Menüyü kapat")} />
-          <div className="absolute inset-y-0 left-0 flex w-[296px] max-w-[85vw] flex-col bg-nav text-white shadow-[var(--shadow-pop)]">
-            <div className="flex h-14 items-center justify-between border-b border-nav-line px-4">
+          <div className="absolute inset-y-0 left-0 flex w-[296px] max-w-[85vw] flex-col rounded-r-[var(--radius-shell)] bg-surface text-ink shadow-[var(--shadow-pop)]">
+            <div className="flex h-16 items-center justify-between border-b border-line-soft px-4">
               <span className="flex items-center gap-2.5 text-[14px] font-semibold">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/bpm-logo-white.png" alt="BPM Türkiye" width={47} height={20} className="h-5 w-auto" />
-                <span aria-hidden className="h-4 w-px bg-white/25" />
-                <span className="font-display">{t(props.productLabel)}</span>
+                <BrandLogo className="h-5" />
+                <span aria-hidden className="h-4 w-px bg-line-strong" />
+                <span className="font-display font-bold">{t(props.productLabel)}</span>
               </span>
-              <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[8px] text-nav-ink hover:bg-white/10 hover:text-white" aria-label={t("Menüyü kapat")}>
+              <button type="button" onClick={() => setDrawer(false)} className="flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-hover-soft hover:text-ink" aria-label={t("Menüyü kapat")}>
                 <X className="size-4" aria-hidden />
               </button>
             </div>
-            <div className="border-b border-nav-line px-3 py-3">
-              <div className="rounded-[10px] bg-surface px-2.5 py-2 text-ink">{props.drawerScope}</div>
+            <div className="border-b border-line-soft px-3 py-3">
+              <div className="rounded-[10px] border border-line bg-surface-2 px-2.5 py-2 text-ink">{props.drawerScope}</div>
             </div>
             <div className="nav-scroll flex-1 overflow-y-auto px-3 py-3">
               <NavList sections={props.sections} onNavigate={() => setDrawer(false)} />
             </div>
-            <div className="border-t border-nav-line px-4 py-2.5 text-[13px]">
+            <div className="border-t border-line-soft px-5 py-2.5 text-[13px]">
               <p className="font-semibold">{props.user.name}</p>
-              <p className="text-[12px] text-nav-muted">{t(props.user.role)}</p>
+              <p className="text-[12px] text-ink-3">{t(props.user.role)}</p>
             </div>
             <SidebarFooter user={props.user} />
           </div>

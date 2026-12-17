@@ -154,22 +154,26 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <ShellStateProvider initialSidebar={sidebarMode}>
-    <div className="min-h-screen bg-canvas">
-      <a
-        href="#icerik"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-[6px] focus:border focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-brand-500 focus:shadow-[var(--shadow-pop)]"
-      >
-        <Tx>Ana içeriğe geç</Tx>
-      </a>
-      <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
-      {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
-      <div className="flex">
-        <Sidebar sections={sections} user={shellUser} />
-        <main id="icerik" tabIndex={-1} className="min-w-0 flex-1 px-4 pt-5 pb-12 outline-none sm:px-6 sm:pt-6 lg:px-8 lg:pt-7">
-          <div className="mx-auto w-full max-w-[1280px]">{children}</div>
-        </main>
+      {/*
+       * Yüzen kart düzeni: buz grisi zemin üstünde ayrı kartlar. Masaüstünde (xl) solda yapışkan beyaz kenar menüsü,
+       * sağda üst çubuk ve içerik; daha dar ekranda menü çekmeceye döner, üst çubuk yine ayrı bir kart olarak kalır.
+       */}
+      <div data-shell className="min-h-screen bg-canvas xl:flex xl:items-start xl:gap-5 xl:px-5">
+        <a
+          href="#icerik"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-[6px] focus:border focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-brand-500 focus:shadow-[var(--shadow-pop)]"
+        >
+          <Tx>Ana içeriğe geç</Tx>
+        </a>
+        <Sidebar sections={sections} user={shellUser} productLabel={productLabel} />
+        <div className="min-w-0 flex-1">
+          <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
+          {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
+          <main id="icerik" tabIndex={-1} className="min-w-0 px-3 pt-5 pb-12 outline-none sm:px-5 sm:pt-6 xl:px-0">
+            <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+          </main>
+        </div>
       </div>
-    </div>
     </ShellStateProvider>
   );
 }

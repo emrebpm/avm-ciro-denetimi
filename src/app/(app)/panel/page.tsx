@@ -11,7 +11,7 @@ import { RiskBadge } from "@/components/ui/badge";
 import { RiskMeter } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
-import { TrendChart } from "@/components/charts/trend-chart";
+import { MonthBars } from "@/components/charts/month-bars";
 import { BarList } from "@/components/charts/bar-list";
 import { RiskDistribution, type RiskPart } from "@/components/charts/risk-distribution";
 import { Sparkline } from "@/components/charts/sparkline";
@@ -54,7 +54,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
     return (
       <>
         <PageHeader title="Genel bakış" description="Veriler yüklendikçe göstergeler, risk puanları ve beyan takibi burada dolar." />
-        {can(user.role, "sihirbaz.kullan") ? <AiAuditBanner user={user} hasData={false} className="mb-5" /> : null}
+        {can(user.role, "sihirbaz.kullan") ? <AiAuditBanner user={user} hasData={false} layout="hero" className="mb-5" /> : null}
         <div className="max-w-3xl">
           <GettingStarted state={state} canImport={can(user.role, "sozlesme.yonet")} canUsers={can(user.role, "kullanici.yonet")} />
         </div>
@@ -98,6 +98,11 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
     href: `/denetim?${new URLSearchParams({ ay: d.month, duzey: l.key }).toString()}`,
   }));
 
+  // Yüzen kart düzeni: geniş ekranda ana sütun + sağda dar iş sütunu. Daha dar ekranda iki sarmalayıcı "contents" olur,
+  // kartlar tek ızgarada order sınıflarıyla şu sırayla dizilir: AI, göstergeler, öncelikli işler, denetim durumu, grafik,
+  // kesin bulgular, öncelikli mağazalar, m², vaka hareketleri, Z gelmeyenler (lg'de bazıları yan yana).
+  const showCertain = canAudit && d.certainQueue.length > 0;
+  const showZ = canAudit && d.zMissing.length > 0;
   return (
     <>
       <PageHeader
@@ -115,7 +120,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           <>
             <LinkButton href="/raporlar" variant="secondary">Dönem raporları</LinkButton>
             {canAudit ? (
-              <LinkButton href="/denetim" variant="primary">
+              <LinkButton href="/denetim" variant={showAi ? "secondary" : "primary"}>
                 {t("Denetim masası")} <ArrowRight aria-hidden />
               </LinkButton>
             ) : null}
@@ -123,166 +128,108 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
         }
       />
 
-      {/* 1. Ana göstergeler: net ciro ekranın odağı, diğer üçü destekleyici kartlar. */}
-      <section aria-label={t("Ana göstergeler")} className="grid gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] xl:gap-5">
-        <div className="@container flex min-w-0 flex-col rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:col-span-3 sm:p-5 xl:col-span-1 xl:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <p className="flex items-center gap-1 text-[13px] font-medium text-ink-3">
-              {t("{m} net ciro", { m: formatMonth(d.month) })}
-              {d.kpi.monthYoy != null ? (
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
+        {/* Ana sütun */}
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          {showAi ? <AiAuditBanner user={user} hasData layout="hero" className="order-1 lg:col-span-2" /> : null}
+
+          {/* Ana göstergeler: net ciro ekranın odağı, diğer üçü destekleyici kartlar. */}
+          <section aria-label={t("Ana göstergeler")} className="order-2 grid gap-4 sm:grid-cols-3 sm:gap-5 lg:col-span-2 min-[1600px]:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
+            <div className="@container flex min-w-0 flex-col rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:col-span-3 sm:p-5 xl:p-6 min-[1600px]:col-span-1">
+              <div className="flex items-start justify-between gap-3">
+                <p className="flex items-center gap-1 text-[13px] font-medium text-ink-3">
+                  {t("{m} net ciro", { m: formatMonth(d.month) })}
+                  {d.kpi.monthYoy != null ? (
+                    <HowCalc
+                      topic="yillik_degisim"
+                      rows={[
+                        { label: "Bu dönem", value: formatTL(d.kpi.monthNet) },
+                        { label: "Geçen yılın aynı ayı", value: formatTL(prevNet) },
+                        { label: "Değişim", value: formatPercent(d.kpi.monthYoy, 1, true), strong: true },
+                      ]}
+                    />
+                  ) : null}
+                </p>
+                <span aria-hidden className="-mt-1 -mr-1 inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
+                  <Wallet className="size-[18px]" strokeWidth={1.75} />
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-end gap-x-8 gap-y-3 min-[1600px]:flex-col min-[1600px]:items-stretch">
+                <div>
+                  <p className="kpi-value text-[34px] leading-[1.05] font-bold text-ink @[260px]:text-[40px]">{formatTLCompact(d.kpi.monthNet)}</p>
+                  <p className="mt-2 text-[12.5px] leading-snug text-ink-3">
+                    {d.kpi.monthYoy != null ? (
+                      <span className={`num mr-1.5 inline-flex items-center rounded-[5px] px-1.5 py-px text-[12px] font-semibold ${d.kpi.monthYoy >= 0 ? "bg-good-bg text-good" : "bg-critical-bg text-critical"}`}>
+                        {d.kpi.monthYoy >= 0 ? "▲" : "▼"} {formatPercent(d.kpi.monthYoy, 1, true)}
+                      </span>
+                    ) : null}
+                    {t("geçen yılın aynı ayına göre")}
+                    {prevNet != null ? <span className="num whitespace-nowrap"> ({formatTLCompact(prevNet)})</span> : null}
+                  </p>
+                </div>
+                <div className="min-w-[180px] flex-1 sm:ml-auto sm:max-w-[420px] min-[1600px]:mt-auto min-[1600px]:ml-0 min-[1600px]:max-w-none">
+                  <Sparkline
+                    label={t("{y} ve {ly} aylık net ciro eğilimi", { y: year, ly: lastYear })}
+                    current={d.trend.map((p) => (p.current == null ? null : Number(p.current)))}
+                    previous={d.trend.map((p) => (p.previous == null ? null : Number(p.previous)))}
+                  />
+                  <p className="mt-1.5 flex items-center gap-3 text-[11.5px] text-ink-3">
+                    <span className="flex items-center gap-1.5">
+                      <span aria-hidden className="h-[2px] w-3 rounded-full bg-[var(--chart-1)]" />
+                      {year}
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span aria-hidden className="w-3 border-t-[1.5px] border-dashed border-[var(--chart-2)]" />
+                      {lastYear}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+            <Stat
+              label={t("{m} aylık beyanları", { m: formatMonth(d.month) })}
+              value={`${d.kpi.declared} / ${d.kpi.expected}`}
+              icon={<FileCheck2 />}
+              hint={t("{a} eksik · {b} geç · son gün sözleşmeye göre (genel {d})", { a: d.kpi.expected - d.kpi.declared, b: d.kpi.late, d: formatDate(d.kpi.dueDate) })}
+            />
+            <Stat label="Z raporu olan ciro payı" value={formatPercent(d.kpi.evidence.zShare)} icon={<ReceiptText />} hint={<EvidenceSplit e={d.kpi.evidence} t={t} />} />
+            <Stat
+              label="Zamanında beyan oranı"
+              value={formatPercent(d.kpi.onTimeShare)}
+              icon={<Clock3 />}
+              explain={
                 <HowCalc
-                  topic="yillik_degisim"
+                  topic="zamaninda_beyan"
                   rows={[
-                    { label: "Bu dönem", value: formatTL(d.kpi.monthNet) },
-                    { label: "Geçen yılın aynı ayı", value: formatTL(prevNet) },
-                    { label: "Değişim", value: formatPercent(d.kpi.monthYoy, 1, true), strong: true },
+                    { label: "Zamanında verilen", value: String(d.kpi.onTime) },
+                    { label: "Beklenen beyan", value: String(d.kpi.expected) },
+                    { label: "Oran", value: formatPercent(d.kpi.onTimeShare), strong: true },
                   ]}
                 />
-              ) : null}
-            </p>
-            <span aria-hidden className="-mt-1 -mr-1 inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
-              <Wallet className="size-[18px]" strokeWidth={1.75} />
-            </span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-end gap-x-6 gap-y-3 xl:flex-col xl:items-stretch">
-            <div>
-              <p className="kpi-value text-[34px] leading-[1.05] font-bold text-ink @[260px]:text-[40px]">{formatTLCompact(d.kpi.monthNet)}</p>
-              <p className="mt-2 text-[12.5px] leading-snug text-ink-3">
-                {d.kpi.monthYoy != null ? (
-                  <span className={`num mr-1.5 inline-flex items-center rounded-[5px] px-1.5 py-px text-[12px] font-semibold ${d.kpi.monthYoy >= 0 ? "bg-good-bg text-good" : "bg-critical-bg text-critical"}`}>
-                    {d.kpi.monthYoy >= 0 ? "▲" : "▼"} {formatPercent(d.kpi.monthYoy, 1, true)}
-                  </span>
-                ) : null}
-                {t("geçen yılın aynı ayına göre")}
-                {prevNet != null ? <span className="num whitespace-nowrap"> ({formatTLCompact(prevNet)})</span> : null}
-              </p>
-            </div>
-            <div className="min-w-[180px] flex-1 xl:mt-auto">
-              <Sparkline
+              }
+              // Hedefin 1 puan altına kadar amber, daha aşağısı kırmızı (W19).
+              tone={d.kpi.onTimeShare == null || d.kpi.onTimeShare >= 0.95 ? undefined : d.kpi.onTimeShare >= 0.94 ? "warn" : "alarm"}
+              hint={<OnTimeTarget share={d.kpi.onTimeShare} onTime={d.kpi.onTime} expected={d.kpi.expected} t={t} />}
+            />
+          </section>
+
+          <Card className="order-5 lg:col-span-2">
+            <CardHeader title="Aylık net ciro" description={`${year} · ${t("KDV hariç, tüm mağazalar")} · ${t("{m} vurgulu", { m: formatMonth(d.month) })}`} />
+            <CardBody>
+              <MonthBars
+                data={d.trend.map((p) => ({ x: p.x, xLabel: p.xLabel, current: p.current == null ? null : Number(p.current), previous: p.previous == null ? null : Number(p.previous) }))}
+                selected={d.month.slice(0, 4) === year ? Number(d.month.slice(5, 7)) - 1 : null}
+                currentLabel={year}
+                previousLabel={t("{y} aynı ay", { y: lastYear })}
                 label={t("{y} ve {ly} aylık net ciro eğilimi", { y: year, ly: lastYear })}
-                current={d.trend.map((p) => (p.current == null ? null : Number(p.current)))}
-                previous={d.trend.map((p) => (p.previous == null ? null : Number(p.previous)))}
+                height={270}
               />
-              <p className="mt-1.5 flex items-center gap-3 text-[11.5px] text-ink-3">
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="h-[2px] w-3 rounded-full bg-[var(--chart-1)]" />
-                  {year}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="w-3 border-t-[1.5px] border-dashed border-[var(--chart-2)]" />
-                  {lastYear}
-                </span>
-              </p>
-            </div>
-          </div>
-        </div>
-        <Stat
-          label={t("{m} aylık beyanları", { m: formatMonth(d.month) })}
-          value={`${d.kpi.declared} / ${d.kpi.expected}`}
-          icon={<FileCheck2 />}
-          hint={t("{a} eksik · {b} geç · son gün sözleşmeye göre (genel {d})", { a: d.kpi.expected - d.kpi.declared, b: d.kpi.late, d: formatDate(d.kpi.dueDate) })}
-        />
-        <Stat label="Z raporu olan ciro payı" value={formatPercent(d.kpi.evidence.zShare)} icon={<ReceiptText />} hint={<EvidenceSplit e={d.kpi.evidence} t={t} />} />
-        <Stat
-          label="Zamanında beyan oranı"
-          value={formatPercent(d.kpi.onTimeShare)}
-          icon={<Clock3 />}
-          explain={
-            <HowCalc
-              topic="zamaninda_beyan"
-              rows={[
-                { label: "Zamanında verilen", value: String(d.kpi.onTime) },
-                { label: "Beklenen beyan", value: String(d.kpi.expected) },
-                { label: "Oran", value: formatPercent(d.kpi.onTimeShare), strong: true },
-              ]}
-            />
-          }
-          // Hedefin 1 puan altına kadar amber, daha aşağısı kırmızı (W19).
-          tone={d.kpi.onTimeShare == null || d.kpi.onTimeShare >= 0.95 ? undefined : d.kpi.onTimeShare >= 0.94 ? "warn" : "alarm"}
-          hint={<OnTimeTarget share={d.kpi.onTimeShare} onTime={d.kpi.onTime} expected={d.kpi.expected} t={t} />}
-        />
-      </section>
+            </CardBody>
+          </Card>
 
-      {/* 2. Öncelikli işler ve AI ile denetim: yönetimin müdahale edeceği işler göstergelerin hemen altında. */}
-      {todo.length || showAi ? (
-        <div className={`mt-5 grid items-stretch gap-5 ${todo.length && showAi ? "xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" : ""}`}>
-          {todo.length ? (
-            <Card>
-              <CardHeader title="Öncelikli işler" description="Bekleyen işler, en acil olan üstte; satıra tıklayınca ilgili listeye gider" />
-              <ul className="divide-y divide-line-soft">
-                {todo.map((x) => (
-                  <li key={x.key}>
-                    <Link href={x.href} className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-hover-soft sm:px-5">
-                      <span className={`kpi-value flex h-11 min-w-11 shrink-0 items-center justify-center rounded-[10px] px-2 text-[18px] font-bold ${x.alarm ? "bg-critical-bg text-critical" : "bg-hover text-ink"}`}>{x.n}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[14px] leading-snug font-semibold text-ink">{x.label}</span>
-                        {x.amount ? (
-                          <span className="mt-0.5 block text-[12.5px] text-ink-3">
-                            <span className="num font-semibold text-ink-2">{formatTL(x.amount)}</span> {x.amountLabel}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="hidden shrink-0 items-center gap-1 text-[13px] font-semibold text-brand-600 group-hover:text-brand-700 sm:inline-flex">
-                        {t(x.cta)}
-                        <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                      </span>
-                      <ChevronRight className="size-4 shrink-0 text-ink-4 sm:hidden" aria-hidden />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-          {showAi ? <AiAuditBanner user={user} hasData layout={todo.length ? "panel" : "wide"} /> : null}
-        </div>
-      ) : null}
-
-      {/* 3. Analitik: ciro eğilimi, denetim durumu ve risk dağılımı. */}
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader title="Aylık net ciro" description={`${year} / ${lastYear} · ${t("KDV hariç, tüm mağazalar")}`} />
-          <CardBody>
-            <TrendChart
-              data={d.trend}
-              height={280}
-              series={[
-                { key: "current", label: year, slot: 0 },
-                { key: "previous", label: lastYear, slot: 1 },
-              ]}
-            />
-          </CardBody>
-        </Card>
-        <Card className="flex flex-col">
-          <CardHeader title="Denetim durumu" description={`${formatMonth(d.month)} · ${t("{n} mağaza", { n: totalUnits })}`} />
-          <div className="grid grid-cols-3 divide-x divide-line-soft border-b border-line-soft">
-            {[
-              { label: "İncelenecek", value: String(d.kpi.flagged), sub: t("{n} mağazada kesin bulgu", { n: d.kpi.certain }), alarm: d.kpi.certain > 0, title: t("Risk puanı 30 ve üstü") },
-              { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `${formatMonth(d.month, true)} · ${t("tüm mağazalar {v}", { v: formatTLCompact(d.kpi.estRentLoss) })}`, title: `Model tahmini: yalnız ${formatMonth(d.month)} ayı, incelenecek ${d.kpi.flagged} mağaza. "Öncelikli işler"deki tutar ise vakası açılmamış kesin bulguların tüm aylardaki toplamıdır.` },
-              { label: "Açık vaka", value: String(d.kpi.openCases), sub: t("talep, denetim, karar") },
-            ].map((k) => (
-              <div key={k.label} title={"title" in k ? k.title : undefined} className="min-w-0 px-4 py-4 sm:px-5">
-                <p className="truncate text-[12px] font-medium text-ink-3">{t(k.label)}</p>
-                <p className="kpi-value mt-1 text-[24px] leading-none font-bold text-ink">{k.value}</p>
-                <p className={k.alarm ? "mt-1.5 text-[11.5px] leading-snug font-semibold text-critical" : "mt-1.5 text-[11.5px] leading-snug text-ink-3"}>{k.sub}</p>
-              </div>
-            ))}
-          </div>
-          <CardBody className="flex-1">
-            <div className="mb-2.5 flex items-baseline justify-between gap-3">
-              <p className="text-[13px] font-semibold text-ink">{t("Risk dağılımı")}</p>
-              <p className="text-[12px] text-ink-3">{t("Düzeye tıklayınca denetim masası süzülür")}</p>
-            </div>
-            <RiskDistribution parts={riskParts} total={totalUnits} />
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* 4. Ayrıntılar: kesin bulgular, öncelikli mağazalar, vaka hareketleri; yanda m² verimi ve Z gelmeyenler. */}
-      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <div className="space-y-5">
-          {canAudit && d.certainQueue.length ? (
-            <Card>
-              <div id="kesin-bulgular" className="scroll-mt-16" />
+          {showCertain ? (
+            <Card className="order-6 lg:col-span-2">
+              <div id="kesin-bulgular" />
               <CardHeader
                 title="Vakası açılmamış kesin bulgular"
                 description={`Tüm aylar · ${queueUnits} mağaza, ${d.certainQueue.length} mağaza-ay · toplam etki ${formatTL(queueLoss)} · mağaza bazında, etkisi büyük olan üstte`}
@@ -299,7 +246,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
               ) : null}
             </Card>
           ) : null}
-          <Card>
+
+          <Card className="order-7 lg:col-span-2">
             <CardHeader
               title="Öncelikli mağazalar"
               description={`${formatMonth(d.month)} · ${t(ORDER_HINT[order])}`}
@@ -390,42 +338,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             )}
           </Card>
 
-          {activity ? (
-            <Card>
-              <CardHeader title="Son vaka hareketleri" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
-              {activity.length ? (
-                <ol className="divide-y divide-line-soft">
-                  {activity.map((e) => (
-                    <li key={e.id}>
-                      <Link href={`/vakalar/${e.case_id}`} className="flex gap-3 px-4 py-3 transition-colors hover:bg-hover-soft sm:px-5">
-                        <span aria-hidden className={`mt-[6px] size-2 shrink-0 rounded-full ${EVENT_DOT[e.kind] ?? "bg-ink"}`} />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                            <span className="font-semibold text-ink">{t(CASE_EVENT_LABELS[e.kind] ?? e.kind)}</span>
-                            <span className="text-ink-2">
-                              {e.brand} <span className="code text-[11.5px] text-ink-3">{e.unit_code}</span>
-                            </span>
-                            <span className="text-[12px] text-ink-3">· {t("Vaka #{id}", { id: e.case_id })}</span>
-                          </span>
-                          <span className="block truncate text-[12.5px] text-ink-3">{e.body}</span>
-                        </span>
-                        <span className="num shrink-0 text-right text-[11.5px] leading-tight text-ink-3">
-                          {formatDate(e.created_at)}
-                          {e.author ? <span className="hidden max-w-[120px] truncate sm:block">{e.author}</span> : null}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <EmptyState title="Henüz vaka hareketi yok" />
-              )}
-            </Card>
-          ) : null}
-        </div>
-
-        <div className="space-y-5">
-          <Card>
+          <Card className={`order-8 ${activity ? "" : "lg:col-span-2"}`}>
             <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · ${t("aylık TL/m², yanında yıllık değişim")}`} />
             <CardBody>
               <BarList
@@ -453,33 +366,118 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
               </p>
             </CardBody>
           </Card>
+        </div>
 
-          {canAudit && d.zMissing.length ? (
-            <Card id="z-gelmeyen">
-              <CardHeader
-                title="Z raporu gelmeyen mağazalar"
-                description={`${formatMonth(d.month)} · ${t("sözleşmede belge protokolü var, ayın hiçbir günü için Z raporu yok. Yalnız POS kaydı olanlarda nakit satış doğrulanamaz.")}`}
-              />
-              <ul className="flex flex-wrap gap-1.5 px-4 py-4 sm:px-5">
-                {d.zMissing.map((z) => (
-                  <li key={z.unit_id}>
-                    <Link
-                      href={`/magazalar/${z.unit_id}?ay=${d.month}`}
-                      title={`${z.mall}${z.declared ? "" : " · beyan da yok"}`}
-                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2 py-1 text-[12.5px] text-ink transition-colors hover:border-brand-200 hover:bg-brand-50"
-                    >
-                      <span className="font-semibold">{z.brand}</span>
-                      <span className="code text-ink-3">{z.code}</span>
-                      {z.has_pos ? (
-                        <span className="rounded-[4px] bg-hover px-1 text-[11px] text-ink-2">{t("yalnız POS")}</span>
-                      ) : (
-                        <span className="rounded-[4px] bg-warn-bg px-1 text-[11px] text-warn">belge yok</span>
-                      )}
-                      {z.declared ? null : <span className="rounded-[4px] bg-critical-bg px-1 text-[11px] text-critical">{t("beyan yok")}</span>}
+        {/* Sağ sütun: bekleyen işler, denetim durumu, son vaka hareketleri, Z raporu gelmeyenler. */}
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          {todo.length ? (
+            <Card className="order-3">
+              <CardHeader title="Öncelikli işler" description="Bekleyen işler, en acil olan üstte" />
+              <ul className="divide-y divide-line-soft">
+                {todo.map((x) => (
+                  <li key={x.key}>
+                    <Link href={x.href} title={t(x.cta)} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-hover-soft sm:px-5 xl:px-4">
+                      <span className={`kpi-value flex h-10 min-w-10 shrink-0 items-center justify-center rounded-[10px] px-2 text-[17px] font-bold ${x.alarm ? "bg-critical-bg text-critical" : "bg-hover text-ink"}`}>{x.n}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13.5px] leading-snug font-semibold text-ink">{x.label}</span>
+                        {x.amount ? (
+                          <span className="mt-0.5 block text-[12px] leading-snug text-ink-3">
+                            <span className="num font-semibold text-ink-2">{formatTL(x.amount)}</span> {x.amountLabel}
+                          </span>
+                        ) : null}
+                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-ink-4 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" aria-hidden />
                     </Link>
                   </li>
                 ))}
               </ul>
+            </Card>
+          ) : null}
+
+          <Card className={`order-4 flex flex-col ${todo.length ? "" : "lg:col-span-2"}`}>
+            <CardHeader title="Denetim durumu" description={`${formatMonth(d.month)} · ${t("{n} mağaza", { n: totalUnits })}`} />
+            <dl className="divide-y divide-line-soft border-b border-line-soft">
+              {[
+                { label: "İncelenecek", value: String(d.kpi.flagged), sub: t("{n} mağazada kesin bulgu", { n: d.kpi.certain }), alarm: d.kpi.certain > 0, title: t("Risk puanı 30 ve üstü") },
+                { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `${formatMonth(d.month, true)} · ${t("tüm mağazalar {v}", { v: formatTLCompact(d.kpi.estRentLoss) })}`, title: `Model tahmini: yalnız ${formatMonth(d.month)} ayı, incelenecek ${d.kpi.flagged} mağaza. "Öncelikli işler"deki tutar ise vakası açılmamış kesin bulguların tüm aylardaki toplamıdır.` },
+                { label: "Açık vaka", value: String(d.kpi.openCases), sub: t("talep, denetim, karar") },
+              ].map((k) => (
+                <div key={k.label} title={"title" in k ? k.title : undefined} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 xl:px-4">
+                  <div className="min-w-0">
+                    <dt className="text-[13px] font-medium text-ink-2">{t(k.label)}</dt>
+                    <dd className={k.alarm ? "mt-0.5 text-[11.5px] leading-snug font-semibold text-critical" : "mt-0.5 text-[11.5px] leading-snug text-ink-3"}>{k.sub}</dd>
+                  </div>
+                  <dd className="kpi-value shrink-0 text-[22px] leading-none font-bold text-ink">{k.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <CardBody className="flex-1 xl:px-4">
+              <p className="mb-2.5 text-[13px] font-semibold text-ink" title={t("Düzeye tıklayınca denetim masası süzülür")}>
+                {t("Risk dağılımı")}
+              </p>
+              <RiskDistribution parts={riskParts} total={totalUnits} />
+            </CardBody>
+          </Card>
+
+          {activity ? (
+            <Card className="order-9">
+              <CardHeader title="Son vaka hareketleri" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
+              {activity.length ? (
+                <ol className="divide-y divide-line-soft">
+                  {activity.map((e) => (
+                    <li key={e.id}>
+                      <Link href={`/vakalar/${e.case_id}`} className="flex gap-3 px-4 py-3 transition-colors hover:bg-hover-soft sm:px-5 xl:px-4">
+                        <span aria-hidden className={`mt-[6px] size-2 shrink-0 rounded-full ${EVENT_DOT[e.kind] ?? "bg-ink"}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline justify-between gap-2 text-[13px]">
+                            <span className="truncate font-semibold text-ink">{t(CASE_EVENT_LABELS[e.kind] ?? e.kind)}</span>
+                            <span className="num shrink-0 text-[11.5px] text-ink-3" title={e.author ?? undefined}>
+                              {formatDate(e.created_at)}
+                            </span>
+                          </span>
+                          <span className="block truncate text-[12.5px] text-ink-2">
+                            {e.brand} <span className="code text-[11.5px] text-ink-3">{e.unit_code}</span> <span className="text-ink-3">· {t("Vaka #{id}", { id: e.case_id })}</span>
+                          </span>
+                          <span className="block truncate text-[12px] text-ink-3">{e.body}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <EmptyState title="Henüz vaka hareketi yok" />
+              )}
+            </Card>
+          ) : null}
+
+          {showZ ? (
+            <Card id="z-gelmeyen" className="order-10 lg:col-span-2">
+              <CardHeader title="Z raporu gelmeyen mağazalar" description={`${formatMonth(d.month)} · ${t("{n} mağaza", { n: d.zMissing.length })}`} />
+              {/* Dar sütunda etiket yığını yerine satır listesi; iki sütunlu ara genişlikte iki kolona akar. */}
+              <ul className="gap-0 lg:columns-2 xl:columns-1">
+                {d.zMissing.map((z) => (
+                  <li key={z.unit_id} className="break-inside-avoid border-b border-line-soft">
+                    <Link
+                      href={`/magazalar/${z.unit_id}?ay=${d.month}`}
+                      title={`${z.mall}${z.declared ? "" : " · beyan da yok"}`}
+                      className="flex items-center gap-2 px-4 py-2 text-[13px] transition-colors hover:bg-hover-soft sm:px-5 xl:px-4"
+                    >
+                      <span className="min-w-0 flex-1 leading-snug">
+                        <span className="font-semibold text-ink">{z.brand}</span> <span className="code text-[11.5px] whitespace-nowrap text-ink-3">{z.code}</span>
+                      </span>
+                      {z.declared ? null : <span className="shrink-0 rounded-[4px] bg-critical-bg px-1.5 text-[11px] leading-[18px] font-medium text-critical">{t("beyan yok")}</span>}
+                      {z.has_pos ? (
+                        <span className="shrink-0 rounded-[4px] bg-hover px-1.5 text-[11px] leading-[18px] text-ink-2">{t("yalnız POS")}</span>
+                      ) : (
+                        <span className="shrink-0 rounded-[4px] bg-warn-bg px-1.5 text-[11px] leading-[18px] text-warn">{t("belge yok")}</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="px-4 pt-3 pb-4 text-[11.5px] leading-relaxed text-ink-3 sm:px-5 xl:px-4">
+                {t("Sözleşmede belge protokolü var, ayın hiçbir günü için Z raporu yok. Yalnız POS kaydı olanlarda nakit satış doğrulanamaz.")}
+              </p>
             </Card>
           ) : null}
         </div>

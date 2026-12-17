@@ -312,7 +312,7 @@ export type ParsedWorkbook = {
 const LABELS: Record<string, string> = Object.fromEntries(SHEETS.flatMap((s) => s.columns.map((c) => [`${s.id}.${c.key}`, c.header])));
 
 /** Başlık satırını bulur (ilk 5 satır içinde, en çok sütunu eşleşen) ve satırları anahtar → değer nesnesine çevirir. */
-export function readRows(spec: SheetSpec, matrix: Cell[][]): { rows: { row: number; data: Record<string, Cell> }[]; issues: ImportIssue[] } {
+export function readRows(spec: Pick<SheetSpec, "name" | "columns">, matrix: Cell[][]): { rows: { row: number; data: Record<string, Cell> }[]; issues: ImportIssue[] } {
   const match = (h: Cell) => {
     const n = norm(h);
     if (!n) return undefined;

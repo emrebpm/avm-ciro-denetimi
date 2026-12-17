@@ -135,7 +135,7 @@ async function analiz(c: Ctx): Promise<Out> {
     (
       await rows<{ at: string | null }>(
         tx,
-        sql`select greatest((select max(submitted_at) from declarations), (select max(created_at) from evidence))::text as at`,
+        sql`select greatest((select max(submitted_at) from declarations), (select max(created_at) from evidence), (select max(created_at) from audit_documents))::text as at`,
       )
     )[0]?.at ?? null,
   ] as const);

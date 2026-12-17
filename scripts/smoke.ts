@@ -140,6 +140,9 @@ async function api(): Promise<Result[]> {
     ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],
     ["başka kiracının birimi", post("/api/v1/beyan/donem", { birimKodu: "L-112", donem: "2026-11", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
     ["bekleyen işler: oturumsuz girişe yönlenir", fetch(BASE + "/api/bekleyen-isler", { redirect: "manual" }), 307],
+    ["Z/POS toplu aktarım: oturumsuz girişe yönlenir", fetch(BASE + "/api/veri-aktarimi/kanit", { method: "POST", redirect: "manual" }), 307],
+    ["banka ekstresi toplu yükleme: oturumsuz girişe yönlenir", fetch(BASE + "/api/veri-aktarimi/banka", { method: "POST", redirect: "manual" }), 307],
+    ["Z/POS şablonu: oturumsuz girişe yönlenir", fetch(BASE + "/api/veri-aktarimi/kanit/sablon", { redirect: "manual" }), 307],
     ["zamanlanmış iş: anahtarsız", fetch(BASE + "/api/zamanli/haftalik-ozet", { method: "POST" }), 401],
     ["zamanlanmış iş: yanlış anahtar", fetch(BASE + "/api/zamanli/hatirlatma", { method: "POST", headers: { authorization: "Bearer yanlis" } }), 401],
   ];

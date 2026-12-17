@@ -30,7 +30,7 @@ export type ImportReport = {
 /* Excel okuma                                                         */
 /* ------------------------------------------------------------------ */
 
-function unwrap(c: unknown): Cell {
+export function unwrap(c: unknown): Cell {
   if (c == null) return null;
   if (c instanceof Date || typeof c === "number" || typeof c === "string" || typeof c === "boolean") return c;
   if (typeof c === "object") {

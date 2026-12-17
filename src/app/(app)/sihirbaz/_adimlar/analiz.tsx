@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { PortfolioFacts, StoreLine } from "@/domain/wizard/facts";
 import { buildPlan, dataQuality } from "@/domain/wizard/facts";
 import { explainSignal, flaggedStores } from "@/domain/wizard/narrative";
-import { formatDate, formatMonth, formatNumber, formatPercent } from "@/lib/format";
+import { formatDate, formatMonth, formatNumber, formatPercent, formatTLCompact } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -199,7 +199,7 @@ export async function AnalizStep({ f, filter }: { f: PortfolioFacts; filter: str
 
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="min-w-0">
-          <CardHeader title="Risk sırası" description={t("{n} mağaza", { n: list.length })} actions={<Segmented items={FILTERS.map((x) => ({ key: x.key, label: x.label, href: stepHref("analiz", { filtre: x.key === "tum" ? null : x.key }) }))} active={key} />} />
+          <CardHeader title="Risk sırası" description={t("{n} mağaza", { n: list.length })} actions={<div className="max-w-[calc(100vw-4rem)] overflow-x-auto sm:max-w-none [&_a]:whitespace-nowrap"><Segmented items={FILTERS.map((x) => ({ key: x.key, label: x.label, href: stepHref("analiz", { filtre: x.key === "tum" ? null : x.key }) }))} active={key} /></div>} />
           {list.length ? (
             <TableWrap label="Risk sırası">
               <Table>
@@ -260,7 +260,7 @@ export async function AnalizStep({ f, filter }: { f: PortfolioFacts; filter: str
           <Card>
             <CardHeader title="Kontrol kaynakları" description="İşaretli mağaza" />
             <CardBody>
-              <BarList dense items={src.map((x) => ({ label: t(x.label), value: x.stores, aside: x.rentEffect > 0 ? <span className="text-[11px] text-ink-3">{tl(x.rentEffect)}</span> : null }))} format={(v) => formatNumber(v)} />
+              <BarList dense items={src.map((x) => ({ label: t(x.label), value: x.stores, aside: x.rentEffect > 0 ? <span className="text-[11px] text-ink-3" title={tl(x.rentEffect)}>{formatTLCompact(x.rentEffect)}</span> : null }))} format={(v) => formatNumber(v)} />
             </CardBody>
           </Card>
           <Card>

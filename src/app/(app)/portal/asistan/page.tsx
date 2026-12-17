@@ -9,7 +9,6 @@ import { describePenalty, formatRate, termsOf } from "@/domain/penalty";
 import { sortTiers } from "@/domain/rent";
 import { DOC_LABEL } from "@/domain/case-flow";
 import { formatDate, formatMonth, formatTL } from "@/lib/format";
-import { possessive } from "@/lib/tr";
 import { cn, param, type SearchParams } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
 import type { TFunc } from "@/lib/i18n";
@@ -159,7 +158,7 @@ function Answer({ topic, ctx }: { topic: TenantTopic; ctx: Ctx }) {
                         {u.brand} <span className="code">{u.unit_code}</span>
                       </TD>
                       <TD>{u.mall}</TD>
-                      <TD>{t("İzleyen ayın {gun}", { gun: possessive(String(u.due_day)) })}</TD>
+                      <TD>{t("İzleyen ayın {d}. günü", { d: u.due_day })}</TD>
                     </TR>
                   ))}
                 </tbody>

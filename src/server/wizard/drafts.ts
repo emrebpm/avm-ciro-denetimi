@@ -1,5 +1,4 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
@@ -35,12 +34,7 @@ export type DraftRow = {
   store: string | null;
 };
 
-/** Onaylanan içerik özeti: konu, metin, alıcılar ve ek listesi. */
-export function draftSha(d: Pick<DraftRow, "subject" | "body" | "recipients" | "cc" | "attachments">): string {
-  return createHash("sha256")
-    .update(JSON.stringify({ subject: d.subject, body: d.body, recipients: d.recipients, cc: d.cc, attachments: [...d.attachments].sort() }))
-    .digest("hex");
-}
+export { draftSha } from "@/domain/wizard/draft-hash";
 
 const SELECT = sql`select d.id, d.mall_ids, d.lease_id, d.kind, d.audience, d.subject, d.body, d.recipients, d.cc, d.attachments, d.status, d.generator,
     d.created_by, cu.name as created_by_name, d.created_at::text, d.updated_at::text, d.submitted_at::text,

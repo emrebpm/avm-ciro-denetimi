@@ -42,7 +42,6 @@ export async function OnayStep({ user, ids, persona, draftId }: { user: AuthUser
                 <tr>
                   <TH>Durum</TH>
                   <TH>Konu</TH>
-                  <TH>Tür</TH>
                   <TH>Alıcılar</TH>
                   <TH>Hazırlayan</TH>
                   <TH>Son işlem</TH>
@@ -60,10 +59,12 @@ export async function OnayStep({ user, ids, persona, draftId }: { user: AuthUser
                         <Link href={stepHref("onay", { taslak: d.id })} className="block truncate font-medium text-brand-500 hover:underline" title={d.subject}>
                           {d.subject || t("(konu yok)")}
                         </Link>
-                        {d.store ? <span className="block truncate text-[12px] text-ink-3">{d.store}</span> : null}
+                        <span className="block truncate text-[12px] text-ink-3">
+                          {t(label(DRAFT_KINDS, d.kind))}
+                          {d.store ? ` · ${d.store}` : ""}
+                        </span>
                       </TD>
-                      <TD className="whitespace-nowrap text-ink-2">{t(label(DRAFT_KINDS, d.kind))}</TD>
-                      <TD className="max-w-0 min-w-40">
+                      <TD className="max-w-0 min-w-36">
                         <span className="block truncate text-[12.5px]" title={d.recipients.join(", ")}>
                           {d.recipients.length ? d.recipients.join(", ") : <span className="text-ink-3">{t("Alıcı yok")}</span>}
                         </span>

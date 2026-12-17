@@ -86,6 +86,13 @@ const PAGES: [string, Permission | Permission[]][] = [
   ["/portal/talepler", "portal.gor"],
   ["/portal/raporlar", "portal.gor"],
   ["/portal/entegrasyon", "api_anahtari.yonet"],
+  ["/portal/asistan", "portal.gor"],
+  ["/portal/asistan?konu=kira", "portal.gor"],
+  ["/portal/asistan?soru=Ge%C3%A7%20beyan%20edersem%20ne%20olur", "portal.gor"],
+  ["/sihirbaz", "sihirbaz.kullan"],
+  ...["ozet", "veri", "analiz", "derin&sozlesme=24", "simulasyon&oran=1&ciro=-5", "soru", "plan", "hukuk", "yazisma", "rapor", "onay"].map((a) => [`/sihirbaz?adim=${a}`, "sihirbaz.kullan"] as [string, Permission]),
+  ["/sihirbaz/rapor", "sihirbaz.kullan"],
+  ["/sihirbaz/rapor?sozlesme=24", "sihirbaz.kullan"],
 ];
 
 // Sayfa içinde yakalanan hata kartı ve Next'in hata işaretleri

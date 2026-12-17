@@ -156,13 +156,13 @@ export async function DerinStep({ user, f, leaseId, canDraft }: { user: AuthUser
                 {s.signals.map((g) => (
                   <TR key={g.code}>
                     <TD className="code whitespace-nowrap">{g.href ? <Link href={g.href} className="text-brand-500 hover:underline">{g.code}</Link> : g.code}</TD>
-                    <TD className="max-w-60 min-w-44 font-medium">{g.title}</TD>
+                    <TD className="max-w-56 min-w-36 font-medium">{g.title}</TD>
                     <TD>
                       <CertaintyBadge certainty={g.certainty} />
                     </TD>
                     <TD numeric>{g.months}</TD>
                     <TD numeric>{g.rentEffect > 0 ? tl(g.rentEffect) : "—"}</TD>
-                    <TD className="w-1/2 min-w-80 text-[12.5px] leading-snug text-ink-2">{explainSignal(g)}</TD>
+                    <TD className="w-1/2 min-w-64 text-[12.5px] leading-snug text-ink-2">{explainSignal(g)}</TD>
                   </TR>
                 ))}
               </tbody>

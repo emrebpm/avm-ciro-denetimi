@@ -90,7 +90,7 @@ export async function OzetStep({ user, f, canDraft }: { user: AuthUser; f: Portf
         )}
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title="Dönem karşılaştırması" />
           <TableWrap label="Dönem karşılaştırması">

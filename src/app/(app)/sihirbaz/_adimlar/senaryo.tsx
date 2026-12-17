@@ -168,12 +168,10 @@ export async function HukukStep({ user, ids, canDraft }: { user: AuthUser; ids: 
               <THead>
                 <tr>
                   <TH>Mağaza</TH>
-                  <TH>Tür</TH>
-                  <TH numeric>Kalem</TH>
+                  <TH>İhtar türü ve gerekçe</TH>
                   <TH numeric>Anapara / ceza</TH>
                   <TH numeric>Faiz</TH>
                   <TH numeric>Toplam</TH>
-                  <TH>Gerekçe</TH>
                   <TH />
                 </tr>
               </THead>
@@ -183,23 +181,23 @@ export async function HukukStep({ user, ids, canDraft }: { user: AuthUser; ids: 
                     <TD className="max-w-0 min-w-40">
                       <StoreCell s={{ brand: c.lease.brand, unit: c.lease.unit_code, mall: c.lease.mall, leaseId: c.lease.lease_id }} />
                     </TD>
-                    <TD className="whitespace-nowrap">
-                      {t(LEGAL_KIND_INFO[c.kind].short)}
-                      <span className="block text-[11.5px] text-ink-3">{LEGAL_KIND_INFO[c.kind].basis}</span>
+                    <TD className="max-w-0 min-w-60">
+                      <span className="font-medium">{t(LEGAL_KIND_INFO[c.kind].short)}</span>
+                      <span className="text-[11.5px] text-ink-3">
+                        {" · "}
+                        {LEGAL_KIND_INFO[c.kind].basis} · {t("{n} kalem", { n: c.items.length })}
+                      </span>
+                      <span className="line-clamp-2 text-[12.5px] text-ink-2" title={c.reason}>
+                        {c.reason}
+                      </span>
                     </TD>
-                    <TD numeric>{c.items.length}</TD>
                     <TD numeric>{tl(c.amount)}</TD>
                     <TD numeric>{interest > 0 ? tl(interest) : "—"}</TD>
                     <TD numeric className="font-semibold">
                       {tl(total)}
                     </TD>
-                    <TD className="max-w-0 min-w-56">
-                      <span className="line-clamp-2 text-[12.5px] text-ink-2" title={c.reason}>
-                        {c.reason}
-                      </span>
-                    </TD>
                     <TD className="text-right whitespace-nowrap">
-                      <span className="flex items-center justify-end gap-2">
+                      <span className="flex flex-col items-end gap-1">
                         <Link href={`/hukuki?sozlesme=${c.lease.lease_id}`} className="text-[13px] font-medium text-brand-500 hover:underline">
                           {t("Dosya aç")}
                         </Link>

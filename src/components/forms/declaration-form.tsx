@@ -11,6 +11,7 @@ import { PERIOD_LABELS, periodEnd, periodLabel, type PeriodType } from "@/domain
 import type { PortalState } from "@/server/actions/portal";
 import { CorrectionDialog, type CorrectionTarget } from "./correction-dialog";
 import { DeclarationCheck } from "./declaration-check";
+import { possessive } from "@/lib/tr";
 
 /** Seçilebilir dönemler: bitmiş son 24 ay, son 8 çeyrek, son 3 yıl (yeniden eskiye). */
 function periodOptions(type: PeriodType, today: string): string[] {
@@ -94,7 +95,7 @@ export function DeclarationForm({
     const net = n.brut - n.iade - n.indirim;
     if (!errors.iade && !errors.indirim && net < 0) errors.indirim = `İade ve indirim toplamı brüt satışı ${formatTL(-net, 2)} aşıyor`;
     const vatRate = net > 0 ? n.kdv / net : null;
-    if (!errors.kdv && vatRate != null && vatRate > 0.21) errors.kdv = `KDV net cironun ${formatPercent(vatRate, 1)}'i; en çok %20 olabilir`;
+    if (!errors.kdv && vatRate != null && vatRate > 0.21) errors.kdv = `KDV net cironun ${possessive(formatPercent(vatRate, 1))}; en çok %20 olabilir`;
     if (!errors.fisAdedi && v.fisAdedi.trim() && net > 0 && n.fisAdedi === 0) errors.fisAdedi = "Satış varken fiş adedi sıfır olamaz";
     const paid = n.nakit + n.kart + n.diger;
     const gross = net + n.kdv;
@@ -260,7 +261,7 @@ export function DeclarationForm({
                 </div>
                 <span className="mt-1 block text-[12px] text-ink-3">Brüt − iade − indirim</span>
               </div>
-              {field("kdv", calc.vatRate != null ? `Net cironun ${formatPercent(calc.vatRate, 1)}'i` : undefined)}
+              {field("kdv", calc.vatRate != null ? `Net cironun ${possessive(formatPercent(calc.vatRate, 1))}` : undefined)}
               {field("fisAdedi", "Dönemdeki toplam fiş")}
             </div>
           </fieldset>

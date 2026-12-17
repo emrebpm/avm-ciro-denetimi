@@ -8,6 +8,7 @@ import { chiSquareSf, correlationInterval, correlationPValue, pearson, spearman 
 import { breakpoint } from "@/domain/rent";
 import type { RentTier } from "@/db/schema";
 import { worst, type TestResult, type TestStatus } from "./types";
+import { possessive } from "@/lib/tr";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -572,7 +573,7 @@ export function thresholdResult(unitId: number, months: ThresholdMonth[], band =
       altAylar: below.map((x) => x.month),
     },
     message: n
-      ? `${pts.length} ayın ${below.length}'i eşiğin %${band * 100} altında, ${above.length}'i %${band * 100} üstünde${below.length > above.length ? ` (binom p = ${num(p, 3)})` : ""}.`
+      ? `${pts.length} ayın ${possessive(String(below.length))} eşiğin %${band * 100} altında, ${possessive(String(above.length))} %${band * 100} üstünde${below.length > above.length ? ` (binom p = ${num(p, 3)})` : ""}.`
       : `Beyanlar ${pts.length} ayda hiçbir eşiğe %${band * 100} yakınlıkta değil.`,
   };
 }

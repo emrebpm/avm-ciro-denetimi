@@ -29,7 +29,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
                  (select count(*)::int from leases) as leases,
                  (select count(*)::int from declarations where is_current) as declarations,
                  (select count(distinct period_start)::int from declarations where is_current and period_type = 'aylik') as months,
-                 (select count(*)::int from users where org_id = ${user.orgId} and tenant_id is not null) as users`,
+                 (select count(*)::int from users where org_id = ${user.orgId} and is_active and tenant_id is not null and role in ('kiraci_magaza', 'kiraci_merkez')) as users`,
     ),
   );
   const totals = t ?? { malls: 0, units: 0, tenants: 0, leases: 0, declarations: 0, months: 0, users: 0 };
@@ -87,7 +87,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
                   ) : (
                     <span>sistem yöneticiniz Kullanıcılar ekranından açar</span>
                   )}
-                  {totals.users ? ` (${totals.users} kiracı kullanıcısı var)` : ""}.
+                  {totals.users ? ` (${totals.users} etkin kiracı kullanıcısı var)` : ""}.
                 </li>
               </ol>
             </CardBody>

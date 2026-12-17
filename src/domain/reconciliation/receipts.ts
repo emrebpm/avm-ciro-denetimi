@@ -7,6 +7,7 @@
  */
 import { quantile } from "@/domain/stats";
 import { parseAmount, parseDate } from "./bank";
+import { possessive } from "@/lib/tr";
 
 export type Receipt = { no: string; date: string; time: string; amount: number; cancelled: boolean; cancelTime: string | null };
 
@@ -66,7 +67,7 @@ export function analyzeReceipts(receipts: Receipt[], opts: { closing?: string; q
   const flags: string[] = [];
   if (quickHigh.length >= 3) flags.push(`${quickHigh.length} yüksek tutarlı fiş ${quick} dakika içinde iptal edildi`);
   if (lateCancelled.length >= 3 && lateRate > Math.max(0.05, otherRate * 2.5)) flags.push(`kapanıştan önceki ${lastHour} dakikada iptal oranı %${(lateRate * 100).toFixed(1)} (günün geri kalanında %${(otherRate * 100).toFixed(1)})`);
-  if (cancelRate > 0.03) flags.push(`fişlerin %${(cancelRate * 100).toFixed(1)}'i iptal`);
+  if (cancelRate > 0.03) flags.push(`fişlerin ${possessive(`%${(cancelRate * 100).toFixed(1).replace(".", ",")}`)} iptal`);
   return {
     receipts: all,
     cancelled: cancelled.length,

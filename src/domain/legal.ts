@@ -123,6 +123,18 @@ export type NoticeInput = {
   turnoverGap?: number | null;
 };
 
+/**
+ * Noter gönderim kaydının karşılaştırma anahtarı: aynı noterlik ve yevmiye numarası iki dosyada olamaz.
+ * "Beşiktaş 5. Noterliği, yevmiye 20431" ile "beşiktaş 5. noterliği yevmiye no: 20431" aynı anahtarı verir.
+ */
+export function notaryKey(text: string): string {
+  const norm = (s: string) => s.toLocaleLowerCase("tr-TR").replace(/[^0-9a-zçğıöşü]+/g, " ").trim();
+  const m = /^(.*?)\byevmiye\b\D*(\d+)/iu.exec(text);
+  if (!m) return norm(text);
+  const office = norm(m[1]).replace(/\b(noterli[ğg]i|noteri|noter)\b/g, "").replace(/\s+/g, " ").trim();
+  return `${office}|${m[2]}`;
+}
+
 /** İhtarname taslağı (noter aracılığıyla gönderilecek metin). */
 export function buildNoticeText(n: NoticeInput): string {
   const rent = n.items.filter((i) => i.kind !== "ceza");
@@ -161,6 +173,7 @@ export function buildNoticeText(n: NoticeInput): string {
       `İşbu ihtarnamenin tebliğinden itibaren ${n.noticeDays} gün içinde yukarıdaki tutarın, vade tarihlerinden itibaren işleyecek yıllık %${(n.interestRate * 100).toLocaleString("tr-TR")} gecikme faiziyle birlikte ödenmesini ve ilgili dönemler için düzeltme beyanı verilmesini; aksi halde alacağın tahsili için yasal yollara başvurulacağını ihtar ederiz.`,
     );
   }
+  if (principal > 0) p.push("Yukarıdaki kira tutarları KDV hariçtir; ilgili faturalarda gösterilen KDV ile birlikte ödenmesi gerekir.");
   if (penaltySum > 0) p.push("Muhatabın tacir olması halinde, Türk Ticaret Kanunu m.22 uyarınca cezai şartın fahiş olduğu gerekçesiyle indirilmesi istenemez.");
   p.push("Şirketimizin sözleşmeden ve kanundan doğan tüm hakları saklıdır.");
 

@@ -66,12 +66,12 @@ export default async function OmnichannelLeasePage({ params }: { params: Promise
       />
 
       {gapMonths.length ? (
-        <p className="mb-4 rounded-[6px] border border-[#ff818266] bg-[#ffebe9] px-4 py-3 text-[13px]">
+        <p className="mb-4 rounded-[6px] border border-critical/40 bg-critical-bg px-4 py-3 text-[13px]">
           <strong>Son 12 ayda {gapMonths.length} ay</strong> sözleşmeye göre ciroya dahil olan {formatTL(totalUnder)} kanal satışı beyan dışında kaldı. Tahmini ek ciro kirası{" "}
           <strong>{formatTL(totalRent)}</strong>.{totalOver > 0 ? ` Ayrıca ${formatTL(totalOver)} kiracı lehine fazla beyan var.` : ""}
         </p>
       ) : totalOver > 0 ? (
-        <p className="mb-4 rounded-[6px] border border-[#d4a72c66] bg-[#fff8c5] px-4 py-3 text-[13px]">
+        <p className="mb-4 rounded-[6px] border border-warn/40 bg-warn-bg px-4 py-3 text-[13px]">
           Eksik beyan yok. Sözleşmeye göre ciroya dahil olmayan {formatTL(totalOver)} kanal satışı beyana eklenmiş (kiracı lehine fazla beyan); kiracıyla mutabakatta dikkate alınmalı.
         </p>
       ) : null}

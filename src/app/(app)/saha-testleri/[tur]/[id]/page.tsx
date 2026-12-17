@@ -116,7 +116,15 @@ function Visit({ v }: { v: VisitRow }) {
                 { label: "Belgedeki unvan", value: d.receiptTitleMatches === false ? s("receiptTitle") ?? "Farklı" : d.receiptTitleMatches === true ? "Kiracıyla aynı" : null },
                 { label: "POS slibi VKN", value: s("posSlipTaxNo") ? `${s("posSlipTaxNo")}${s("posSlipTitle") ? ` · ${s("posSlipTitle")}` : ""}` : null },
                 { label: "Kasa / POS", value: d.registersObserved != null || d.posObserved != null ? `${s("registersObserved") ?? "?"} kasa · ${s("posObserved") ?? "?"} POS` : null },
-                { label: "Kayıtsız cihaz", value: d.unregisteredDevice ? "Görüldü" : "Görülmedi" },
+                {
+                  label: "Kayıtsız cihaz",
+                  // Gözle görülmese de kasa/POS sayısı kayıtlı cihazdan fazlaysa GM07 bulgusu çıkar; ikisi çelişmesin.
+                  value: d.unregisteredDevice
+                    ? "Görüldü"
+                    : v.findings.some((f) => f.code === "GM07")
+                      ? "Gözle ayırt edilmedi; sayım kayıtlı cihazdan fazla (GM07)"
+                      : "Görülmedi",
+                },
                 { label: "Stok takibi", value: label(STOCK_TRACKING, "stockTracking") },
                 { label: "Personel / müşteri", value: d.staffCount != null || d.customersInStore != null ? `${s("staffCount") ?? "?"} / ${s("customersInStore") ?? "?"}` : null },
               ]}

@@ -237,16 +237,17 @@ async function seedLegalFiles(sql: Sql, today: string) {
     const principal = opts.items.filter((i) => i.kind !== "ceza").reduce((a, i) => a + i.amount, 0);
     const status = opts.served ? "teblig_edildi" : opts.sent ? "gonderildi" : "taslak";
     const deadline = opts.served ? addDays(opts.served, noticeDays) : null;
+    const notary = `Demo 4. Noterliği, yevmiye ${20431 + count * 57}`; // her dosyada ayrı yevmiye numarası
     const [f] = await sql<{ id: number }[]>`
       insert into legal_files (mall_id, tenant_id, unit_id, lease_id, case_id, kind, status, title, items, principal, penalty, interest_rate, notice_days,
                                notice_text, notary, sent_at, served_at, deadline, created_at, updated_at)
       values (${lease.mall_id}, ${lease.tenant_id}, ${lease.unit_id}, ${lease.lease_id}, ${opts.caseId ?? null}, ${kind}, ${status},
               ${`${LEGAL_KIND_INFO[kind].label}: ${lease.brand} ${lease.unit_code}`}, ${JSON.stringify(opts.items)}::jsonb, ${principal}, 0, 0.4, ${noticeDays},
-              ${text}, ${opts.sent ? "Demo 4. Noterliği, yevmiye 20431" : null}, ${opts.sent ?? null}, ${opts.served ?? null}, ${deadline},
+              ${text}, ${opts.sent ? notary : null}, ${opts.sent ?? null}, ${opts.served ?? null}, ${deadline},
               ${`${opts.created}T09:00:00+03:00`}, ${`${opts.served ?? opts.sent ?? opts.created}T09:00:00+03:00`})
       returning id`;
     const events: [string, string, string][] = [[opts.created, "olusturuldu", `Dosya açıldı: ${opts.reason}. İhtarname taslağı hazırlandı.`]];
-    if (opts.sent) events.push([opts.sent, "gonderildi", "Noterden gönderildi: Demo 4. Noterliği, yevmiye 20431"]);
+    if (opts.sent) events.push([opts.sent, "gonderildi", `Noterden gönderildi: ${notary}`]);
     if (opts.served && deadline) events.push([opts.served, "teblig", `Muhataba tebliğ edildi. Süre ${noticeDays} gün: son gün ${deadline.split("-").reverse().join(".")}.`]);
     for (const [d, k, body] of events) await sql`insert into legal_events (file_id, mall_id, kind, body, event_date, created_at) values (${f.id}, ${lease.mall_id}, ${k}, ${body}, ${d}, ${`${d}T09:00:00+03:00`})`;
     count++;

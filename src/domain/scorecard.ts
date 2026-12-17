@@ -12,6 +12,7 @@
  * Katsayılar başlangıç değerleridir: pilot AVM'nin geçmiş ayrılma ve denetim sonuçlarıyla kalibre edilir.
  */
 import { SIGNAL_ACTION_LABELS, type ControlSignal, type SignalAction, type SignalCertainty, type SignalSource } from "@/domain/signals/types";
+import { possessive } from "@/lib/tr";
 
 export type Grade = "A" | "B" | "C" | "D" | "E";
 /** Sapma ve durum tonu: renk + şekil + yazı birlikte gösterilir. */
@@ -269,7 +270,7 @@ function financialParts(i: ScorecardInput, b: Benchmarks) {
   }
   if (relGrowth != null && relGrowth < 0) parts.push({ label: "Yıllık ciro eğilimi", value: 4 * Math.min(0.5, -relGrowth), detail: `Son 12 ay ${signedPct(yoy12!)}; kategori medyanı ${b.yoy != null ? signedPct(b.yoy) : "—"}` });
   if (relGrowth3 != null && relGrowth3 < -0.05) parts.push({ label: "Son 3 ay ciro", value: 3 * Math.min(0.5, -relGrowth3), detail: `Geçen yılın aynı 3 ayına göre ${signedPct(yoy3!)}` });
-  if (prodRatio != null && prodRatio < 0.8) parts.push({ label: "m² verimi", value: prodRatio < 0.6 ? 1.1 : 0.5, detail: `Kategori medyanının ${pct(prodRatio, 0)}'i` });
+  if (prodRatio != null && prodRatio < 0.8) parts.push({ label: "m² verimi", value: prodRatio < 0.6 ? 1.1 : 0.5, detail: `Kategori medyanının ${possessive(pct(prodRatio, 0))}` });
   if (breakpointShare != null && breakpointShare === 0 && ocr != null && ocr > thr.healthy) {
     parts.push({ label: "Ciro kirası eşiği", value: 0.4, detail: "Son 12 ayda ciro kirası hiç asgari kirayı geçmedi" });
   }

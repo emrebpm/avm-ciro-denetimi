@@ -13,6 +13,7 @@ import { calculateRent, contractTurnover, round2 } from "@/domain/rent";
 import type { RentTier, TurnoverDefinition } from "@/db/schema";
 import type { Certainty } from "@/domain/analytics/types";
 import { DOC_KINDS, docNet, type AuditDoc, type DocKind } from "./documents";
+import { possessive } from "@/lib/tr";
 
 export type MonthDeclared = { net: number; refunds: number; discounts: number; vat: number; cash: number; card: number; other: number };
 export type MonthZ = { net: number; card: number; cash: number; other: number; days: number; openDays: number };
@@ -158,7 +159,7 @@ export function recalculate(args: {
     if (s600 && s610 != null && d) {
       const rate610 = s610 / s600;
       const declRate = d.refunds / Math.max(1, d.net + d.refunds + d.discounts);
-      if (rate610 > Math.max(0.08, declRate * 1.5)) flag("M02", `610 İadeler 600 hesabın %${(rate610 * 100).toFixed(1)}'i; beyandaki iade oranı %${(declRate * 100).toFixed(1)}.`, 0);
+      if (rate610 > Math.max(0.08, declRate * 1.5)) flag("M02", `610 İadeler 600 hesabın ${possessive(`%${(rate610 * 100).toFixed(1).replace(".", ",")}`)}; beyandaki iade oranı %${(declRate * 100).toFixed(1).replace(".", ",")}.`, 0);
     }
     for (const doc of docs.filter((x) => x.kind === "paket_servis")) {
       const net = docNet(doc, args.vatRate) ?? 0;

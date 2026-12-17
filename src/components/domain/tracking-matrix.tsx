@@ -16,8 +16,8 @@ export type MatrixColumn = { key: string; label: string; sub: string; due: strin
 export type MatrixGroup = { label: string; span: number };
 
 const CELL: Record<Exclude<CellStatus, "yok">, { icon: string; cls: string; label: string }> = {
-  zamaninda: { icon: "bt-ok", cls: "bg-[#dafbe1] text-[#1a7f37]", label: "Zamanında" },
-  gec: { icon: "bt-late", cls: "bg-[#fff8c5] text-[#9a6700] ring-1 ring-inset ring-[#d4a72c66]", label: "Geç beyan" },
+  zamaninda: { icon: "bt-ok", cls: "bg-good-bg text-good", label: "Zamanında" },
+  gec: { icon: "bt-late", cls: "bg-warn-bg text-warn ring-1 ring-inset ring-warn/40", label: "Geç beyan" },
   eksik: { icon: "bt-miss", cls: "bg-alarm text-white", label: "Süresi geçti, beyan yok" },
   bekleniyor: { icon: "bt-wait", cls: "border border-dashed border-line-strong text-ink-3", label: "Süresi dolmadı" },
   kapali: { icon: "bt-closed", cls: "bg-surface text-ink-3 ring-1 ring-inset ring-line-strong", label: "Kayıtlı kapanış" },

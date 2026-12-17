@@ -9,6 +9,7 @@
  * Ardışık Z'de kümülatif artışın günün satışından farklı olması kayıt hatası değil denetim bulgusudur (R05: satış
  * silinmiş ya da beyan dışında kalmış olabilir). Bu yüzden engellenmez, uyarı olarak döner; analiz kuralı değerlendirir.
  */
+import { possessive } from "@/lib/tr";
 export type ZCheckInput = {
   isGunu: string;
   zNo: number;
@@ -31,7 +32,7 @@ export function checkZReport(z: ZCheckInput, prev: PrevZ | null, next: PrevZ | n
   const out: ZCheck[] = [];
   const gross = z.kdvHaricToplam + z.kdvToplam;
   if (z.kdvHaricToplam > 0 && z.kdvToplam > z.kdvHaricToplam * MAX_VAT + 1) {
-    out.push({ field: "kdvToplam", message: `KDV, KDV hariç toplamın %${Math.round((z.kdvToplam / z.kdvHaricToplam) * 100)}'i; en yüksek oran %20. Tutarları rapordan yeniden kontrol edin.` });
+    out.push({ field: "kdvToplam", message: `KDV, KDV hariç toplamın ${possessive(`%${Math.round((z.kdvToplam / z.kdvHaricToplam) * 100)}`)}; en yüksek oran %20. Tutarları rapordan yeniden kontrol edin.` });
   }
   const paid = z.kartToplam + z.nakitToplam + z.digerToplam;
   if (paid > 0 && gross > 0 && Math.abs(paid - gross) > Math.max(1, gross * 0.05)) {

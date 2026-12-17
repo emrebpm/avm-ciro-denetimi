@@ -883,7 +883,7 @@ async function main() {
     ],
   });
   await bulk(sqlc, "accruals", [
-    { mall_id: tekno.mallId, tenant_id: tekno.tenantId, lease_id: tekno.leaseId, unit_id: tekno.unitId, kind: "denetim_farki", period_start: "2026-07-01", period_end: "2026-09-30", turnover: teknoAddTurnover, min_rent: 0, turnover_rent: teknoAddRent, payable_rent: teknoAddRent, additional_rent: teknoAddRent, status: "onaylandi", case_id: c1, approved_by: uid("finans@avm.example.com"), approved_at: "2026-11-20T11:00:00+03:00" },
+    { mall_id: tekno.mallId, tenant_id: tekno.tenantId, lease_id: tekno.leaseId, unit_id: tekno.unitId, kind: "denetim_farki", period_start: "2026-07-01", period_end: "2026-09-30", turnover: teknoAddTurnover, min_rent: 0, turnover_rent: teknoAddRent, payable_rent: teknoAddRent, additional_rent: teknoAddRent, status: "aktarildi", case_id: c1, approved_by: uid("finans@avm.example.com"), approved_at: "2026-11-20T11:00:00+03:00", erp_ref: `ERP-VAKA-${c1}`, exported_at: "2026-11-20T15:30:00+03:00", origin: "vaka" },
   ]);
 
   const lezzet = by("lezzet");

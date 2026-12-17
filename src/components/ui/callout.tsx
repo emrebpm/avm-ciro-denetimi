@@ -4,9 +4,9 @@ import { tx } from "./tx-node";
 
 const styles = {
   info: "border-brand-200 bg-brand-50 text-ink",
-  good: "border-[#4ac26b66] bg-[#dafbe1] text-ink",
-  warn: "border-[#d4a72c66] bg-[#fff8c5] text-ink",
-  critical: "border-[#ff818266] bg-[#ffebe9] text-ink",
+  good: "border-good/40 bg-good-bg text-ink",
+  warn: "border-warn/40 bg-warn-bg text-ink",
+  critical: "border-critical/40 bg-critical-bg text-ink",
 };
 
 /** Bildirim kutusu: açık renkli zemin ve çerçeve, başlık ve kısa metin. */

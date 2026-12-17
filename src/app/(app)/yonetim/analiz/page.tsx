@@ -62,7 +62,7 @@ export default async function ModelPage() {
               series={[
                 { key: "peer", label: "Emsal m²", slot: 0 },
                 { key: "traffic", label: "Ziyaretçi zinciri", slot: 1 },
-                { key: "regression", label: "Mevsimsel model", slot: 2 },
+                { key: "regression", label: "Regresyon modeli", slot: 2 },
               ]}
               valueFormat="pct"
               height={220}
@@ -117,7 +117,7 @@ export default async function ModelPage() {
       </Card>
       <Callout className="mt-4" title="Yöntem">
         Üç model birleştirilir: (1) aynı kategorideki emsal mağazaların m² verimi × AVM etkisi, (2) ziyaretçi × dönüşüm × sepet zinciri (dönüşüm oranı geçen yılın aynı ayından),
-        (3) mevsimsel model: mağazanın geçen yılın aynı ayı × son 3 ayın yıllık değişimi × açık gün oranı düzeltmesi (15 ay geçmiş ister). Ağırlıklar geriye dönük hatayla ters
+        (3) regresyon modeli: mağaza sabit etkili log-log panel; ziyaretçi, AYD m² ciro endeksi, kategori TÜFE’si, takvim (hafta sonu, tatil, kampanya) ve hava değişkenleriyle kurulur, her ayın tahmini yalnız önceki aylardan öğrenilir. Ağırlıklar geriye dönük hatayla ters
         orantılıdır; tahmin aralığı ampirik artık dağılımından gelir.
         90 günden kısa geçmişi olan mağazalarda yalnız belgeye dayalı (kesin) kurallar alarm üretir.
       </Callout>

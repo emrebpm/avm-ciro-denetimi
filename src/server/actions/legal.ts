@@ -11,7 +11,7 @@ import { addDays, todayIstanbul } from "@/lib/dates";
 import { toId } from "@/lib/utils";
 import { toIstanbulDateString } from "@/lib/format";
 import { audit } from "@/server/audit";
-import { buildNoticeText, claimTotals, LEGAL_KIND_INFO, LEGAL_STATUS_INFO, type LegalStatus } from "@/domain/legal";
+import { buildNoticeText, claimTotals, LEGAL_KIND_INFO, LEGAL_STATUS_INFO, notaryKey, type LegalStatus } from "@/domain/legal";
 import { legalCandidates } from "@/server/queries/legal";
 
 export type ActionState = { ok?: boolean; error?: string; message?: string };
@@ -137,6 +137,22 @@ export async function legalStep(_p: ActionState, formData: FormData): Promise<Ac
     if (d.date < opened && d.step !== "not") return { error: `Tarih dosyanın açıldığı günden (${opened.split("-").reverse().join(".")}) önce olamaz` };
     if (d.step === "gonderildi") {
       if (!d.note || d.note.length < 3) return { error: "Noter ve yevmiye numarasını yazın" };
+      // Aynı noterlik ve yevmiye numarası başka dosyada kayıtlıysa yanlış yazılmıştır.
+      const key = notaryKey(d.note);
+      const others = await tx
+        .select({ id: legalFiles.id, notary: legalFiles.notary })
+        .from(legalFiles)
+        .where(sql`${legalFiles.id} <> ${f.id} and ${legalFiles.notary} is not null`);
+      const dup = others.find((o) => o.notary && notaryKey(o.notary) === key);
+      if (dup) return { error: `Bu noter ve yevmiye numarası #${dup.id} numaralı dosyada kayıtlı. Numarayı kontrol edin.` };
+      // Denetim farkı faturalanmadan (ERP'ye aktarılmadan) ödeme istenemez.
+      if (f.kind === "eksik_beyan" && f.caseId) {
+        const [inv] = await tx.execute<{ n: number }>(
+          sql`select count(*)::int as n from accruals where case_id = ${f.caseId} and status = 'aktarildi'`,
+        );
+        if (!inv || Number(inv.n) === 0)
+          return { error: "Kira farkı henüz faturalanmadı. Önce Ciro kirası ekranında tahakkuku onaylayıp ERP'ye aktarın, sonra ihtarı gönderin." };
+      }
       set.status = "gonderildi";
       set.sentAt = d.date;
       set.notary = d.note;

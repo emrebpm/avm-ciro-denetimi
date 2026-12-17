@@ -45,7 +45,7 @@ export const EXPLAIN = {
     steps: [
       "Emsal model: mağaza m² × aynı kategorideki mağazaların medyan ciro/m² değeri (AVM etkisiyle düzeltilir).",
       "Trafik modeli: AVM ziyaretçisi × fiş/ziyaretçi oranı × ortalama sepet (TÜFE ile güncellenir).",
-      "Mevsimsel model: geçen yılın aynı ayı × son 3 ayın yıllık değişimi × açık gün oranı.",
+      "Regresyon modeli: mağaza sabit etkili log-log panel; ziyaretçi, AYD m² ciro endeksi, kategori TÜFE’si, takvim ve hava değişkenleri. Bir ayın tahmini yalnız önceki aylarla kurulan modelden gelir.",
       "Ağırlıklar her modelin son 12 aydaki ortalama hatasıyla ters orantılıdır; bir ayın tahmini yalnız o aydan önceki veriyle üretilir.",
     ],
     source: "Beyanlar, ziyaretçi sayacı, TÜFE",

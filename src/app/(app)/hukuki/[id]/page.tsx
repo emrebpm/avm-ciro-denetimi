@@ -32,7 +32,7 @@ export default async function LegalFilePage({ params }: { params: Promise<{ id: 
   if (!id) notFound();
   const data = await getLegalFile(user, id);
   if (!data) notFound();
-  const { file: f, events, totals, notices, siblings, today } = data;
+  const { file: f, events, totals, notices, siblings, today, invoiced } = data;
   const canManage = can(user.role, "hukuk.yonet");
   const isOpen = OPEN_STATUSES.includes(f.status);
   const left = f.deadline ? diffDays(f.deadline, today) : null;
@@ -62,18 +62,28 @@ export default async function LegalFilePage({ params }: { params: Promise<{ id: 
       />
 
       {f.status === "taslak" ? (
-        <p className="mb-4 rounded-[6px] border border-[#d4a72c66] bg-[#fff8c5] px-4 py-3 text-[13px]">
+        <p className="mb-4 rounded-[6px] border border-warn/40 bg-warn-bg px-4 py-3 text-[13px]">
           <strong>Taslak.</strong> İhtarname metni otomatik hazırlandı; avukat kontrolünden geçmeden noterden gönderilmemelidir. Faiz oranı dosya açılırken girilen yıllık %{(f.interest_rate * 100).toLocaleString("tr-TR")} değeridir.
+          {f.kind === "eksik_beyan" && !invoiced ? (
+            <>
+              {" "}
+              <strong>Kira farkı henüz faturalanmadı:</strong> tahakkuk{" "}
+              <Link href="/ciro-kirasi" className="text-brand-500 underline">
+                Ciro kirası
+              </Link>{" "}
+              ekranında onaylanıp ERP&apos;ye aktarılmadan ihtar gönderilemez.
+            </>
+          ) : null}
         </p>
       ) : null}
       {isOpen && left != null && left < 0 && totals.balance > 0 ? (
-        <p className="mb-4 rounded-[6px] border border-[#ff818266] bg-[#ffebe9] px-4 py-3 text-[13px]">
+        <p className="mb-4 rounded-[6px] border border-critical/40 bg-critical-bg px-4 py-3 text-[13px]">
           <strong>İhtar süresi {-left} gün önce doldu</strong> ve {formatTL(totals.balance)} bakiye ödenmedi.{" "}
           {f.kind === "odeme_ihtari" ? "Sözleşmenin feshi ve tahliye için dava ya da icra yolu değerlendirilmeli (TBK 315)." : "Alacak için icra takibi ya da dava değerlendirilmeli."}
         </p>
       ) : null}
       {f.kind === "odeme_ihtari" && notices.count >= 2 ? (
-        <p className="mb-4 rounded-[6px] border border-[#ff818266] bg-[#ffebe9] px-4 py-3 text-[13px]">
+        <p className="mb-4 rounded-[6px] border border-critical/40 bg-critical-bg px-4 py-3 text-[13px]">
           <strong>İki haklı ihtar:</strong> bu kira yılında ({formatDate(notices.yearFrom)}–{formatDate(notices.yearTo)}) {notices.count} ödeme ihtarı tebliğ edildi. Kira yılının bitiminden itibaren bir ay içinde, en geç {formatDate(notices.suitUntil)} tarihine kadar tahliye davası açılabilir (TBK 352/2).
         </p>
       ) : null}

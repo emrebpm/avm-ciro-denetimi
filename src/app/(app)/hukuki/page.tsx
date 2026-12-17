@@ -55,7 +55,7 @@ export default async function LegalPage({ searchParams }: { searchParams: Search
       />
 
       <StatGrid className="mb-4">
-        <Stat label="Açık dosya" value={String(open.length)} hint={`${o.files.length} dosyanın`} />
+        <Stat label="Açık dosya" value={String(open.length)} hint={`toplam ${o.files.length} dosya`} />
         <Stat label="Takipteki bakiye" value={formatTLCompact(balance)} hint="Asıl alacak, cezai şart ve faiz, tahsilat düşülmüş" />
         <Stat label="Süresi dolan ihtar" value={String(expired.length)} tone={expired.length ? "alarm" : undefined} hint={expired.length ? "Tebliğden sonra süre geçti, ödeme yok" : "Yok"} />
         <Stat label="Dosya açılmamış alacak" value={formatTLCompact(candidateSum)} hint={`${o.candidates.length} aday · tahsil edilen ${formatTLCompact(paid)}`} />

@@ -117,10 +117,11 @@ export async function legalCandidates(tx: Tx, mallIds: number[], today: string, 
         order by l.id, ay.month`,
   );
 
-  const verified = await rows<LeaseInfo & { case_id: number; month: string; month_to: string | null; additional_rent: number; additional_turnover: number | null; closed: string }>(
+  const verified = await rows<LeaseInfo & { case_id: number; month: string; month_to: string | null; additional_rent: number; additional_turnover: number | null; closed: string; invoiced: boolean }>(
     tx,
     sql`select ${leaseCols}, c.id as case_id, c.month::text, c.month_to::text, c.additional_rent::float8, c.additional_turnover::float8,
-               (c.closed_at at time zone 'Europe/Istanbul')::date::text as closed
+               (c.closed_at at time zone 'Europe/Istanbul')::date::text as closed,
+               exists (select 1 from accruals a where a.case_id = c.id and a.status = 'aktarildi') as invoiced
         from cases c join leases l on l.id = c.lease_id ${leaseJoins}
         where ${mallIn("c.mall_id", mallIds)} and c.status = 'kapandi' and c.decision in ('dogrulandi', 'kismen_dogrulandi') and c.additional_rent > 0 ${leaseFilter}
         order by c.closed_at desc`,
@@ -202,7 +203,7 @@ export async function legalCandidates(tx: Tx, mallIds: number[], today: string, 
       caseId: c.case_id,
       items: [{ label: `Vaka #${c.case_id} kira farkı (${period})`, period: c.month, due: c.closed, amount: c.additional_rent, kind: "fark" }],
       amount: c.additional_rent,
-      reason: `Vaka #${c.case_id} denetimde doğrulandı (${period})`,
+      reason: `Vaka #${c.case_id} denetimde doğrulandı (${period})${c.invoiced ? " · fark faturalandı" : " · fark henüz faturalanmadı: ihtar ERP aktarımından sonra gönderilir"}`,
       turnoverGap: c.additional_turnover,
     });
   }
@@ -280,6 +281,10 @@ export async function getLegalFile(user: AuthUser, id: number) {
       siblings.map((s) => ({ kind: s.kind, servedAt: s.served_at })),
       f.served_at ?? today,
     );
-    return { file: f, events, siblings, totals: totalsOf(f, today, payments), notices, today };
+    // Eksik beyan ihtarı, vakanın kira farkı faturalanmadan (ERP'ye aktarılmadan) gönderilmez.
+    const invoiced = f.case_id
+      ? Boolean((await one<{ ok: boolean }>(tx, sql`select exists (select 1 from accruals where case_id = ${f.case_id} and status = 'aktarildi') as ok`))?.ok)
+      : true;
+    return { file: f, events, siblings, totals: totalsOf(f, today, payments), notices, today, invoiced };
   });
 }

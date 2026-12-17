@@ -8,7 +8,7 @@ import { rentLoss } from "@/domain/rent";
 import { buildAuditPlan, DEFAULT_PLAN_SETTINGS, HIDDEN_SHARE, type PlanCandidate, type PlanDraft, type PlanSettings, type PlanTest } from "@/domain/audit-plan";
 import type { Grade } from "@/domain/scorecard";
 import { getScorecards, type LeaseRef } from "./scorecard";
-import { one, rows } from "./common";
+import { mallIn, one, rows } from "./common";
 
 export type PlanRow = {
   id: number;
@@ -54,6 +54,19 @@ export function defaultPlanYear(today = todayIstanbul()) {
 
 export const settingsOf = (p: PlanRow | null): PlanSettings =>
   p ? { capacityDays: Number(p.capacity_days), dayRate: Number(p.day_rate), sampleRate: Number(p.sample_rate) } : DEFAULT_PLAN_SETTINGS;
+
+/** Seçili AVM'lerin o yılki plan durumu (birden çok AVM seçiliyken sekmelerde gösterilir). */
+export async function getPlanStatuses(user: AuthUser, mallIds: number[], year: number) {
+  if (!mallIds.length) return new Map<number, { status: string; items: number }>();
+  const list = await withScope(user.scope, (tx) =>
+    rows<{ mall_id: number; status: string; items: number }>(
+      tx,
+      sql`select p.mall_id, p.status::text, (select count(*)::int from audit_plan_items i where i.plan_id = p.id) as items
+          from audit_plans p where ${mallIn("p.mall_id", mallIds)} and p.year = ${year}`,
+    ),
+  );
+  return new Map(list.map((r) => [r.mall_id, { status: r.status, items: r.items }]));
+}
 
 /**
  * Bir AVM'nin yıllık denetim planı. Onaylı plan kayıtlı kalemleriyle döner; taslakta plan

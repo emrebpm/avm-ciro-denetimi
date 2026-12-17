@@ -28,7 +28,7 @@ export default async function SetupPage() {
         {enabled ? (
           <SetupForm />
         ) : (
-          <p className="mt-6 rounded-[6px] border border-[#d4a72c66] bg-warn-bg px-4 py-3 text-[13.5px] text-ink-2">
+          <p className="mt-6 rounded-[6px] border border-warn/40 bg-warn-bg px-4 py-3 text-[13.5px] text-ink-2">
             Bu ortamda kurulum anahtarı tanımlanmamış. Kurulum için {BPM.support} adresine yazın.
           </p>
         )}

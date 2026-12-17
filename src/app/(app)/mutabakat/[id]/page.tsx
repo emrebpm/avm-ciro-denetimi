@@ -18,6 +18,7 @@ import { Callout, EmptyState } from "@/components/ui/callout";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { AccrualForm, AddDocumentForm, BankUploadForm, LeaseAuditForm, ReceiptUploadForm } from "@/components/forms/recon-forms";
 import { getUnitTitle } from "@/server/queries/units";
+import { possessive } from "@/lib/tr";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -88,7 +89,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
       <StatGrid className="mb-4">
         <Stat label="Beyan (12 ay, net)" value={formatTL(result.totals.declared)} />
         <Stat label="Denetim cirosu" value={formatTL(result.totals.audited)} hint={basis === "en_yuksek" ? "Her ay en yüksek güvenilir kaynak" : basis === "yeniden_hesaplama" ? "Z + ÖKC dışı + banka farkı" : docLabel(basis)} />
-        <Stat label="Beyan edilmeyen ciro" value={formatTL(result.totals.gap)} tone={result.totals.gap > 0 ? "alarm" : undefined} hint={result.totals.declared > 0 ? `Beyanın ${formatPercent(result.totals.gap / result.totals.declared)}'i` : undefined} />
+        <Stat label="Beyan edilmeyen ciro" value={formatTL(result.totals.gap)} tone={result.totals.gap > 0 ? "alarm" : undefined} hint={result.totals.declared > 0 ? `Beyanın ${possessive(formatPercent(result.totals.gap / result.totals.declared))}` : undefined} />
         <Stat label="İlave ciro kirası" value={formatTL(result.totals.additionalRent)} tone={result.totals.additionalRent > 0 ? "alarm" : undefined} hint={`${findings.length} bulgu · ${findings.filter((f) => f.certainty === "kesin").length} kesin`} />
       </StatGrid>
 

@@ -5,6 +5,7 @@
  * metne çevirir ve kullanıcıya gösterilecek uyarıları üretir: kasa aritmetiği, tarih, kayıtlı cihaz,
  * cihazın önceki raporlarıyla sıra. Kayıt yine kullanıcının "Kaydet" demesiyle olur.
  */
+import { possessive } from "@/lib/tr";
 import { z } from "zod";
 
 /**
@@ -178,7 +179,7 @@ export function normalizeZRead(
       const sum = round2(paid.reduce((s, x) => s + x, 0));
       if (Math.abs(sum - gross) > 1) warnings.push({ text: "Nakit + kart + diğer ({a}) KDV dahil satıştan ({b}) {d} farklı.", vars: { a: tl(sum), b: tl(gross), d: tl(Math.abs(sum - gross)) } });
     }
-    if (net > 0 && (vat / net > 0.205 || vat < 0)) warnings.push({ text: "KDV, KDV hariç toplamın %{p}'i; oran olağandışı.", vars: { p: Math.round((vat / net) * 100) } });
+    if (net > 0 && (vat / net > 0.205 || vat < 0)) warnings.push({ text: "KDV, KDV hariç toplamın {p}; oran olağandışı.", vars: { p: possessive(`%${Math.round((vat / net) * 100)}`) } });
     if (okNum(raw.kumulatif_toplam) && raw.kumulatif_toplam + 1 < gross) warnings.push({ text: "Kümülatif toplam günün satışından küçük olamaz." });
   }
 

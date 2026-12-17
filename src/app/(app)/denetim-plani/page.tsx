@@ -2,14 +2,14 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
-import { defaultPlanYear, getAuditPlan, settingsOf, type SavedPlanItem } from "@/server/queries/audit-plan";
+import { defaultPlanYear, getAuditPlan, getPlanStatuses, settingsOf, type SavedPlanItem } from "@/server/queries/audit-plan";
 import { approvePlan, reopenPlan, savePlanSettings, startPlanItem, updatePlanItem } from "@/server/actions/audit-plan";
 import { PLAN_REASON_LABELS, PLAN_TEST_INFO, PLAN_TESTS, type PlanItemDraft, type PlanReason, type PlanTest } from "@/domain/audit-plan";
 import type { Grade, Tone } from "@/domain/scorecard";
 import { CASE_STATUS_LABELS, type CaseStatus } from "@/domain/labels";
 import { monthStart, todayIstanbul } from "@/lib/dates";
 import { formatDate, formatTL, formatTLCompact } from "@/lib/format";
-import { param, type SearchParams } from "@/lib/utils";
+import { cn, param, type SearchParams } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -70,7 +70,7 @@ export default async function AuditPlanPage({ searchParams }: { searchParams: Se
   const year = [thisYear, thisYear + 1].includes(yearParam) ? yearParam : defYear;
   if (!mall) return <EmptyState title="AVM seçilmedi">Üst çubuktan bir AVM seçin.</EmptyState>;
 
-  const data = await getAuditPlan(user, mall.id, year);
+  const [data, statuses] = await Promise.all([getAuditPlan(user, mall.id, year), malls.length > 1 ? getPlanStatuses(user, malls.map((m) => m.id), year) : null]);
   const { plan, saved, draft, leaseById } = data;
   const approved = plan?.status === "onayli" && saved;
   const settings = settingsOf(plan);
@@ -136,6 +136,32 @@ export default async function AuditPlanPage({ searchParams }: { searchParams: Se
         title={`Denetim planı ${year}`}
         description="Hangi kiracı, hangi ay, hangi testle denetlenecek: karne riski, kira maruziyeti ve denetçi maliyetine göre. Plan dışında kalanlardan rastgele örneklem alınır; plan kiracılara görünmez."
       />
+      {statuses ? (
+        <div className="mb-4 flex items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-line" role="tablist" aria-label="AVM">
+          {malls.map((m) => {
+            const st = statuses.get(m.id);
+            const active = m.id === mall.id;
+            return (
+              <Link
+                key={m.id}
+                role="tab"
+                aria-selected={active}
+                href={`/denetim-plani?avm=${m.id}&yil=${year}`}
+                className={cn(
+                  "-mb-px flex items-center gap-2 border-b-2 px-2.5 py-2 text-[14px] whitespace-nowrap",
+                  active ? "border-brand-600 font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong",
+                )}
+              >
+                {m.name}
+                <span className={cn("rounded-[3px] px-1.5 text-[11.5px] leading-[18px] font-medium", st?.status === "onayli" ? "bg-good-bg text-good" : "bg-hover text-ink-2")}>
+                  {st?.status === "onayli" ? `Onaylı · ${st.items} denetim` : "Taslak"}
+                </span>
+              </Link>
+            );
+          })}
+          <span className="ml-auto hidden pb-2 text-[12px] text-ink-3 md:block">Her AVM&apos;nin planı ayrı hazırlanır ve onaylanır.</span>
+        </div>
+      ) : null}
       <FilterBar>
         <ParamSelect
           name="yil"
@@ -146,7 +172,6 @@ export default async function AuditPlanPage({ searchParams }: { searchParams: Se
             label: String(y),
           }))}
         />
-        {malls.length > 1 ? <ParamSelect name="avm" label="AVM" value={String(mall.id)} options={malls.map((m) => ({ value: String(m.id), label: m.name }))} /> : null}
         <span className="text-[13px] text-ink-3">
           {approved ? (
             <ToneMark tone="good" label={`Onaylı · ${plan.approved_by_name ?? ""} ${plan.approved_at ? formatDate(plan.approved_at) : ""}`} />

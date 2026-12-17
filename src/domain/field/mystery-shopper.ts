@@ -2,6 +2,7 @@
  * Gizli müşteri ziyareti: denetçi müşteri gibi alışveriş yapar, fiş verme alışkanlığını, kasa sayısını,
  * POS slibindeki işyeri bilgisini ve stok takibini gözlemler. Gözlemler kurallarla bulguya çevrilir.
  */
+import { withPeriod } from "@/lib/tr";
 import type { Certainty } from "@/domain/analytics/types";
 
 export const PAYMENT_METHODS = { nakit: "Nakit", kart: "Kredi / banka kartı", yemek_karti: "Yemek kartı / hediye çeki", diger: "Diğer" } as const;
@@ -72,7 +73,7 @@ export function evaluateMysteryVisit(
       add("GM04", 1, `Ödenen ${amount} TL, fişte ${v.receiptAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL yazıyor (fark ${gap.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL).`, gap);
     }
     if (v.receiptTitleMatches === false)
-      add("GM05", 1, `Belge "${v.receiptTitle || "başka bir unvan"}" adına düzenlendi; kiracı ${ctx.tenantName}. Ciro başka şirkete (online şirketi, depo, başka şube) kaydırılıyor olabilir.`, v.purchaseAmount);
+      add("GM05", 1, `Belge "${v.receiptTitle || "başka bir unvan"}" adına düzenlendi; kiracı ${withPeriod(ctx.tenantName)} Ciro başka şirkete (online şirketi, depo, başka şube) kaydırılıyor olabilir.`, v.purchaseAmount);
   }
   const slip = onlyDigits(v.posSlipTaxNo);
   if (v.paymentMethod === "kart" && slip.length >= 10 && slip !== onlyDigits(ctx.tenantTaxNo))

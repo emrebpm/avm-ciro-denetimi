@@ -9,6 +9,7 @@ import { addDays, todayIstanbul } from "@/lib/dates";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/callout";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
@@ -80,6 +81,12 @@ export default async function IntegrationsPage() {
                 </tbody>
               </Table>
             </TableWrap>
+            {d.keys.length === 0 ? (
+              <EmptyState title="Henüz API anahtarı yok">
+                Kiracının ERP&apos;si, yazarkasası ya da POS sağlayıcısı beyan ve Z raporunu otomatik göndersin diye sağdaki formla kiracıya özel bir anahtar
+                oluşturun. Anahtar yalnız bir kez gösterilir; kiracının sistem yöneticisine güvenli kanaldan iletin.
+              </EmptyState>
+            ) : null}
           </Card>
           <Card>
             <CardHeader title="Ham kayıt günlüğü" description="Son 25 alım" />
@@ -109,6 +116,7 @@ export default async function IntegrationsPage() {
                 </tbody>
               </Table>
             </TableWrap>
+            {d.raw.length === 0 ? <EmptyState title="Henüz alım yok">API ya da cihazdan gelen her kayıt burada özetiyle ve SHA-256 özetiyle listelenir.</EmptyState> : null}
           </Card>
           <Card>
             <CardHeader title="API belgeleri" />

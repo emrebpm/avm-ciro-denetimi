@@ -83,7 +83,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
       rows={[
         { label: "Emsal m² modeli", value: `${fmtOrDash(cur.peer)} × ${formatPercent(cur.weights.peer, 0)}` },
         { label: "Ziyaretçi zinciri", value: `${fmtOrDash(cur.traffic)} × ${formatPercent(cur.weights.traffic, 0)}` },
-        { label: "Mevsimsel model", value: `${fmtOrDash(cur.regression)} × ${formatPercent(cur.weights.regression, 0)}` },
+        { label: "Regresyon modeli", value: `${fmtOrDash(cur.regression)} × ${formatPercent(cur.weights.regression, 0)}` },
         { label: "Beklenen ciro", value: fmtOrDash(cur.expected), strong: true },
         ...(cur.lower != null && cur.upper != null ? [{ label: "%90 tahmin aralığı", value: `${formatTLCompact(cur.lower)} – ${formatTLCompact(cur.upper)}` }] : []),
       ]}
@@ -394,7 +394,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <CardBody className="space-y-2.5 text-[13px]">
                 <Component label="Emsal m² modeli" value={cur.peer} weight={cur.weights.peer} />
                 <Component label="Ziyaretçi zinciri" hint="trafik × dönüşüm × sepet" value={cur.traffic} weight={cur.weights.traffic} />
-                <Component label="Mevsimsel model" hint="geçen yılın aynı ayı × yıllık değişim" value={cur.regression} weight={cur.weights.regression} />
+                <Component label="Regresyon modeli" hint="ziyaretçi, AYD endeksi, TÜFE, takvim ve hava" value={cur.regression} weight={cur.weights.regression} />
               </CardBody>
             </Card>
           ) : null}
@@ -508,30 +508,53 @@ function Component({ label, hint, value, weight }: { label: string; hint?: strin
   );
 }
 
-/** Beyanın %90 tahmin aralığındaki yeri: bant, beklenen değer (kesikli) ve beyan (siyah işaret). */
+/** Beyanın %90 tahmin aralığındaki yeri: bant, beklenen değer (kesikli) ve beyan (siyah işaret).
+ * Rakamlar eksenin uçlarına değil, gösterdikleri noktanın altına yazılır. */
 function RangeStrip({ lower, upper, expected, declared }: { lower: number; upper: number; expected: number; declared: number }) {
   const lo = Math.min(lower, declared);
   const hi = Math.max(upper, declared);
   const pad = (hi - lo) * 0.12 || 1;
   const min = lo - pad;
   const span = hi + pad - min;
-  const pct = (v: number) => `${((v - min) / span) * 100}%`;
+  const pos = (v: number) => ((v - min) / span) * 100;
+  const pct = (v: number) => `${pos(v)}%`;
+  // Etiket kenara yakınsa taşmasın diye o yana yaslanır.
+  const anchor = (p: number) => (p < 14 ? "" : p > 86 ? "-translate-x-full" : "-translate-x-1/2");
   const state = declared < lower ? "altında" : declared > upper ? "üstünde" : "içinde";
+  const narrow = pos(upper) - pos(lower) < 26;
   return (
     <div className="mt-3">
+      <div className="relative h-4 text-[11.5px]">
+        <span className={`num absolute top-0 font-semibold whitespace-nowrap text-ink ${anchor(pos(declared))}`} style={{ left: pct(declared) }}>
+          {formatTLCompact(declared)}
+        </span>
+      </div>
       <div className="relative h-5" role="img" aria-label={`Beyan tahmin aralığının ${state}`}>
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line-strong" />
         <div className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-[2px]" style={{ left: pct(lower), width: `calc(${pct(upper)} - ${pct(lower)})`, background: BAND }} />
-        <div className="absolute top-0.5 bottom-0.5 border-l-[1.5px] border-dashed border-[#2b5fd9]" style={{ left: pct(expected) }} />
+        <div className="absolute top-0.5 bottom-0.5 border-l-[1.5px] border-dashed border-brand-500" style={{ left: pct(expected) }} />
         <div className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-ink ring-2 ring-surface" style={{ left: pct(declared) }} />
       </div>
-      <div className="mt-1 flex items-baseline justify-between text-[11.5px] text-ink-3">
-        <span className="num">{formatTLCompact(lower)}</span>
-        <span className={state === "altında" ? "font-medium text-critical" : state === "üstünde" ? "font-medium text-ink-2" : "text-ink-2"}>
-          Beyan %90 aralığın {state}
-        </span>
-        <span className="num">{formatTLCompact(upper)}</span>
+      <div className="relative h-4 text-[11.5px] text-ink-3">
+        {narrow ? (
+          <span className={`num absolute top-0 whitespace-nowrap ${anchor(pos((lower + upper) / 2))}`} style={{ left: pct((lower + upper) / 2) }}>
+            {formatTLCompact(lower)} – {formatTLCompact(upper)}
+          </span>
+        ) : (
+          <>
+            <span className={`num absolute top-0 whitespace-nowrap ${anchor(pos(lower))}`} style={{ left: pct(lower) }}>
+              {formatTLCompact(lower)}
+            </span>
+            <span className={`num absolute top-0 whitespace-nowrap ${anchor(pos(upper))}`} style={{ left: pct(upper) }}>
+              {formatTLCompact(upper)}
+            </span>
+          </>
+        )}
       </div>
+      <p className="mt-1.5 text-[11.5px] text-ink-3">
+        <span className={state === "altında" ? "font-medium text-critical" : "font-medium text-ink-2"}>Beyan %90 aralığın {state}.</span> Kesikli çizgi beklenen
+        ciro ({formatTLCompact(expected)}).
+      </p>
     </div>
   );
 }

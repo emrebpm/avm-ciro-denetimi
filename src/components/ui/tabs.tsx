@@ -30,7 +30,7 @@ export function LinkTabs({ items, active }: { items: { key: string; label: strin
 /** Segment kontrolü (ör. Günlük / Aylık). */
 export function Segmented({ items, active }: { items: { key: string; label: string; href: string }[]; active: string }) {
   return (
-    <div className="inline-flex rounded-[6px] border border-line-strong bg-[#eff2f5]">
+    <div className="inline-flex rounded-[6px] border border-line-strong bg-surface-2">
       {items.map((t) => (
         <Link
           key={t.key}

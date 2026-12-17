@@ -53,11 +53,12 @@ export function MeetingRequest() {
         type="button"
         onClick={() => ref.current?.showModal()}
         title={t("Kendi AVM'nizin verisiyle görmek için görüşme talep edin")}
-        className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] border border-action bg-action px-2.5 text-[13px] font-semibold text-white transition-colors hover:border-action-hover hover:bg-action-hover sm:px-3"
+        className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] border border-action bg-action px-2.5 text-[13px] font-semibold text-white transition-colors hover:border-action-hover hover:bg-action-hover xl:px-3"
       >
         <CalendarCheck className="size-4" strokeWidth={2} aria-hidden />
-        <span className="hidden sm:inline">{t("Görüşme talep edin")}</span>
-        <span className="sr-only sm:hidden">{t("Görüşme talep edin")}</span>
+        {/* xl altında yalnız simge: üst çubukta AVM seçicinin üstüne binmesin (1024 px ve tablet). */}
+        <span className="hidden xl:inline">{t("Görüşme talep edin")}</span>
+        <span className="sr-only xl:hidden">{t("Görüşme talep edin")}</span>
       </button>
       <dialog
         ref={ref}

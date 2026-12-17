@@ -7,20 +7,19 @@ import { formatDate, formatDateTime, formatMonth, formatNumber, formatPercent, f
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Stat } from "@/components/ui/stat";
-import { RiskBadge } from "@/components/ui/badge";
-import { RiskMeter } from "@/components/ui/meter";
+import { RiskLevel } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
 import { MonthBars } from "@/components/charts/month-bars";
 import { BarList } from "@/components/charts/bar-list";
 import { RiskDistribution, type RiskPart } from "@/components/charts/risk-distribution";
-import { Sparkline } from "@/components/charts/sparkline";
+import { MoneyFunnel } from "@/components/domain/money-funnel";
 import { FindingItem } from "@/components/domain/finding-card";
 import { getT } from "@/lib/i18n/server";
 import { Tx } from "@/components/ui/tx";
 import type { TFunc } from "@/lib/i18n";
 import { EmptyState } from "@/components/ui/callout";
-import { RuleCodes, splitCodes } from "@/components/domain/rule-codes";
+import { RuleNames, splitCodes } from "@/components/domain/rule-codes";
 import { can } from "@/lib/auth/rbac";
 import { getRecentCaseActivity } from "@/server/queries/cases";
 import { CASE_EVENT_LABELS } from "@/domain/labels";
@@ -74,7 +73,17 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
   const t = await getT();
   const todo = [
     canAudit && d.certainQueue.length
-      ? { key: "kesin", label: t("Vakası açılmamış kesin bulgu · {u} mağaza, {n} mağaza-ay", { u: queueUnits, n: d.certainQueue.length }), n: d.certainQueue.length, amount: queueLoss, amountLabel: t("tahmini kira etkisi, tüm aylar"), href: "#kesin-bulgular", cta: "Listeyi gör", alarm: true }
+      ? {
+          key: "kesin",
+          label: t("Vakası açılmamış kesin bulgu"),
+          sub: t("{u} mağaza · {n} mağaza-ay", { u: queueUnits, n: d.certainQueue.length }),
+          n: queueUnits,
+          amount: queueLoss,
+          amountLabel: t("tahmini kira etkisi, tüm aylar"),
+          href: "#kesin-bulgular",
+          cta: "Listeyi gör",
+          alarm: true,
+        }
       : null,
     missingDecl > 0 && can(user.role, "beyan.takip") ? { key: "eksik", label: t("{m} beyanı gelmeyen mağaza", { m: formatMonth(d.month) }), n: missingDecl, amount: null, amountLabel: "", href: "/beyanlar", cta: "Beyan takibi", alarm: true } : null,
     // İş listesinde yalnız rolün yapabileceği işler: düzeltme onayı ve tahakkuk onayı finansın işidir.
@@ -99,8 +108,9 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
   }));
 
   // Yüzen kart düzeni: geniş ekranda ana sütun + sağda dar iş sütunu. Daha dar ekranda iki sarmalayıcı "contents" olur,
-  // kartlar tek ızgarada order sınıflarıyla şu sırayla dizilir: AI, göstergeler, öncelikli işler, denetim durumu, grafik,
-  // kesin bulgular, öncelikli mağazalar, m², vaka hareketleri, Z gelmeyenler (lg'de bazıları yan yana).
+  // kartlar tek ızgarada order sınıflarıyla dizilir. lg ve üstü: AI, kira farkı hunisi, göstergeler, öncelikli işler,
+  // denetim durumu, grafik, kesin bulgular, öncelikli mağazalar, m², vaka hareketleri, Z gelmeyenler. Telefonda önce para
+  // ve iş gelir: huni, öncelikli işler, sonra AI kartı ve göstergeler.
   const showCertain = canAudit && d.certainQueue.length > 0;
   const showZ = canAudit && d.zMissing.length > 0;
   return (
@@ -118,7 +128,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
         }
         actions={
           <>
-            <LinkButton href="/raporlar" variant="secondary">Dönem raporları</LinkButton>
+            <LinkButton href={`/raporlar?g=ay&p=${d.month.slice(0, 7)}`} variant="secondary">Dönem raporları</LinkButton>
             {canAudit ? (
               <LinkButton href="/denetim" variant={showAi ? "secondary" : "primary"}>
                 {t("Denetim masası")} <ArrowRight aria-hidden />
@@ -131,61 +141,31 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
         {/* Ana sütun */}
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
-          {showAi ? <AiAuditBanner user={user} hasData layout="hero" className="order-1 lg:col-span-2" /> : null}
+          {showAi ? <AiAuditBanner user={user} hasData layout="hero" className="order-3 lg:order-1 lg:col-span-2" /> : null}
 
-          {/* Ana göstergeler: net ciro ekranın odağı, diğer üçü destekleyici kartlar. */}
-          <section aria-label={t("Ana göstergeler")} className="order-2 grid gap-4 sm:grid-cols-3 sm:gap-5 lg:col-span-2 min-[1600px]:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
-            <div className="@container flex min-w-0 flex-col rounded-[var(--radius-card)] border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:col-span-3 sm:p-5 xl:p-6 min-[1600px]:col-span-1">
-              <div className="flex items-start justify-between gap-3">
-                <p className="flex items-center gap-1 text-[13px] font-medium text-ink-3">
-                  {t("{m} net ciro", { m: formatMonth(d.month) })}
-                  {d.kpi.monthYoy != null ? (
-                    <HowCalc
-                      topic="yillik_degisim"
-                      rows={[
-                        { label: "Bu dönem", value: formatTL(d.kpi.monthNet) },
-                        { label: "Geçen yılın aynı ayı", value: formatTL(prevNet) },
-                        { label: "Değişim", value: formatPercent(d.kpi.monthYoy, 1, true), strong: true },
-                      ]}
-                    />
-                  ) : null}
-                </p>
-                <span aria-hidden className="-mt-1 -mr-1 inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-brand-50 text-brand-600">
-                  <Wallet className="size-[18px]" strokeWidth={1.75} />
-                </span>
-              </div>
-              <div className="mt-1 flex flex-wrap items-end gap-x-8 gap-y-3 min-[1600px]:flex-col min-[1600px]:items-stretch">
-                <div>
-                  <p className="kpi-value text-[34px] leading-[1.05] font-bold text-ink @[260px]:text-[40px]">{formatTLCompact(d.kpi.monthNet)}</p>
-                  <p className="mt-2 text-[12.5px] leading-snug text-ink-3">
-                    {d.kpi.monthYoy != null ? (
-                      <span className={`num mr-1.5 inline-flex items-center rounded-[5px] px-1.5 py-px text-[12px] font-semibold ${d.kpi.monthYoy >= 0 ? "bg-good-bg text-good" : "bg-critical-bg text-critical"}`}>
-                        {d.kpi.monthYoy >= 0 ? "▲" : "▼"} {formatPercent(d.kpi.monthYoy, 1, true)}
-                      </span>
-                    ) : null}
-                    {t("geçen yılın aynı ayına göre")}
-                    {prevNet != null ? <span className="num whitespace-nowrap"> ({formatTLCompact(prevNet)})</span> : null}
-                  </p>
-                </div>
-                <div className="min-w-[180px] flex-1 sm:ml-auto sm:max-w-[420px] min-[1600px]:mt-auto min-[1600px]:ml-0 min-[1600px]:max-w-none">
-                  <Sparkline
-                    label={t("{y} ve {ly} aylık net ciro eğilimi", { y: year, ly: lastYear })}
-                    current={d.trend.map((p) => (p.current == null ? null : Number(p.current)))}
-                    previous={d.trend.map((p) => (p.previous == null ? null : Number(p.previous)))}
+          {canAudit && d.funnel ? <MoneyFunnel f={d.funnel} unopened={queueLoss} className="order-1 lg:order-2 lg:col-span-2" /> : null}
+
+          {/* Ana göstergeler: dört eşit kart; para dilinin yıldızı yukarıdaki huni. */}
+          <section aria-label={t("Ana göstergeler")} className="order-4 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:order-3 lg:col-span-2 2xl:grid-cols-4">
+            <Stat
+              label={t("{m} net ciro", { m: formatMonth(d.month) })}
+              value={formatTLCompact(d.kpi.monthNet)}
+              icon={<Wallet />}
+              delta={d.kpi.monthYoy}
+              deltaLabel={prevNet != null ? t("geçen yılın aynı ayına göre ({v})", { v: formatTLCompact(prevNet) }) : t("geçen yılın aynı ayına göre")}
+              explain={
+                d.kpi.monthYoy != null ? (
+                  <HowCalc
+                    topic="yillik_degisim"
+                    rows={[
+                      { label: "Bu dönem", value: formatTL(d.kpi.monthNet) },
+                      { label: "Geçen yılın aynı ayı", value: formatTL(prevNet) },
+                      { label: "Değişim", value: formatPercent(d.kpi.monthYoy, 1, true), strong: true },
+                    ]}
                   />
-                  <p className="mt-1.5 flex items-center gap-3 text-[11.5px] text-ink-3">
-                    <span className="flex items-center gap-1.5">
-                      <span aria-hidden className="h-[2px] w-3 rounded-full bg-[var(--chart-1)]" />
-                      {year}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span aria-hidden className="w-3 border-t-[1.5px] border-dashed border-[var(--chart-2)]" />
-                      {lastYear}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </div>
+                ) : undefined
+              }
+            />
             <Stat
               label={t("{m} aylık beyanları", { m: formatMonth(d.month) })}
               value={`${d.kpi.declared} / ${d.kpi.expected}`}
@@ -213,7 +193,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             />
           </section>
 
-          <Card className="order-5 lg:col-span-2">
+          <Card className="order-6 lg:col-span-2">
             <CardHeader title="Aylık net ciro" description={`${year} · ${t("KDV hariç, tüm mağazalar")} · ${t("{m} vurgulu", { m: formatMonth(d.month) })}`} />
             <CardBody>
               <MonthBars
@@ -228,7 +208,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           </Card>
 
           {showCertain ? (
-            <Card id="kesin-bulgular-kart" className="order-6 lg:col-span-2">
+            <Card id="kesin-bulgular-kart" className="order-7 lg:col-span-2">
               <div id="kesin-bulgular" />
               <CardHeader
                 title="Vakası açılmamış kesin bulgular"
@@ -247,7 +227,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             </Card>
           ) : null}
 
-          <Card className="order-7 lg:col-span-2">
+          <Card className="order-8 lg:col-span-2">
             <CardHeader
               title="Öncelikli mağazalar"
               description={`${formatMonth(d.month)} · ${t(ORDER_HINT[order])}`}
@@ -280,16 +260,14 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <RiskMeter value={r.probability} />
-                          <RiskBadge probability={r.probability} />
+                          <RiskLevel probability={r.probability} scoreLabel={t("Risk puanı {n} / 100", { n: Math.round(r.probability) })} />
                         </div>
                       </div>
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <RuleCodes codes={splitCodes(r.rules)} />
-                        <span className="num shrink-0 text-[12.5px] text-ink-3">
-                          Kira etkisi <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
-                        </span>
-                      </div>
+                      <RuleNames codes={splitCodes(r.rules)} className="mt-2" />
+                      <p className="num mt-1 text-[12.5px] text-ink-3">
+                        Kira etkisi <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                        {r.est_turnover_gap > 0 ? <span> · {t("fark {v}", { v: formatTLCompact(r.est_turnover_gap) })}</span> : null}
+                      </p>
                     </li>
                   ))}
                 </ul>
@@ -298,8 +276,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                     <THead>
                       <tr>
                         <TH>Mağaza</TH>
-                        <TH>Risk</TH>
-                        <TH>Kurallar</TH>
+                        <TH>Risk düzeyi</TH>
+                        <TH>Ana bulgu</TH>
                         <TH numeric>Kira etkisi</TH>
                       </tr>
                     </THead>
@@ -316,12 +294,11 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                           </TD>
                           <TD>
                             <div className="flex items-center gap-2">
-                              <RiskMeter value={r.probability} />
-                              <RiskBadge probability={r.probability} />
+                              <RiskLevel probability={r.probability} scoreLabel={t("Risk puanı {n} / 100", { n: Math.round(r.probability) })} />
                             </div>
                           </TD>
-                          <TD>
-                            <RuleCodes codes={splitCodes(r.rules)} />
+                          <TD className="max-w-[340px]">
+                            <RuleNames codes={splitCodes(r.rules)} />
                           </TD>
                           <TD numeric>
                             <span className="font-semibold">{formatTL(r.est_rent_loss)}</span>
@@ -338,7 +315,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             )}
           </Card>
 
-          <Card className={`order-8 ${activity ? "" : "lg:col-span-2"}`}>
+          <Card className={`order-9 ${activity ? "" : "lg:col-span-2"}`}>
             <CardHeader title="Kategori m² verimliliği" description={`${formatMonth(d.month)} · ${t("aylık TL/m², yanında yıllık değişim")}`} />
             <CardBody>
               <BarList
@@ -371,7 +348,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
         {/* Sağ sütun: bekleyen işler, denetim durumu, son vaka hareketleri, Z raporu gelmeyenler. */}
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
           {todo.length ? (
-            <Card className="order-3">
+            <Card className="order-2 lg:order-4">
               <CardHeader title="Öncelikli işler" description="Bekleyen işler, en acil olan üstte" />
               <ul className="divide-y divide-line-soft">
                 {todo.map((x) => (
@@ -380,6 +357,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                       <span className={`kpi-value flex h-10 min-w-10 shrink-0 items-center justify-center rounded-[10px] px-2 text-[17px] font-bold ${x.alarm ? "bg-critical-bg text-critical" : "bg-hover text-ink"}`}>{x.n}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13.5px] leading-snug font-semibold text-ink">{x.label}</span>
+                        {"sub" in x && x.sub ? <span className="num mt-0.5 block text-[12px] leading-snug text-ink-3">{x.sub}</span> : null}
                         {x.amount ? (
                           <span className="mt-0.5 block text-[12px] leading-snug text-ink-3">
                             <span className="num font-semibold text-ink-2">{formatTL(x.amount)}</span> {x.amountLabel}
@@ -394,7 +372,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             </Card>
           ) : null}
 
-          <Card className={`order-4 flex flex-col ${todo.length ? "" : "lg:col-span-2"}`}>
+          <Card className={`order-5 flex flex-col ${todo.length ? "" : "lg:col-span-2"}`}>
             <CardHeader title="Denetim durumu" description={`${formatMonth(d.month)} · ${t("{n} mağaza", { n: totalUnits })}`} />
             <dl className="divide-y divide-line-soft border-b border-line-soft">
               {[
@@ -420,7 +398,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           </Card>
 
           {activity ? (
-            <Card className="order-9">
+            <Card className="order-10">
               <CardHeader title="Son vaka hareketleri" actions={<LinkButton href="/vakalar" size="sm">Vakalar</LinkButton>} />
               {activity.length ? (
                 <ol className="divide-y divide-line-soft">
@@ -451,7 +429,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           ) : null}
 
           {showZ ? (
-            <Card id="z-gelmeyen" className="order-10 lg:col-span-2">
+            <Card id="z-gelmeyen" className="order-11 lg:col-span-2">
               <CardHeader title="Z raporu gelmeyen mağazalar" description={`${formatMonth(d.month)} · ${t("{n} mağaza", { n: d.zMissing.length })}`} />
               {/* Dar sütunda etiket yığını yerine satır listesi; iki sütunlu ara genişlikte iki kolona akar. */}
               <ul className="gap-0 lg:columns-2 xl:columns-1">

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
-import { getSelectedMallIds } from "@/server/context";
+import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { BREAKDOWN_LABELS, getPeriodReport, periodOptions, REPORT_GRANULARITIES, type Breakdown } from "@/server/queries/reports";
 import { formatNumber, formatPeriod, formatPercent, formatTL, formatTLCompact } from "@/lib/format";
 import { GRANULARITY_LABELS, type Granularity } from "@/lib/dates";
@@ -27,7 +27,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
   const g = (GRANS.includes(param(sp, "g") as Granularity) ? param(sp, "g") : "ay") as Granularity;
   const by = (BYS.includes(param(sp, "kirilim") as Breakdown) ? param(sp, "kirilim") : "kategori") as Breakdown;
   const { ids } = await getSelectedMallIds(user);
+  const malls = await getUserMalls(user);
   const r = await getPeriodReport(user, ids, g, param(sp, "p"), by);
+  // Genel bakıştaki yıllık değişim tüm mağazalarınki, buradaki karşılaştırılabilir mağazalarınki: iki kartta aynı kapsam
+  // satırı, sayfa başında da AVM kapsamı yazılır ki iki oran arasındaki farkın nedeni ilk bakışta görülsün.
+  const mallScope = ids.length === malls.length && malls.length > 1 ? "Tüm AVM'ler" : malls.filter((m) => ids.includes(m.id)).map((m) => m.name).join(", ");
+  const lflLine = `${formatNumber(r.coverage.lflUnits)} karşılaştırılabilir mağaza · ${r.period.label}`;
   const qs = (o: Record<string, string>) => "?" + new URLSearchParams({ g, p: r.period.key, kirilim: by, ...o }).toString();
 
   return (
@@ -46,12 +51,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <ParamSelect name="kirilim" label="Kırılım" value={by} options={BYS.map((b) => ({ value: b, label: BREAKDOWN_LABELS[b] }))} />
       </FilterBar>
       <p className="-mt-2 mb-4 text-[12.5px] text-ink-3">
-        {formatPeriod(r.from, r.to)} aylık beyanları{r.ongoing ? " · dönem devam ediyor, son beyan edilen aya kadar" : ""} · karşılaştırma: {formatPeriod(r.ly.from, r.ly.to)}
+        <span className="font-medium text-ink-2">{mallScope}</span> · {formatPeriod(r.from, r.to)} aylık beyanları{r.ongoing ? " · dönem devam ediyor, son beyan edilen aya kadar" : ""} · karşılaştırma: {formatPeriod(r.ly.from, r.ly.to)} · büyüme oranları yalnız iki dönemde de açık olan mağazalarla
       </p>
 
       <StatGrid cols={5}>
-        <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel={`nominal, karşılaştırılabilir ${r.coverage.lflUnits} mağaza`} />
-        <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint="Kategori TÜFE'siyle arındırılmış, satırlarla aynı yöntem" />
+        <Stat label="Net ciro (KDV hariç)" value={formatTLCompact(r.totals.net)} delta={r.totals.change} deltaLabel={`nominal · ${lflLine}`} />
+        <Stat label="Reel değişim" value={formatPercent(r.totals.realChange, 1, true)} hint={`kategori TÜFE'siyle arındırılmış · ${lflLine}`} />
         <Stat
           label="Beyan kapsamı"
           value={`${formatNumber(r.coverage.declared)} / ${formatNumber(r.coverage.expected)}`}

@@ -323,16 +323,20 @@ export async function Landing({
                 className="rounded-[10px] border border-white/[0.11] bg-white/[0.03] p-1 shadow-[0_-30px_80px_-40px_rgba(80,140,200,0.35)] sm:rounded-[16px] sm:p-[7px]"
                 style={{ maskImage: "linear-gradient(180deg,#000 62%,transparent 100%)", WebkitMaskImage: "linear-gradient(180deg,#000 62%,transparent 100%)" }}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/giris/acilis/genel-bakis-koyu.webp"
-                  alt={t("Genel bakış ekranı: AI ile ciro denetimi kartı, aylık net ciro, beyan ve Z raporu göstergeleri, öncelikli işler")}
-                  width={2160}
-                  height={1410}
-                  fetchPriority="high"
-                  decoding="async"
-                  className="block h-auto w-full rounded-[7px] sm:rounded-[10px]"
-                />
+                {/* Telefonda masaüstü ekranının küçültülmüşü okunmaz: aynı ekranın telefon görünümü gösterilir (GPT incelemesi). */}
+                <picture>
+                  <source media="(max-width: 639px)" srcSet="/giris/acilis/genel-bakis-telefon-koyu.webp" width={780} height={1300} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/giris/acilis/genel-bakis-koyu.webp"
+                    alt={t("Genel bakış ekranı: AI ile ciro denetimi kartı, şüpheden faturaya kira farkı, beyan göstergeleri ve öncelikli işler")}
+                    width={2160}
+                    height={1410}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="block h-auto w-full rounded-[7px] sm:rounded-[10px]"
+                  />
+                </picture>
               </div>
               <figcaption className="mt-1.5 text-[12.5px] text-[#4b5468]">{t("Genel bakış ekranı, koyu tema · kurgusal demo verisi")}</figcaption>
             </figure>

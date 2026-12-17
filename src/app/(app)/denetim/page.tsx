@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Dices, Download, FolderOpen, Search } from "lucide-react";
+import { Dices, Download, FolderOpen, Search, SlidersHorizontal } from "lucide-react";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
 import { getAuditDesk } from "@/server/queries/audit-desk";
+import { getT } from "@/lib/i18n/server";
 import { openCase } from "@/server/actions/cases";
 import { formatMonth, formatNumber, formatTL, formatTLCompact } from "@/lib/format";
 import { cn, param, type SearchParams } from "@/lib/utils";
@@ -13,14 +14,14 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { RiskMatrix } from "@/components/charts/risk-matrix";
 import { Stat, StatGrid } from "@/components/ui/stat";
-import { Badge, CertaintyBadge, RiskBadge } from "@/components/ui/badge";
-import { RiskMeter } from "@/components/ui/meter";
+import { Badge, CertaintyBadge } from "@/components/ui/badge";
+import { RiskLevel } from "@/components/ui/meter";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button, buttonClass, LinkButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/callout";
 import { FilterBar, ParamSelect } from "@/components/filters/param-select";
 import { controlClass } from "@/components/ui/form";
-import { RuleCodes } from "@/components/domain/rule-codes";
+import { rankCodes } from "@/components/domain/rule-codes";
 import { HowCalc } from "@/components/ui/how-calc";
 import { Tx } from "@/components/ui/tx";
 import { BulkBar, KeyList, RowCheck, SelectAll } from "@/components/lists/list-keys";
@@ -52,6 +53,25 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
   }
   const { month, months, list, summary } = data;
   const canManage = can(user.role, "vaka.yonet");
+  const t = await getT();
+  const LEVEL_LABELS: Record<string, string> = {
+    "": "İncelenmesi önerilenler",
+    kritik: "Kritik",
+    yuksek: "Yüksek",
+    orta: "Orta",
+    dusuk: "Düşük",
+    tum: "Tüm mağazalar",
+  };
+  // Telefonda filtreler tek satırlık özetin arkasında: "Kasım 2026 · İncelenmesi önerilenler · 2 mağaza".
+  const filterSummary = [
+    formatMonth(month),
+    t(LEVEL_LABELS[level] ?? LEVEL_LABELS[""]),
+    sample ? t("Yalnız rastgele örneklem") : null,
+    q ? `“${q}”` : null,
+    t("{n} mağaza", { n: formatNumber(list.length) }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
@@ -94,23 +114,26 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
 
       <Card className="mt-4">
         <div className="border-b border-line px-4 py-3 sm:px-5">
-          <FilterBar className="mb-0">
+          {/* Telefon: özet satırı + "Filtreler" düğmesi (JS'siz aç/kapa); md ve üstünde filtreler hep açık. */}
+          <input id="denetim-filtre-ac" type="checkbox" className="peer sr-only" />
+          <div className="flex items-center justify-between gap-3 peer-focus-visible:[&_label]:ring-2 peer-focus-visible:[&_label]:ring-brand-500 md:hidden">
+            <p className="num min-w-0 text-[13px] font-medium text-ink-2" aria-live="polite">
+              {filterSummary}
+            </p>
+            <label htmlFor="denetim-filtre-ac" className={cn(buttonClass("secondary"), "shrink-0 cursor-pointer")}>
+              <SlidersHorizontal className="size-4" aria-hidden /> {t("Filtreler")}
+            </label>
+          </div>
+          <FilterBar className="mb-0 hidden pt-3 peer-checked:flex md:flex md:pt-0">
             <ParamSelect name="ay" label="Ay" value={month} options={months.map((m) => ({ value: m, label: formatMonth(m) }))} />
             <ParamSelect
               name="duzey"
               label="Risk düzeyi"
               value={level}
-              options={[
-                { value: "", label: "İncelenmesi önerilenler" },
-                { value: "kritik", label: "Kritik" },
-                { value: "yuksek", label: "Yüksek" },
-                { value: "orta", label: "Orta" },
-                { value: "dusuk", label: "Düşük" },
-                { value: "tum", label: "Tüm mağazalar" },
-              ]}
+              options={Object.entries(LEVEL_LABELS).map(([value, label]) => ({ value, label }))}
             />
             <ParamSelect name="orneklem" label="Örneklem" value={sample ? "1" : ""} options={[{ value: "", label: "Tümü" }, { value: "1", label: "Yalnız rastgele örneklem" }]} />
-            <span className="num ml-auto text-[12.5px] text-ink-3" aria-live="polite">
+            <span className="num ml-auto hidden text-[12.5px] text-ink-3 md:inline" aria-live="polite">
               {formatNumber(list.length)} mağaza
             </span>
             <form className="flex items-center gap-2" action="/denetim">
@@ -163,12 +186,11 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <RiskMeter value={r.probability} />
-                      <RiskBadge probability={r.probability} />
+                      <RiskLevel probability={r.probability} scoreLabel={t("Risk puanı {n} / 100", { n: Math.round(r.probability) })} />
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {r.explanation.length ? <RuleCodes codes={byRule(r.explanation).map((e) => e.ruleCode)} /> : <span className="text-[12px] text-ink-3">Bulgu yok</span>}
+                  <div className="mt-2 flex min-w-0 items-center gap-1.5">
+                    {r.explanation.length ? <TopFinding groups={byRule(r.explanation)} /> : <span className="text-[12px] text-ink-3">Bulgu yok</span>}
                     {r.in_random_sample ? (
                       <Badge tone="brand" icon={<Dices aria-hidden />}>
                         Örneklem
@@ -178,6 +200,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <span className="num text-[12.5px] text-ink-3">
                       Kira etkisi <span className="font-semibold text-ink">{formatTL(r.est_rent_loss)}</span>
+                      {r.est_turnover_gap > 0 ? <span> · fark {formatTLCompact(r.est_turnover_gap)}</span> : null}
                     </span>
                     <CaseCell r={r} month={month} canManage={canManage} />
                   </div>
@@ -196,7 +219,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <TH>Mağaza</TH>
                     <TH>
                       <span className="inline-flex items-center gap-1">
-                        <Tx>Risk</Tx> <HowCalc topic="risk_olasiligi" />
+                        <Tx>Risk düzeyi</Tx> <HowCalc topic="risk_olasiligi" />
                       </span>
                     </TH>
                     <TH>Bulgular</TH>
@@ -224,8 +247,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                       <TD className="whitespace-nowrap" data-sort={r.probability}>
                         <div className="flex flex-col items-start gap-1.5">
                           <div className="flex items-center gap-2">
-                            <RiskMeter value={r.probability} />
-                            <RiskBadge probability={r.probability} />
+                            <RiskLevel probability={r.probability} scoreLabel={t("Risk puanı {n} / 100", { n: Math.round(r.probability) })} />
                           </div>
                           {r.in_random_sample ? (
                             <Badge tone="brand" icon={<Dices aria-hidden />}>
@@ -295,6 +317,27 @@ function byRule(list: DeskRow["explanation"]) {
     else out.set(e.ruleCode, { ruleCode: e.ruleCode, certainty: e.certainty, messages: [e.message] });
   }
   return [...out.values()];
+}
+
+/** Telefon kartı: en önemli bulgunun açık adı ve kesinliği, kalan kurallar "+N kural" (ayrıntı mağaza sayfasında). */
+function TopFinding({ groups }: { groups: ReturnType<typeof byRule> }) {
+  const order = rankCodes(groups.map((g) => g.ruleCode));
+  const certaintyRank = { kesin: 0, guclu: 1, zayif: 2 } as const;
+  const sorted = [...groups].sort((a, b) => certaintyRank[a.certainty] - certaintyRank[b.certainty] || order.indexOf(a.ruleCode) - order.indexOf(b.ruleCode));
+  const top = sorted[0];
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px]" title={sorted.map((g) => `${g.ruleCode} · ${RULE_NAMES.get(g.ruleCode) ?? ""}`).join("\n")}>
+      <CertaintyBadge certainty={top.certainty} />
+      <span className="min-w-0 truncate text-ink-2">
+        <Tx>{RULE_NAMES.get(top.ruleCode) ?? top.ruleCode}</Tx>
+      </span>
+      {sorted.length > 1 ? (
+        <span className="shrink-0 whitespace-nowrap text-ink-3">
+          <Tx vars={{ n: sorted.length - 1 }}>{"+{n} kural"}</Tx>
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 function CaseCell({ r, month, canManage }: { r: DeskRow; month: string; canManage: boolean }) {

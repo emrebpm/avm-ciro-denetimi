@@ -12,44 +12,70 @@ import { Tx } from "@/components/ui/tx";
 import { formatDate, toIstanbulDateString } from "@/lib/format";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
+type Section = { title?: string; step?: number; hint?: string; items: Item[] };
 
-const MALL_NAV: { title?: string; items: Item[] }[] = [
+/*
+ * Menü denetim akışını baştan sona izler: veri girer → risk analizi hangi mağazaya bakılacağını söyler →
+ * testler (güvenilirlik sırasıyla: belgeye dayalı üstte, istatistiksel en altta) → vaka, karar ve tahsilat → raporlama.
+ * Yönetim ekranları en altta, numarasız.
+ */
+const MALL_NAV: Section[] = [
   {
+    items: [{ href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" }],
+  },
+  {
+    step: 1,
+    title: "Veri toplama",
+    hint: "Sözleşme, beyan, belge ve dış veriler sisteme buradan girer",
     items: [
-      { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
-      { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
-      { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
-      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
-      { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
-      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
-      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
+      { href: "/veri-yukleme", label: "Veri yükleme rehberi", icon: "Upload", perm: "panel.gor" },
+      { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
+      { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
+      { href: "/yonetim/veri-aktarimi", label: "Excel ile toplu aktarım", icon: "FileSpreadsheet", perm: "sozlesme.yonet" },
+      { href: "/entegrasyonlar", label: "Entegrasyonlar (API)", icon: "Plug", perm: "entegrasyon.yonet" },
+      { href: "/veri-kaynaklari", label: "Dış veri kaynakları", icon: "Database", perm: "dis_veri.gor" },
     ],
   },
   {
-    title: "Denetim testleri",
+    step: 2,
+    title: "Risk analizi",
+    hint: "Kurallar ve modeller hangi mağazanın inceleneceğini gösterir; plan buna göre yapılır",
     items: [
-      { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
+      { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
+      { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
+      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
+    ],
+  },
+  {
+    step: 3,
+    title: "Denetim testleri",
+    hint: "Güvenilirlik sırasıyla: belgeye dayalı testler üstte, istatistiksel testler en altta",
+    items: [
+      { href: "/mutabakat", label: "Ciro yeniden hesaplama", icon: "FileCheck2", perm: "denetim.gor" },
+      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/saha-testleri", label: "Saha testleri", icon: "ClipboardList", perm: "denetim.gor" },
       { href: "/saha-kanitlari", label: "Saha kanıtları", icon: "Camera", perm: "denetim.gor" },
-      { href: "/mutabakat", label: "Belge mutabakatı", icon: "FileCheck2", perm: "denetim.gor" },
+      { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
     ],
   },
   {
-    title: "Ciro ve kira",
+    step: 4,
+    title: "Vaka ve tahsilat",
+    hint: "Bulgudan vakaya, karardan ek kira tahakkukuna ve hukuki takibe",
     items: [
-      { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
-      { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
+      { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
-      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
-      { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
       { href: "/hukuki", label: "Hukuki takip", icon: "Scale", perm: "hukuk.gor" },
     ],
   },
   {
-    title: "Veri",
+    step: 5,
+    title: "Raporlama ve karar",
+    hint: "Kiracı karnesi, dönem raporları ve sorularınıza tablo ya da grafikle yanıt",
     items: [
-      { href: "/veri-kaynaklari", label: "Dış veri kaynakları", icon: "Database", perm: "dis_veri.gor" },
-      { href: "/entegrasyonlar", label: "Entegrasyonlar", icon: "Plug", perm: "entegrasyon.yonet" },
+      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
+      { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
+      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
     ],
   },
   {
@@ -57,7 +83,6 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
     items: [
       { href: "/yonetim/kurallar", label: "Kurallar ve eşikler", icon: "SlidersHorizontal", perm: "kural.gor" },
       { href: "/yonetim/analiz", label: "Model doğrulama", icon: "Activity", perm: "kural.gor" },
-      { href: "/yonetim/veri-aktarimi", label: "Veri aktarımı", icon: "Upload", perm: "sozlesme.yonet" },
       { href: "/yonetim/kullanicilar", label: "Kullanıcılar", icon: "Users", perm: "kullanici.yonet" },
       { href: "/yonetim/bildirimler", label: "Bildirimler", icon: "Mail", perm: "panel.gor" },
       { href: "/yonetim/denetim-izi", label: "Denetim izi", icon: "ScrollText", perm: "denetim_izi.gor" },
@@ -65,7 +90,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
   },
 ];
 
-const TENANT_NAV: { title?: string; items: Item[] }[] = [
+const TENANT_NAV: Section[] = [
   {
     items: [
       { href: "/portal", label: "Özet", icon: "Home", perm: "portal.gor" },
@@ -85,7 +110,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const malls = await getUserMalls(user);
   const selected = await getSelectedMallIds(user);
   const sections: NavSection[] = (tenant ? TENANT_NAV : MALL_NAV)
-    .map((s) => ({ title: s.title, items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon })) }))
+    .map((s) => ({ title: s.title, step: s.step, hint: s.hint, items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon })) }))
     .filter((s) => s.items.length);
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";

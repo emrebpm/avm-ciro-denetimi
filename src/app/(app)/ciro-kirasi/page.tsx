@@ -26,7 +26,7 @@ import { describePenalty } from "@/domain/penalty";
 export const metadata = { title: "Ciro kirası" };
 
 const KIND_LABEL: Record<AccrualKind, string> = { aylik: "aylık", yil_sonu: "yıl sonu", denetim_farki: "denetim farkları", duzeltme: "düzeltme ve ters kayıt" };
-const ORIGIN_LABEL: Record<string, string> = { beyan: "beyandan", duzeltme: "beyan düzeltmesi", vaka: "vaka kararı", mutabakat: "belge mutabakatı", ters_kayit: "ters kayıt", yil_sonu: "yıl sonu", yeniden_hesap: "yeniden hesap" };
+const ORIGIN_LABEL: Record<string, string> = { beyan: "beyandan", duzeltme: "beyan düzeltmesi", vaka: "vaka kararı", mutabakat: "ciro yeniden hesaplama", ters_kayit: "ters kayıt", yil_sonu: "yıl sonu", yeniden_hesap: "yeniden hesap" };
 
 export default async function RentPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("kira.gor");
@@ -52,7 +52,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
     <>
       <PageHeader
         title="Ciro kirası"
-        description="Tahakkuk defteri: beyan, düzeltme, yıl sonu, vaka ve belge mutabakatı aynı kayda yazılır. Onaylı kayıt değişmez; fark ayrı satır olur."
+        description="Tahakkuk defteri: beyan, düzeltme, yıl sonu, vaka ve ciro yeniden hesaplama aynı deftere yazılır. Onaylı kayıt değişmez; fark ayrı satır olur."
       />
       <LinkTabs
         active={kind}

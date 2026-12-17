@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmptyState } from "@/components/ui/callout";
 
-export const metadata = { title: "Belge mutabakatı" };
+export const metadata = { title: "Ciro yeniden hesaplama" };
 
 export default async function ReconListPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requirePermission("denetim.gor");
@@ -25,7 +25,7 @@ export default async function ReconListPage({ searchParams }: { searchParams: Se
   return (
     <>
       <PageHeader
-        title="Belge mutabakatı"
+        title="Ciro yeniden hesaplama"
         description="Ciro, kiracının kendi kayıtlarından yeniden hesaplanır: Z raporları, e-Defter (600/610), KDV beyannamesi, Form Bs, franchise raporu ve royalty, banka POS ve nakit hareketleri, paket servis ve yemek kartı hakedişleri. Fark ve doğurduğu ek ciro kirası sözleşme kademeleriyle hesaplanır."
       />
       <LinkTabs
@@ -37,7 +37,7 @@ export default async function ReconListPage({ searchParams }: { searchParams: Se
       />
       <Card>
         {shown.length ? (
-          <TableWrap label="Mutabakat listesi" sortable>
+          <TableWrap label="Ciro yeniden hesaplama listesi" sortable>
             <Table>
               <THead>
                 <tr>
@@ -45,7 +45,7 @@ export default async function ReconListPage({ searchParams }: { searchParams: Se
                   <TH>Sözleşme</TH>
                   <TH numeric>Belge</TH>
                   <TH numeric>Banka satırı</TH>
-                  <TH>Mutabakat bulgusu</TH>
+                  <TH>Yeniden hesaplama bulgusu</TH>
                   <TH numeric>Kesin fark</TH>
                   <TH>Son belge</TH>
                 </tr>

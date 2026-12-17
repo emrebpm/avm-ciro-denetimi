@@ -13,7 +13,7 @@ import { StatGrid, Stat } from "@/components/ui/stat";
 import { LinkButton } from "@/components/ui/button";
 import { ImportPanel } from "@/components/forms/import-panel";
 
-export const metadata = { title: "Veri aktarımı" };
+export const metadata = { title: "Excel ile toplu aktarım" };
 
 type Totals = { malls: number; units: number; tenants: number; leases: number; declarations: number; months: number; users: number };
 
@@ -38,7 +38,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
   return (
     <>
       <PageHeader
-        title="Veri aktarımı"
+        title="Excel ile toplu aktarım"
         description="AVM, mağaza, kiracı, sözleşme ve geçmiş dönem beyanlarını tek Excel dosyasıyla yükleyin. Dosyayı istediğiniz kadar yeniden yükleyebilirsiniz; kayıtlar güncellenir, silinmez."
         actions={
           <LinkButton href="/api/veri-aktarimi/sablon" prefetch={false} variant="primary">

@@ -9,7 +9,7 @@ import type { FieldTask, FieldUnit } from "@/components/field/field-app";
 import { mallIn, one, rows } from "./common";
 
 const PLAN_TEST_KIND: Record<string, EvidenceKind> = { masa_basi: "diger", belge_mutabakat: "kasa_kontrolu", yerinde_gozlem: "gozlem", tam_denetim: "kasa_kontrolu" };
-const PLAN_TEST_LABEL: Record<string, string> = { masa_basi: "Masa başı", belge_mutabakat: "Belge mutabakatı", yerinde_gozlem: "Yerinde gözlem", tam_denetim: "Tam denetim" };
+const PLAN_TEST_LABEL: Record<string, string> = { masa_basi: "Masa başı", belge_mutabakat: "Ciro yeniden hesaplama", yerinde_gozlem: "Yerinde gözlem", tam_denetim: "Tam denetim" };
 
 /** Saha formu için mağazalar (bugün yürürlükte sözleşmesi olan) ve denetçinin görevleri (bu ve gelecek ayın plan kalemleri, açık vakalar). */
 export async function getFieldAppData(user: AuthUser): Promise<{ units: FieldUnit[]; tasks: FieldTask[] }> {

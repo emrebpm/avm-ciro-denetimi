@@ -14,6 +14,7 @@ export const NAV_KEYS: Record<string, string> = {
   "/kiraci-karnesi": "k",
   "/asistan": "a",
   "/beyanlar": "b",
+  "/veri-yukleme": "y",
   "/raporlar": "r",
   "/ciro-kirasi": "c",
   "/sozlesmeler": "s",

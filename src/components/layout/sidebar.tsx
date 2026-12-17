@@ -7,6 +7,7 @@ import {
   Activity,
   ClipboardList,
   FileCheck2,
+  FileSpreadsheet,
   Sigma,
   ArrowRight,
   BarChart3,
@@ -62,6 +63,7 @@ const ICONS = {
   Activity,
   ClipboardList,
   FileCheck2,
+  FileSpreadsheet,
   Sigma,
   BarChart3,
   CalendarRange,
@@ -93,6 +95,10 @@ const ICONS = {
 export type NavIcon = keyof typeof ICONS;
 export type NavSection = {
   title?: string;
+  /** Denetim akışındaki adım numarası (1 veri → 5 rapor); bölüm başlığında küçük kare içinde görünür. */
+  step?: number;
+  /** Bölümün ne işe yaradığını anlatan kısa açıklama (başlığın ipucu). */
+  hint?: string;
   items: { href: string; label: string; icon: NavIcon; badge?: number }[];
 };
 export type ShellUser = { name: string; role: string; demo?: boolean; demoDate?: string | null; version?: string | null };
@@ -185,16 +191,29 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                 type="button"
                 onClick={() => toggleFold(s.key)}
                 aria-expanded={!isFolded}
+                title={s.hint ? t(s.hint) : undefined}
                 className="group/sec mb-0.5 flex w-full items-center justify-between rounded-[4px] px-2 py-0.5 text-left text-[12px] font-semibold text-brand-500 hover:bg-brand-50 hover:text-brand-600"
               >
                 <span className="flex items-center gap-1.5">
                   {s.key === "__sik" ? <Star className="size-3 fill-current" aria-hidden /> : null}
+                  {s.step ? (
+                    <span aria-hidden className="num flex size-4 items-center justify-center rounded-[3px] bg-brand-600 text-[10.5px] leading-none font-bold text-surface">
+                      {s.step}
+                    </span>
+                  ) : null}
+                  {s.step ? <span className="sr-only">{t("Adım")} {s.step}:</span> : null}
                   {t(s.title)}
                 </span>
                 <ChevronDown className={cn("size-3.5 opacity-60 transition-transform group-hover/sec:opacity-100", isFolded && "-rotate-90")} aria-hidden />
               </button>
             ) : s.title && rail && gi > 0 ? (
-              <div aria-hidden className="mx-1.5 my-1.5 h-px bg-line" />
+              s.step ? (
+                <div aria-hidden title={t(s.title)} className="num mx-auto mt-2 mb-0.5 flex size-4 items-center justify-center rounded-[3px] bg-brand-600 text-[10.5px] leading-none font-bold text-surface">
+                  {s.step}
+                </div>
+              ) : (
+                <div aria-hidden className="mx-1.5 my-1.5 h-px bg-line" />
+              )
             ) : null}
             {items.length ? (
               <ul>
@@ -216,7 +235,7 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                         className={cn(
                           "relative flex h-8 items-center gap-2 rounded-[6px] text-[14px] transition-colors duration-100",
                           rail ? "justify-center" : "px-2",
-                          !rail && pinnable && "pr-8",
+                          !rail && pinnable && "group-focus-within/item:pr-8 group-hover/item:pr-8",
                           active ? "bg-brand-100 font-semibold text-brand-700" : "text-ink hover:bg-brand-50 hover:text-brand-600",
                         )}
                       >
@@ -305,7 +324,7 @@ export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
   if (sidebar === "gizli") return null;
   const rail = sidebar === "dar";
   return (
-    <aside className={cn("hidden shrink-0 border-r border-line bg-canvas xl:block", rail ? "w-[56px]" : "w-[232px]")}>
+    <aside className={cn("hidden shrink-0 border-r border-line bg-canvas xl:block", rail ? "w-[56px]" : "w-[240px]")}>
       {/* z-[25]: daraltılmış menünün ipucu sayfadaki sabit tablo başlıklarının üstünde kalsın (üst çubuk z-30). */}
       <div className="sticky top-12 z-[25] flex h-[calc(100vh-48px)] flex-col">
         <div className={cn("flex-1 overflow-y-auto py-3", rail ? "px-2" : "px-4")}>

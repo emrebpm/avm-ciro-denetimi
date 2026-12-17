@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const user = await getCurrentUser();
   const id = toId((await params).id);
   const name = user && id ? await getUnitTitle(user, id).catch(() => null) : null;
-  return { title: name ? `${name} · Belge mutabakatı` : "Belge mutabakatı" };
+  return { title: name ? `${name} · Ciro yeniden hesaplama` : "Ciro yeniden hesaplama" };
 }
 
 const docLabel = (k: string) => (k in DOC_KINDS ? DOC_KINDS[k as DocKind].label : k);
@@ -49,7 +49,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Belge mutabakatı", href: "/mutabakat" }, { label: `${unit.brand} ${unit.unitCode}` }]}
+        breadcrumbs={[{ label: "Ciro yeniden hesaplama", href: "/mutabakat" }, { label: `${unit.brand} ${unit.unitCode}` }]}
         title={`${unit.brand} · ${unit.unitCode}`}
         description={`${unit.legalName} · ${formatTaxId(unit.taxNo)} · ${unit.category} · ${head.mall}`}
         meta={

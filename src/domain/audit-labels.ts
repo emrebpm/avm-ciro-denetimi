@@ -85,6 +85,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "vaka.yeniden_ac": "Vaka yeniden açıldı",
   "vaka.yerinde_denetim": "Yerinde denetim girildi",
   "veri.aktar": "Excel ile veri aktarıldı",
+  "veri.kanit_aktar": "Z raporu ve POS gün sonu toplu aktarıldı",
 };
 
 export const PREFIX_LABELS: Record<string, string> = {

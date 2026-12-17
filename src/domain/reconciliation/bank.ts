@@ -100,7 +100,7 @@ export function parseDate(raw: string): string | null {
   return null;
 }
 
-function splitCsvLine(line: string, sep: string): string[] {
+export function splitCsvLine(line: string, sep: string): string[] {
   const out: string[] = [];
   let cur = "";
   let q = false;

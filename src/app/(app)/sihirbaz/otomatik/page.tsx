@@ -1,18 +1,20 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { aiDrafts, aiRuns, users } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import { requirePermission, type AuthUser } from "@/lib/auth/session";
-import { can } from "@/lib/auth/rbac";
+import { can, PRIVILEGED_ROLES, ROLE_LABELS, type Permission, type Role } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
-import { latestRun } from "@/server/queries/common";
+import { latestRun, rows } from "@/server/queries/common";
 import { getPortfolioFacts } from "@/server/wizard/facts";
 import { wizardMode, wizardModel } from "@/server/wizard/ai";
 import { AUTO_STATUS, AUTO_STEPS, RUN_STATUS, isResumable, lineText } from "@/domain/wizard/autopilot";
 import { dataQuality } from "@/domain/wizard/facts";
 import { DRAFT_STATUS, personaFor, type Persona } from "@/domain/wizard/personas";
 import { formatDateTime, formatMonth, formatNumber } from "@/lib/format";
+import { monthEnd } from "@/lib/dates";
 import { param, toId, type SearchParams } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui/page-header";
@@ -23,6 +25,9 @@ import { Stat, StatGrid } from "@/components/ui/stat";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { LinkButton } from "@/components/ui/button";
 import { ImportPanel } from "@/components/forms/import-panel";
+import { EvidenceImportPanel } from "@/components/forms/evidence-import-panel";
+import { BankImportPanel, type BankUnitOption } from "@/components/forms/bank-import-panel";
+import { UploadTabs } from "@/components/wizard/upload-tabs";
 import { AutoRunner, type RunnerStep } from "@/components/wizard/auto-runner";
 import { DownloadLink, stepHref } from "../_adimlar/ortak";
 
@@ -75,6 +80,108 @@ async function recentRuns(user: AuthUser): Promise<RunRow[]> {
   return list.map((r) => ({ ...r.run, starter: r.starter }));
 }
 
+/** İzni olan kurum içi roller (sistem yöneticisi en sonda) ve o rollerdeki etkin kullanıcılar: "kim yükler" notu. */
+async function uploaders(user: AuthUser, perm: Permission): Promise<string> {
+  const roles = PRIVILEGED_ROLES.filter((r) => can(r, perm)).sort((a, b) => Number(a === "sistem_yoneticisi") - Number(b === "sistem_yoneticisi"));
+  const people = await withScope(user.scope, (tx) =>
+    tx
+      .select({ name: users.name, role: users.role })
+      .from(users)
+      .where(and(eq(users.orgId, user.orgId), eq(users.isActive, true), inArray(users.role, roles)))
+      .orderBy(users.name),
+  );
+  const t = await getT();
+  return roles
+    .map((r: Role) => {
+      const names = people.filter((p) => p.role === r).map((p) => p.name);
+      const shown = names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "");
+      return names.length ? `${t(ROLE_LABELS[r])} (${shown})` : t(ROLE_LABELS[r]);
+    })
+    .join(` ${t("ya da")} `);
+}
+
+type UploadInfo = { z: number; zUnits: number; pos: number; posUnits: number; bank: number; bankUnits: number; units: BankUnitOption[] };
+
+/** Dönemde yüklenmiş Z raporu, POS gün sonu ve banka ekstresi sayıları; ekstre için mağaza listesi. */
+async function uploadInfo(user: AuthUser, mallIds: number[], month: string | null): Promise<UploadInfo> {
+  const ids = sql.raw(`array[${mallIds.join(",") || 0}]::int[]`);
+  return withScope(user.scope, async (tx) => {
+    const [c] = month
+      ? await rows<{ z: number; z_units: number; pos: number; pos_units: number; bank: number; bank_units: number }>(
+          tx,
+          sql`select count(*) filter (where e.kind = 'z_raporu')::int as z, count(distinct e.unit_id) filter (where e.kind = 'z_raporu')::int as z_units,
+                     count(*) filter (where e.kind = 'pos_gun_sonu')::int as pos, count(distinct e.unit_id) filter (where e.kind = 'pos_gun_sonu')::int as pos_units,
+                     (select count(*)::int from audit_documents a where a.kind = 'banka_ekstresi' and a.mall_id = any(${ids}) and a.period_start <= ${monthEnd(month)} and a.period_end >= ${month}) as bank,
+                     (select count(distinct a.unit_id)::int from audit_documents a where a.kind = 'banka_ekstresi' and a.mall_id = any(${ids}) and a.period_start <= ${monthEnd(month)} and a.period_end >= ${month}) as bank_units
+              from evidence e where e.mall_id = any(${ids}) and e.business_date between ${month} and ${monthEnd(month)}`,
+        )
+      : [];
+    const list = await rows<{ id: number; mall: string; code: string; brand: string }>(
+      tx,
+      sql`select distinct on (u.id) u.id, m.code as mall, u.code, b.name as brand
+          from units u join malls m on m.id = u.mall_id join leases l on l.unit_id = u.id join brands b on b.id = l.brand_id
+          where u.mall_id = any(${ids}) and l.end_date >= current_date - interval '18 months'
+          order by u.id, l.start_date desc`,
+    );
+    const multi = new Set(list.map((u) => u.mall)).size > 1;
+    const units = list
+      .sort((a, b) => a.mall.localeCompare(b.mall) || a.code.localeCompare(b.code, "tr", { numeric: true }))
+      .map((u) => ({ id: u.id, label: `${multi ? `${u.mall} · ` : ""}${u.code} · ${u.brand}` }));
+    return { z: c?.z ?? 0, zUnits: c?.z_units ?? 0, pos: c?.pos ?? 0, posUnits: c?.pos_units ?? 0, bank: c?.bank ?? 0, bankUnits: c?.bank_units ?? 0, units };
+  });
+}
+
+/** Bir yükleme sekmesinin içeriği: ne yüklenir, kim yükler, dönem durumu; yetki varsa form, yoksa kimin yaptığı. */
+async function UploadPanel({
+  desc,
+  who,
+  status,
+  allowed,
+  template,
+  extra,
+  children,
+}: {
+  desc: string;
+  who: string;
+  status: string | null;
+  allowed: boolean;
+  template?: string;
+  extra?: string;
+  children: ReactNode;
+}) {
+  const t = await getT();
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <dl className="grid min-w-0 flex-1 grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12.5px]">
+          <dt className="text-ink-3">{t("Ne yüklenir")}</dt>
+          <dd className="text-ink">{t(desc)}</dd>
+          <dt className="text-ink-3">{t("Kim yükler")}</dt>
+          <dd className="text-ink">{who}</dd>
+          {status ? (
+            <>
+              <dt className="text-ink-3">{t("Bu dönem")}</dt>
+              <dd className="text-ink">{status}</dd>
+            </>
+          ) : null}
+        </dl>
+        {allowed && template ? <DownloadLink href={template} label="Şablonu indir" /> : null}
+      </div>
+      {allowed ? (
+        children
+      ) : (
+        <Callout tone="info" title="Bu yükleme sizin rolünüzde yapılmaz">
+          {t("Dosyayı yukarıdaki kişilere iletin; yüklendikten sonra AI denetimini buradan çalıştırabilirsiniz.")}
+          {extra ? ` ${t(extra)}` : null}{" "}
+          <Link href="/veri-yukleme" className="font-medium text-brand-500 underline">
+            {t("Veri yükleme rehberi")}
+          </Link>
+        </Callout>
+      )}
+    </div>
+  );
+}
+
 /**
  * "AI ile yap": veriler toplu yüklenir, sihirbaz tüm denetim adımlarını sırayla çalıştırıp ekranları doldurur
  * ve sonuca (özet, rapor, sunum, onaya bağlı e-posta taslağı) ulaşır. ?kosu=ID koşunun sonuç sayfasıdır.
@@ -117,7 +224,18 @@ export default async function AutoPage({ searchParams }: { searchParams: SearchP
   const [f, prev, runs] = await Promise.all([getPortfolioFacts(user, ids), withScope(user.scope, (tx) => latestRun(tx, user.orgId)), recentRuns(user)]);
   const q = f.hasData ? dataQuality(f) : null;
   const canImport = can(user.role, "sozlesme.yonet");
+  const canEvidence = can(user.role, "mutabakat.yonet");
+  const [info, whoImport, whoEvidence] = await Promise.all([uploadInfo(user, ids, f.hasData ? f.month : null), uploaders(user, "sozlesme.yonet"), uploaders(user, "mutabakat.yonet")]);
   const open = runs.find((r) => r.startedBy === user.id && isResumable(r));
+  const period = f.hasData ? formatMonth(f.month) : null;
+  const n = (v: number) => formatNumber(v);
+  const evidenceStatus = period
+    ? info.z || info.pos
+      ? `${period}: ${t("{n} Z raporu ({u} mağaza)", { n: n(info.z), u: n(info.zUnits) })} · ${t("{n} POS gün sonu ({u} mağaza)", { n: n(info.pos), u: n(info.posUnits) })}`
+      : `${period}: ${t("henüz Z raporu ya da POS gün sonu yok")}`
+    : null;
+  const bankStatus = period ? (info.bank ? `${period}: ${t("{n} ekstre ({u} mağaza)", { n: n(info.bank), u: n(info.bankUnits) })}` : `${period}: ${t("henüz banka ekstresi yok")}`) : null;
+  const initialTab = canImport && !f.hasData ? "excel" : canEvidence ? "kanit" : "excel";
 
   return (
     <>
@@ -141,8 +259,8 @@ export default async function AutoPage({ searchParams }: { searchParams: SearchP
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <Card>
-            <CardHeader title="1. Verileri toplu yükleyin" description={f.hasData ? "Sistemde veri var; yeni dosya yüklemeden de çalıştırabilirsiniz" : "Önce veri gerekli"} />
-            <CardBody className="space-y-3">
+            <CardHeader title="1. Verileri toplu yükleyin" description={f.hasData ? "Sistemde veri var; yeni dosya yüklemeden de çalıştırabilirsiniz" : "Önce kira ve beyan verisi gerekli"} />
+            <CardBody className="space-y-4">
               {f.hasData ? (
                 <StatGrid cols={4}>
                   <Stat label="Sözleşme" value={formatNumber(f.totals.leases)} hint={f.mallNames.join(", ")} />
@@ -155,30 +273,63 @@ export default async function AutoPage({ searchParams }: { searchParams: SearchP
                   {t("Sözleşmeler ve aylık beyanlar içe aktarıldığında sihirbaz analizleri çalıştırır.")}
                 </Callout>
               )}
-              {canImport ? (
-                <details open={!f.hasData} className="rounded-[var(--radius-card)] border border-line">
-                  <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium text-ink-2">
-                    {t("Excel ile toplu aktarım")} · {t("AVM, mağaza, kiracı, sözleşme ve beyanlar tek dosyada")}
-                  </summary>
-                  <div className="border-t border-line p-3">
-                    <p className="mb-3 text-[12.5px] text-ink-3">
-                      {t("Şablon")}:{" "}
-                      <a href="/api/veri-aktarimi/sablon" className="font-medium text-brand-500 hover:underline">
-                        {t("Şablonu indir")}
-                      </a>
-                      . {t("Dosya önce kontrol edilir, onaylayınca kaydedilir; kayıtlar güncellenir, silinmez.")}
-                    </p>
-                    <ImportPanel />
-                  </div>
-                </details>
-              ) : (
-                <p className="text-[12.5px] text-ink-3">
-                  {t("Toplu yükleme Finans ve sistem yöneticisi rolündedir; kiracılar beyanlarını portaldan, POS ve Z raporları entegrasyondan gelir.")}{" "}
-                  <Link href="/veri-yukleme" className="font-medium text-brand-500 hover:underline">
-                    {t("Veri yükleme rehberi")}
-                  </Link>
-                </p>
-              )}
+              <UploadTabs
+                initial={initialTab}
+                tabs={[
+                  {
+                    key: "excel",
+                    label: "Kira ve beyan (Excel)",
+                    count: f.hasData ? `${n(f.kpi.declared)}/${n(f.kpi.expected)}` : null,
+                    locked: !canImport,
+                    children: (
+                      <UploadPanel
+                        desc="AVM, mağaza, kiracı, sözleşme ve aylık ciro beyanları tek Excel dosyasında. Kayıtlar güncellenir, silinmez."
+                        who={whoImport}
+                        status={period ? `${period}: ${t("{d} / {e} aylık beyan", { d: n(f.kpi.declared), e: n(f.kpi.expected) })}` : null}
+                        allowed={canImport}
+                        template="/api/veri-aktarimi/sablon"
+                        extra="Kiracılar beyanlarını portaldan da girebilir."
+                      >
+                        <ImportPanel />
+                      </UploadPanel>
+                    ),
+                  },
+                  {
+                    key: "kanit",
+                    label: "Z raporu ve POS",
+                    count: info.z + info.pos ? n(info.z + info.pos) : null,
+                    locked: !canEvidence,
+                    children: (
+                      <UploadPanel
+                        desc="Günlük ÖKC Z raporları ve banka POS gün sonları (.xlsx ya da .csv). Kayıt, cihazın kayıtlı olduğu mağazaya ve kiracıya yazılır."
+                        who={whoEvidence}
+                        status={evidenceStatus}
+                        allowed={canEvidence}
+                        template="/api/veri-aktarimi/kanit/sablon"
+                        extra="Entegre mağazaların Z ve POS kayıtları API'den kendiliğinden gelir."
+                      >
+                        <EvidenceImportPanel />
+                      </UploadPanel>
+                    ),
+                  },
+                  {
+                    key: "banka",
+                    label: "Banka ekstresi",
+                    count: info.bank ? n(info.bank) : null,
+                    locked: !canEvidence,
+                    children: (
+                      <UploadPanel
+                        desc="Kiracının banka hesap ekstresi (MT940 ya da CSV). Birden çok dosya seçilebilir; POS blokaj çözümü, nakit yatırma ve komisyon satırları ayrılır."
+                        who={whoEvidence}
+                        status={bankStatus}
+                        allowed={canEvidence}
+                      >
+                        <BankImportPanel units={info.units} />
+                      </UploadPanel>
+                    ),
+                  },
+                ]}
+              />
             </CardBody>
           </Card>
           <Card>
@@ -202,14 +353,14 @@ export default async function AutoPage({ searchParams }: { searchParams: SearchP
             <CardHeader title="Kendim yapacağım" />
             <CardBody className="space-y-2 text-[12.5px] text-ink-2">
               <p>{t("Normal akış: adımları sırayla siz yürütürsünüz.")}</p>
-              <p className="flex flex-col gap-1">
-                <Link href={stepHref(persona.steps[0])} className="font-medium text-brand-500 hover:underline">
-                  {t("Sihirbazla adım adım")} →
-                </Link>
-                <Link href="/veri-yukleme" className="font-medium text-brand-500 hover:underline">
-                  {t("Menüdeki 5 adımlı denetim akışı")} →
-                </Link>
-              </p>
+              <div className="flex flex-col items-start gap-2 pt-1">
+                <LinkButton href={stepHref(persona.steps[0])} size="sm" arrow>
+                  {t("Sihirbazla adım adım")}
+                </LinkButton>
+                <LinkButton href="/veri-yukleme" size="sm" arrow>
+                  {t("Menüdeki 5 adımlı denetim akışı")}
+                </LinkButton>
+              </div>
             </CardBody>
           </Card>
           <RunList runs={runs} />
@@ -367,9 +518,9 @@ async function RunResult({ user, persona, run, steps, modeBadge }: { user: AuthU
                       </ul>
                     ) : null}
                     {s?.href ? (
-                      <Link href={s.href} className="mt-1 inline-block text-[12.5px] font-medium text-brand-500 hover:underline">
-                        {t("Ekranı aç")} →
-                      </Link>
+                      <LinkButton href={s.href} size="sm" className="mt-1.5" arrow>
+                        {t("Ekranı aç")}
+                      </LinkButton>
                     ) : null}
                   </li>
                 );
@@ -396,9 +547,9 @@ async function RunResult({ user, persona, run, steps, modeBadge }: { user: AuthU
                         <TD className="min-w-40">
                           <span className="font-medium text-ink">{t(m.title)}</span>
                           {s?.href ? (
-                            <Link href={s.href} className="block text-[12px] font-medium text-brand-500 hover:underline">
-                              {t("Ekranı aç")} →
-                            </Link>
+                            <LinkButton href={s.href} size="sm" className="mt-1 flex w-fit" arrow>
+                              {t("Ekranı aç")}
+                            </LinkButton>
                           ) : null}
                         </TD>
                         <TD>{meta ? <Badge tone={meta.tone}>{meta.mark} {t(meta.label)}</Badge> : <Badge tone="neutral">{t("Çalışmadı")}</Badge>}</TD>

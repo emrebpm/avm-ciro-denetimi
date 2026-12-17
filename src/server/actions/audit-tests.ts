@@ -1,7 +1,6 @@
 "use server";
 
-import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auditDocuments, bankLines, fieldVisits, leases, tenantInterviews } from "@/db/schema";
@@ -16,11 +15,11 @@ import { audit } from "@/server/audit";
 import { checkUpload, filesOf, storeFile } from "@/server/services/files";
 import { loadFieldContext, saveObservation } from "@/server/services/field";
 import { loadReconciliation } from "@/server/services/reconciliation";
+import { BANK_FILE_RE, BankImportError, decodeStatement, storeBankStatement } from "@/server/services/bank-import";
 import type { AnyDb } from "@/server/services/analysis";
 import { evaluateMysteryVisit, PAYMENT_METHODS, RECEIPT_GIVEN, RECEIPT_TYPES, STOCK_TRACKING, type MysteryVisitInput } from "@/domain/field/mystery-shopper";
 import { evaluateInterview, QUESTIONS, type InterviewAnswers } from "@/domain/field/interview";
 import { DOC_KINDS, MANUAL_DOC_KINDS, type DocKind, type DocKindSpec } from "@/domain/reconciliation/documents";
-import { parseBankFile } from "@/domain/reconciliation/bank";
 import { analyzeReceipts, parseReceiptCsv } from "@/domain/reconciliation/receipts";
 import type { Basis } from "@/domain/reconciliation/recalc";
 
@@ -32,7 +31,7 @@ async function guard(fn: () => Promise<AuditActionState>): Promise<AuditActionSt
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof UserError || e instanceof AccrualBasisError) return { error: e.message };
+    if (e instanceof UserError || e instanceof AccrualBasisError || e instanceof BankImportError) return { error: e.message };
     throw e;
   }
 }
@@ -318,9 +317,7 @@ const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 async function readText(file: File) {
   if (file.size > MAX_TEXT_BYTES) throw new UserError("Dosya 5 MB'tan büyük olamaz");
   const buf = Buffer.from(await file.arrayBuffer());
-  const utf8 = buf.toString("utf8");
-  // Bankaların bir kısmı Windows-1254 (Türkçe) kodlamasıyla verir: bozuk karakter varsa latin1 olarak okunur.
-  return utf8.includes("�") ? buf.toString("latin1") : utf8;
+  return decodeStatement(buf);
 }
 
 export async function uploadBankStatement(_s: AuditActionState, fd: FormData): Promise<AuditActionState> {
@@ -329,60 +326,14 @@ export async function uploadBankStatement(_s: AuditActionState, fd: FormData): P
     const unitId = toId(fd.get("unitId"));
     const file = filesOf(fd, "file")[0];
     if (!unitId || !file) throw new UserError("Ekstre dosyasını seçin (CSV, TXT veya MT940)");
-    if (!/\.(csv|txt|sta|mt940|940)$/i.test(file.name)) throw new UserError("Yalnız CSV, TXT veya MT940 (.sta) ekstre yüklenebilir");
+    if (!BANK_FILE_RE.test(file.name)) throw new UserError("Yalnız CSV, TXT veya MT940 (.sta) ekstre yüklenebilir");
     const content = await readText(file);
-    const hash = createHash("sha256").update(content.replace(/\r\n/g, "\n").trim()).digest("hex");
-    const parsed = parseBankFile(content, { valueLagDays: 1 });
-    if (!parsed.lines.length) throw new UserError(parsed.errors[0] ?? "Dosyada okunabilir hareket bulunamadı");
-    const dates = parsed.lines.map((l) => l.txnDate).sort();
     const bank = str(fd, "bank").slice(0, 120) || null;
-    const n = await withScope(user.scope, async (tx) => {
-      const ctx = await contextOrFail(tx, unitId, { from: dates[0], to: dates[dates.length - 1], leaseId: toId(fd.get("leaseId")) ?? undefined });
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`banka_ekstresi:${ctx.leaseId}:${hash}`}))`);
-      const [duplicate] = await tx.select({ id: auditDocuments.id }).from(auditDocuments).where(and(
-        eq(auditDocuments.leaseId, ctx.leaseId), eq(auditDocuments.kind, "banka_ekstresi"), sql`${auditDocuments.details}->>'sha256' = ${hash}`,
-      )).limit(1);
-      if (duplicate) return 0;
-      const [doc] = await tx
-        .insert(auditDocuments)
-        .values({
-          mallId: ctx.mallId,
-          tenantId: ctx.tenantId,
-          unitId,
-          leaseId: ctx.leaseId,
-          kind: "banka_ekstresi",
-          periodStart: dates[0],
-          periodEnd: dates[dates.length - 1],
-          amount: Math.round(parsed.lines.reduce((a, l) => a + l.amount, 0) * 100) / 100,
-          fileName: file.name.slice(0, 200),
-          details: { format: parsed.format, satir: parsed.lines.length, hatalar: parsed.errors.slice(0, 20), banka: bank, sha256: hash },
-          createdBy: user.id,
-        })
-        .returning({ id: auditDocuments.id });
-      const rowsToInsert = parsed.lines.map((l) => ({
-        mallId: ctx.mallId,
-        tenantId: ctx.tenantId,
-        unitId,
-        documentId: doc.id,
-        bank,
-        txnDate: l.txnDate,
-        valueDate: l.valueDate,
-        kind: l.kind,
-        amount: l.amount,
-        commission: l.commission,
-        terminalId: l.terminalId,
-        merchantTaxNo: l.merchantTaxNo,
-        description: l.description.slice(0, 500),
-        transactionRef: l.transactionRef ?? null,
-      }));
-      for (let i = 0; i < rowsToInsert.length; i += 1000) await tx.insert(bankLines).values(rowsToInsert.slice(i, i + 1000));
-      await audit(tx, user, { action: "mutabakat.banka_ekstresi", entity: "audit_documents", entityId: doc.id, mallId: ctx.mallId, after: { birim: ctx.unitCode, dosya: file.name, satir: rowsToInsert.length, bicim: parsed.format } });
-      return rowsToInsert.length;
-    });
+    const out = await withScope(user.scope, (tx) => storeBankStatement(tx, user, { unitId, leaseId: toId(fd.get("leaseId")) ?? undefined, content, fileName: file.name, bank }));
     revalidatePath(`/mutabakat/${unitId}`);
-    if (!n) return { ok: true, message: "Bu ekstre seçili sözleşmeye daha önce yüklenmiş." };
-    const skipped = parsed.errors.length ? ` ${parsed.errors.length} satır okunamadı.` : "";
-    return { ok: true, message: `${parsed.format} ekstresinden ${n} hareket alındı (${dates[0].split("-").reverse().join(".")} – ${dates[dates.length - 1].split("-").reverse().join(".")}).${skipped}` };
+    if (out.duplicate) return { ok: true, message: "Bu ekstre seçili sözleşmeye daha önce yüklenmiş." };
+    const skipped = out.skipped ? ` ${out.skipped} satır okunamadı.` : "";
+    return { ok: true, message: `${out.format} ekstresinden ${out.lines} hareket alındı (${out.from.split("-").reverse().join(".")} – ${out.to.split("-").reverse().join(".")}).${skipped}` };
   });
 }
 

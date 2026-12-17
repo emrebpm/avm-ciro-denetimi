@@ -9,6 +9,7 @@ import { requirePermission, requireUser } from "@/lib/auth/session";
 import { isTenantRole } from "@/lib/auth/rbac";
 import { formatPhone, normalizePhone } from "@/domain/notify/messages";
 import { audit } from "@/server/audit";
+import { isDemoMode } from "@/lib/demo";
 import { runReminders, runWeeklyDigest, sendDigestTo, sendTestReminder, type JobSummary } from "@/server/notify/jobs";
 
 export type NotifyState = { ok?: boolean; error?: string; message?: string; vars?: Record<string, string | number> };
@@ -40,6 +41,8 @@ export async function updateNotifyPrefs(_p: NotifyState, fd: FormData): Promise<
     return { ok: true, message: weeklyDigest ? "Haftalık özet açık: her pazartesi 08:30'da gelir." : "Haftalık özet kapatıldı." };
   }
 
+  // Demo kiracı hesabı bütün ziyaretçilerde ortak: girilen telefon numarası ötekilere görünürdü.
+  if (isDemoMode()) return { error: "Demoda telefon numarası kaydedilmez; hatırlatma kanalını pilot ortamında seçersiniz." };
   const channel = String(fd.get("kanal") ?? "yok");
   if (!["yok", "whatsapp", "sms"].includes(channel)) return { error: "Geçersiz kanal" };
   const rawPhone = String(fd.get("telefon") ?? "").trim();

@@ -14,6 +14,8 @@ import { can, isTenantRole } from "@/lib/auth/rbac";
 import { formatPhone } from "@/domain/notify/messages";
 import { sendMyTestReminder, updateNotifyPrefs } from "@/server/actions/notify";
 import Link from "next/link";
+import { isDemoMode } from "@/lib/demo";
+import { DemoLockNote } from "@/components/ui/demo-lock-note";
 
 export const metadata = { title: "Hesabım" };
 
@@ -58,9 +60,7 @@ export default async function AccountPage() {
         </Card>
         <Card>
           <CardHeader title="Şifre değiştir" description="Size verilen geçici şifreyi ilk girişte değiştirin" />
-          <CardBody>
-            <PasswordForm />
-          </CardBody>
+          <CardBody>{isDemoMode() ? <DemoLockNote /> : <PasswordForm />}</CardBody>
         </Card>
         <NotifyCard role={user.role} info={info} />
       </div>
@@ -95,10 +95,17 @@ async function NotifyCard({ role, info }: { role: Parameters<typeof can>[0]; inf
     <Card>
       <CardHeader title="Beyan hatırlatması" description="WhatsApp ya da SMS ile" />
       <CardBody className="space-y-4">
-        <ActionForm action={updateNotifyPrefs} submitLabel="Kaydet" resetOnSuccess={false}>
-          <p className="text-[13px] text-ink-2">{t("Aylık beyanın son gününden 3 gün önce, son gün ve süre geçince, beyan henüz girilmemişse kısa bir hatırlatma gönderilir.")}</p>
-          <ReminderFields phone={info?.phone ? formatPhone(info.phone) : ""} channel={channel} consent={Boolean(info?.reminder_consent_at)} />
-        </ActionForm>
+        {isDemoMode() ? (
+          <>
+            <p className="text-[13px] text-ink-2">{t("Aylık beyanın son gününden 3 gün önce, son gün ve süre geçince, beyan henüz girilmemişse kısa bir hatırlatma gönderilir.")}</p>
+            <DemoLockNote text="Demoda telefon numarası kaydedilmez; hatırlatma kanalını pilot ortamında seçersiniz." />
+          </>
+        ) : (
+          <ActionForm action={updateNotifyPrefs} submitLabel="Kaydet" resetOnSuccess={false}>
+            <p className="text-[13px] text-ink-2">{t("Aylık beyanın son gününden 3 gün önce, son gün ve süre geçince, beyan henüz girilmemişse kısa bir hatırlatma gönderilir.")}</p>
+            <ReminderFields phone={info?.phone ? formatPhone(info.phone) : ""} channel={channel} consent={Boolean(info?.reminder_consent_at)} />
+          </ActionForm>
+        )}
         {channel !== "yok" && info?.phone ? (
           <ActionForm action={sendMyTestReminder} submitLabel="Bana deneme mesajı gönder" variant="secondary" resetOnSuccess={false}>
             <span className="sr-only">{t("Deneme mesajı")}</span>

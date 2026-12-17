@@ -8,12 +8,15 @@ import { withScope } from "@/db/scoped";
 import { requireUser } from "@/lib/auth/session";
 import { passwordProblem } from "@/lib/auth/password";
 import { audit } from "@/server/audit";
+import { DEMO_LOCKED_MESSAGE, isDemoMode } from "@/lib/demo";
 
 export type AccountState = { ok?: boolean; error?: string; message?: string; field?: "current" | "next" | "again" };
 
 /** Kullanıcı kendi şifresini değiştirir; diğer cihazlardaki oturumları kapanır. */
 export async function changePassword(_p: AccountState, formData: FormData): Promise<AccountState> {
   const user = await requireUser();
+  // Demo hesapları bütün ziyaretçilerde ortak: şifre değişirse herkes dışarıda kalır ve oturumları kapanır.
+  if (isDemoMode()) return { error: DEMO_LOCKED_MESSAGE };
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("next") ?? "");
   const again = String(formData.get("again") ?? "");

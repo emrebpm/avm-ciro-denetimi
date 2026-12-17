@@ -29,9 +29,13 @@ export type AuthUser = {
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-function idleMinutes(role: Role) {
+/**
+ * Hareketsizlikte oturumun kapanacağı süre (dk). Demoda ayrıcalıklı roller için de 120 dk: demo hesabının şifresi
+ * herkese açık, kısa süre yalnız ekranı okuyan ziyaretçiyi açılış sayfasına atardı.
+ */
+export function idleMinutes(role: Role) {
   return PRIVILEGED_ROLES.includes(role)
-    ? Number(process.env.PRIVILEGED_IDLE_MINUTES ?? 15)
+    ? Number(process.env.PRIVILEGED_IDLE_MINUTES ?? (process.env.DEMO_MODE === "true" ? 120 : 15))
     : Number(process.env.TENANT_IDLE_MINUTES ?? 120);
 }
 

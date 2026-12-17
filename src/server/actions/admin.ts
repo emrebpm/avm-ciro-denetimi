@@ -15,12 +15,14 @@ import { runAndStoreAnalysis } from "@/server/services/analysis";
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { isTenantRole, type Role } from "@/lib/auth/rbac";
 import { paramFromInput, paramLabel } from "@/domain/rules/params";
+import { DEMO_LOCKED_MESSAGE, isDemoMode } from "@/lib/demo";
 
 export type AdminState = { ok?: boolean; error?: string; message?: string; password?: string };
 
 /** Kural eşiklerini günceller; sürüm artar, eski/yeni değerler denetim izine yazılır. */
 export async function updateRule(_p: AdminState, formData: FormData): Promise<AdminState> {
   const user = await requirePermission("kural.yonet");
+  if (isDemoMode()) return { error: DEMO_LOCKED_MESSAGE };
   const code = String(formData.get("code") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
   if (reason.length < 5) return { error: "Değişiklik gerekçesi yazın (denetim izine girer)" };
@@ -94,6 +96,7 @@ function withinAdmin(limit: number[] | null, target: { mallIds: number[] | null 
 /** Kullanıcı oluşturur; geçici şifre bir kez gösterilir. Kiracı rolleri bir kiracıya bağlanmalıdır. */
 export async function createUser(_p: AdminState, formData: FormData): Promise<AdminState> {
   const admin = await requirePermission("kullanici.yonet");
+  if (isDemoMode()) return { error: DEMO_LOCKED_MESSAGE };
   const parsed = userSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
   const v = parsed.data;
@@ -138,6 +141,7 @@ async function tenantUnits(tx: Tx, tenantId: number, unitIds: number[], allowedM
 /** Mevcut mağaza kullanıcısının mağaza atamasını değiştirir; açık oturumları kapanır ki yeni kapsam hemen geçerli olsun. */
 export async function setUserUnits(_p: AdminState, formData: FormData): Promise<AdminState> {
   const admin = await requirePermission("kullanici.yonet");
+  if (isDemoMode()) return { error: DEMO_LOCKED_MESSAGE };
   const id = toId(formData.get("id")) ?? 0;
   const unitIds = formData.getAll("unitIds").map((x) => toId(x)).filter((x): x is number => !!x);
   if (!unitIds.length) return { error: "En az bir mağaza seçin" };
@@ -158,6 +162,8 @@ export async function setUserUnits(_p: AdminState, formData: FormData): Promise<
 
 export async function setUserActive(formData: FormData) {
   const admin = await requirePermission("kullanici.yonet");
+  // Demoda bir ziyaretçi öteki ziyaretçilerin girdiği hesabı kapatamaz (ekranda düğme de gösterilmez).
+  if (isDemoMode()) return;
   const id = toId(formData.get("id")) ?? 0;
   const active = formData.get("active") === "1";
   if (id === admin.id) return;
@@ -176,6 +182,7 @@ export async function setUserActive(formData: FormData) {
 /** Yönetici, şifresini unutan kullanıcıya yeni geçici şifre üretir; kullanıcının açık oturumları kapanır. */
 export async function resetUserPassword(_p: AdminState, formData: FormData): Promise<AdminState> {
   const admin = await requirePermission("kullanici.yonet");
+  if (isDemoMode()) return { error: DEMO_LOCKED_MESSAGE };
   const id = toId(formData.get("id")) ?? 0;
   if (id === admin.id) return { error: "Kendi şifrenizi Hesabım sayfasından değiştirin" };
   const password = `Gc-${randomBytes(6).toString("base64url")}!`;

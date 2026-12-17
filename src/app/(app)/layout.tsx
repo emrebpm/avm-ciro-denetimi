@@ -1,8 +1,10 @@
 import { requireUser } from "@/lib/auth/session";
 import { can, isTenantRole, ROLE_LABELS, type Permission } from "@/lib/auth/rbac";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
-import { isPresentationMode } from "@/lib/presentation";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
+import { ShellStateProvider } from "@/components/layout/shell-state";
+import { cookies } from "next/headers";
+import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/prefs";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
 import { getDataState } from "@/server/queries/setup-state";
@@ -79,7 +81,6 @@ const TENANT_NAV: { title?: string; items: Item[] }[] = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
-  const presenting = process.env.DEMO_MODE === "true" && (await isPresentationMode());
   const tenant = isTenantRole(user.role);
   const malls = await getUserMalls(user);
   const selected = await getSelectedMallIds(user);
@@ -90,7 +91,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
   // Yayın sürümü: Railway derlemesindeki commit (destek talebinde hangi sürüm olduğu görülsün).
   const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
-  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true", version };
+  const demo = process.env.DEMO_MODE === "true";
+  // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa kenar menüsündeki "Demo ortamı" ipucunda söylenir.
+  const demoDate = demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? formatDate(process.env.DEMO_TODAY) : null;
+  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo, demoDate, version };
+  const sidebarMode = parseSidebar((await cookies()).get(SIDEBAR_COOKIE)?.value);
   // Yeni (pilot) ortam: sözleşme yüklenene kadar AVM ekranlarında yönlendirme şeridi.
   const empty = !tenant && !shellUser.demo && (await getDataState(user)).leases === 0;
   const mallList = malls.map((m) => ({ id: m.id, name: m.name, city: m.city }));
@@ -107,10 +112,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <MallSwitcher malls={mallList} value={selected.value} />
   );
 
-  // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa söylenir: "son gün" ve süreler o güne göre hesaplanır.
-  const demoDate = shellUser.demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? process.env.DEMO_TODAY : null;
-
   return (
+    <ShellStateProvider initialSidebar={sidebarMode}>
     <div className="min-h-screen bg-surface">
       <a
         href="#icerik"
@@ -119,24 +122,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <Tx>Ana içeriğe geç</Tx>
       </a>
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
-      {shellUser.demo && presenting ? (
-        <p className="border-b border-line px-4 py-0.5 text-right text-[11.5px] text-ink-3" role="note">
-          <Tx>Demo · kurgusal veri</Tx>
-        </p>
-      ) : shellUser.demo ? (
-        <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
-          <strong className="font-semibold">
-            <Tx>Demo · kurgusal veri.</Tx>
-          </strong>{" "}
-          <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
-          {demoDate ? (
-            <>
-              {" "}
-              <Tx>Demo tarihi</Tx> <span className="num font-medium">{formatDate(demoDate)}</span>: <Tx>süreler ve son günler bu tarihe göre hesaplanır.</Tx>
-            </>
-          ) : null}
-        </p>
-      ) : null}
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
@@ -145,5 +130,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </main>
       </div>
     </div>
+    </ShellStateProvider>
   );
 }

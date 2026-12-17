@@ -120,6 +120,7 @@ export function ShortcutHelp({ pages, onClose }: { pages: { href: string; label:
             <div className="divide-y divide-line">
               <Row keys={["Ctrl", "K", "|", "/"]} label="Ara veya sayfaya git" />
               <Row keys={["?"]} label="Bu yardımı aç" />
+              <Row keys={["["]} label="Kenar menüsünü daralt / genişlet" />
               <Row keys={["Esc"]} label="Pencereyi kapat" />
             </div>
             <p className="mt-4 mb-1 text-[12px] font-semibold text-ink-3">{t("Listelerde")}</p>

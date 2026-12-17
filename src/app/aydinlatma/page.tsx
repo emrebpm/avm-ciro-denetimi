@@ -45,7 +45,14 @@ export default function PrivacyNoticePage() {
       <h2 className="mt-6 text-[16px] font-semibold">5. Toplama yöntemi</h2>
       <p className="mt-2">Veriler platforma girilen formlar, Excel yüklemeleri, kiracının yetkilendirdiği ÖKC/POS ve ERP entegrasyonları üzerinden elektronik ortamda toplanır.</p>
 
-      <h2 className="mt-6 text-[16px] font-semibold">6. Haklarınız</h2>
+      <h2 className="mt-6 text-[16px] font-semibold">6. Demo ortamındaki görüşme talebi</h2>
+      <p className="mt-2">
+        Demo ortamındaki &quot;Görüşme talep edin&quot; formuna yazdığınız ad soyad, kurum ve iletişim bilgisi için veri sorumlusu BPM Türkiye&apos;dir. Bu bilgiler yalnız sizinle
+        görüşme planlamak ve teklif sürecini yürütmek için, açık talebinize dayanarak işlenir (m. 5/2-c, sözleşme kurulmasıyla doğrudan ilgili); üçüncü kişilere aktarılmaz ve
+        görüşme süreci bitince en geç bir yıl içinde silinir. IP adresiniz kaydedilmez; yalnız formun kötüye kullanımını sınırlamak için geri döndürülemez kısa özeti tutulur.
+      </p>
+
+      <h2 className="mt-6 text-[16px] font-semibold">7. Haklarınız</h2>
       <p className="mt-2">
         Kanun&apos;un 11. maddesindeki haklarınız (bilgi talep etme, düzeltme, silme, itiraz vb.) için veri sorumlusuna ya da{" "}
         <a href={`mailto:${BPM.support}`} className="underline underline-offset-2">

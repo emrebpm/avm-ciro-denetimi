@@ -9,6 +9,7 @@ import { users } from "@/db/schema";
 import { clientInfo, createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { homePath, type Role } from "@/lib/auth/rbac";
 import { safeReturnPath } from "@/lib/auth/return-path";
+import { cleanSource, countDemoLogin } from "@/server/demo-sales";
 
 /** field: hatanın bağlı olduğu alan (ekran okuyucu ve kırmızı çerçeve için). */
 export type LoginState = { error?: string; email?: string; field?: "email" | "password" | "both" };
@@ -57,6 +58,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   await createSession(user.id);
   await appDb.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await logAuthEvent(user.orgId, user.id, user.email, user.role, "oturum.ac", ip);
+  // Demoda günlük giriş sayısı (rol ve e-postadaki bağlantının kaynak kodu); demo dışında bir şey yazmaz.
+  await countDemoLogin(user.role, cleanSource(formData.get("kaynak")));
   const target = safeReturnPath(donus) ?? homePath(user.role as Role);
   redirect(target);
 }

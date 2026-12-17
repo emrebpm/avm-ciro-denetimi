@@ -57,6 +57,8 @@ import { cn } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { applyTheme, currentThemePref, HELP_EVENT, TOUR_EVENT, UserMenu, useSetLocale } from "./user-menu";
+import { MeetingRequest } from "./meeting-request";
+import { StoryTour, TourInvite, type StoryInfo } from "./story-tour";
 import { ShortcutHelp, useGlobalShortcuts } from "./shortcuts";
 import { Tour } from "./tour";
 import { InboxButton } from "./inbox";
@@ -107,7 +109,8 @@ export type NavSection = {
   hint?: string;
   items: { href: string; label: string; icon: NavIcon; badge?: number; tag?: string }[];
 };
-export type ShellUser = { name: string; role: string; demo?: boolean; demoDate?: string | null; version?: string | null };
+/** cta: demoda "Görüşme talep edin" düğmesi (sunum modunda gizli); story: demodaki hikâye turu mağazası. */
+export type ShellUser = { name: string; role: string; demo?: boolean; demoDate?: string | null; version?: string | null; cta?: boolean; story?: StoryInfo | null };
 
 function useActive() {
   const pathname = usePathname();
@@ -462,6 +465,7 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           {props.scope}
         </div>
         <div className="flex-1" />
+        {props.user.cta ? <MeetingRequest /> : null}
         {pages.some((p) => p.href === "/sihirbaz") ? (
           <Link
             href="/sihirbaz/otomatik"
@@ -522,6 +526,8 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
       {palette ? <CommandMenu sections={props.sections} canSearchStores={props.canSearchStores} canAsk={!!props.canAsk} onClose={() => setPalette(false)} /> : null}
       {help ? <ShortcutHelp pages={pages.map((p) => ({ href: p.href, label: p.label }))} onClose={() => setHelp(false)} /> : null}
       <Tour tenant={!!props.tenant} />
+      {props.user.story ? <StoryTour story={props.user.story} /> : null}
+      <TourInvite story={props.user.story ?? null} />
     </>
   );
 }

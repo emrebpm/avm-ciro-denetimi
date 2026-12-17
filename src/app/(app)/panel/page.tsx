@@ -228,7 +228,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           </Card>
 
           {showCertain ? (
-            <Card className="order-6 lg:col-span-2">
+            <Card id="kesin-bulgular-kart" className="order-6 lg:col-span-2">
               <div id="kesin-bulgular" />
               <CardHeader
                 title="Vakası açılmamış kesin bulgular"
@@ -550,6 +550,7 @@ function CertainGroups({ groups, canOpen, t }: { groups: CertainGroup[]; canOpen
       {groups.map((g) => (
         <FindingItem
           key={g.unit_id}
+          id={`kesin-magaza-${g.unit_id}`}
           certainty="kesin"
           codes={g.rule_codes.map((c) => ({ code: c, name: RULE_NAMES.get(c) }))}
           store={

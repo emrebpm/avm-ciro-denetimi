@@ -11,6 +11,10 @@ import { getDataState } from "@/server/queries/setup-state";
 import { getSupportBadge } from "@/server/queries/support";
 import { Tx } from "@/components/ui/tx";
 import { formatDate, toIstanbulDateString } from "@/lib/format";
+import { isPresentationMode } from "@/lib/presentation";
+import { withScope } from "@/db/scoped";
+import { sql } from "drizzle-orm";
+import type { AuthUser } from "@/lib/auth/session";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission; tag?: string };
 type Section = { title?: string; step?: number; hint?: string; items: Item[] };
@@ -134,7 +138,18 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const demo = process.env.DEMO_MODE === "true";
   // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa kenar menüsündeki "Demo ortamı" ipucunda söylenir.
   const demoDate = demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? formatDate(process.env.DEMO_TODAY) : null;
-  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo, demoDate, version };
+  // Demo: "Görüşme talep edin" düğmesi (sunum modunda gizli) ve hikâye turu (Vadi, Lalezar AVM L-120).
+  const presenting = demo && (await isPresentationMode());
+  const story = demo && !tenant && can(user.role, "magaza.gor") ? await storyStore(user) : null;
+  const shellUser = {
+    name: user.name,
+    role: ROLE_LABELS[user.role],
+    demo,
+    demoDate,
+    version,
+    cta: demo && !presenting,
+    story: story ? { ...story, rent: can(user.role, "kira.gor"), cases: can(user.role, "vaka.yonet"), cta: !presenting } : null,
+  };
   const sidebarMode = parseSidebar((await cookies()).get(SIDEBAR_COOKIE)?.value);
   // Yeni (pilot) ortam: sözleşme yüklenene kadar AVM ekranlarında yönlendirme şeridi.
   const empty = !tenant && !shellUser.demo && (await getDataState(user)).leases === 0;
@@ -176,4 +191,23 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </div>
     </ShellStateProvider>
   );
+}
+
+/** Demodaki hikâye mağazası: Lalezar AVM L-120 (Vadi). Kullanıcının kapsamında değilse tur gösterilmez. */
+async function storyStore(user: AuthUser): Promise<{ unitId: number; name: string; code: string } | null> {
+  try {
+    const rows = await withScope(user.scope, (tx) =>
+      tx.execute<{ id: number; name: string; code: string }>(sql`
+        select u.id, b.name, u.code from units u
+        join malls m on m.id = u.mall_id
+        join leases l on l.unit_id = u.id
+        join brands b on b.id = l.brand_id
+        where u.code = 'L-120' and m.code = 'LAL'
+        order by l.start_date desc limit 1`),
+    );
+    const r = rows[0];
+    return r ? { unitId: r.id, name: r.name, code: r.code } : null;
+  } catch {
+    return null;
+  }
 }

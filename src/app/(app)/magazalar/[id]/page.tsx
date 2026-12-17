@@ -139,7 +139,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 <FolderOpen className="size-4" aria-hidden /> Vaka #{openForMonth.id} ({openForMonth.month === openForMonth.month_to ? formatMonth(openForMonth.month) : `${formatMonth(openForMonth.month)}–${formatMonth(openForMonth.month_to)}`})
               </Link>
             ) : (
-              <form action={openCase}>
+              <form action={openCase} data-tour="vaka-ac">
                 <input type="hidden" name="unitId" value={unitId} />
                 <input type="hidden" name="month" value={d.month} />
                 <input type="hidden" name="origin" value={d.risk.probability >= 30 ? "risk_skoru" : d.risk.in_random_sample ? "rastgele_orneklem" : "manuel"} />

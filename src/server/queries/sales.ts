@@ -19,26 +19,27 @@ export async function getDeclarationTracking(user: AuthUser, mallIds: number[]) 
     const columns = [...monthCols, ...quarterCols, ...yearCols];
     const from = columns.reduce((m, c) => (c.start < m ? c.start : m), lastMonth);
 
-    const units = await rows<{ unit_id: number; brand: string; unit_code: string; mall: string; lease_start: string; lease_end: string; due_day: number }>(
+    const units = await rows<{ unit_id: number; lease_id: number; brand: string; unit_code: string; mall: string; lease_start: string; lease_end: string; due_day: number }>(
       tx,
-      sql`select u.id as unit_id, b.name as brand, u.code as unit_code, m.name as mall, l.start_date::text as lease_start, l.end_date::text as lease_end, l.declaration_due_day as due_day
+      sql`select u.id as unit_id, l.id as lease_id, b.name as brand, u.code as unit_code, m.name as mall, l.start_date::text as lease_start, l.end_date::text as lease_end, l.declaration_due_day as due_day
           from leases l join units u on u.id = l.unit_id join brands b on b.id = l.brand_id join malls m on m.id = l.mall_id
           where l.start_date <= ${today} and l.end_date >= ${from} and ${mallIn("l.mall_id", mallIds)} order by m.id, u.code`,
     );
-    const decls = await rows<{ unit_id: number; type: string; start: string; net: number; is_late: boolean; source: string; version: number }>(
+    // Beyan sözleşmeye bağlıdır (B10): devir ayında birimin iki sözleşmesi ayrı satırda kendi beyanıyla görünür.
+    const decls = await rows<{ tenant_id: number; unit_id: number; lease_id: number; type: string; start: string; net: number; is_late: boolean; source: string; version: number }>(
       tx,
-      sql`select unit_id, period_type::text as type, period_start::text as start, net::float8, is_late, source::text, version from declarations
+      sql`select tenant_id, unit_id, lease_id, period_type::text as type, period_start::text as start, net::float8, is_late, source::text, version from declarations
           where is_current and period_start >= ${from} and ${mallIn("mall_id", mallIds)}`,
     );
     const closures = await rows<{ unit_id: number; start_date: string; end_date: string }>(
       tx,
       sql`select unit_id, start_date::text, end_date::text from unit_closures where end_date >= ${from} and reason in ('tadilat','kapali_gun') and ${mallIn("mall_id", mallIds)}`,
     );
-    const map = new Map(decls.map((d) => [`${d.unit_id}|${d.type}|${d.start}`, d]));
+    const map = new Map(decls.map((d) => [`${d.lease_id}|${d.type}|${d.start}`, d]));
     const matrix = units.map((u) => ({
       ...u,
       cells: columns.map<TrackingCell>((c) => {
-        const d = map.get(`${u.unit_id}|${c.key}`);
+        const d = map.get(`${u.lease_id}|${c.key}`);
         const status = declarationStatus({
           col: c,
           today,
@@ -51,7 +52,14 @@ export async function getDeclarationTracking(user: AuthUser, mallIds: number[]) 
         return d && status !== "yok" ? { status, net: d.net, source: d.source, version: d.version } : { status };
       }),
     }));
-    const monthly = decls.filter((d) => d.type === "aylik" && d.start >= monthCols[0].start);
+    // Sözleşmelere bölünmüş tek beyan (aynı kiracı, ay ortası yenileme) bir kez sayılır.
+    const seen = new Set<string>();
+    const monthly = decls.filter((d) => {
+      const key = `${d.tenant_id}|${d.unit_id}|${d.start}`;
+      if (d.type !== "aylik" || d.start < monthCols[0].start || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     const summary = {
       total: monthly.length,
       late: monthly.filter((d) => d.is_late).length,

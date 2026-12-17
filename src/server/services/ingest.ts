@@ -8,6 +8,7 @@ import { PERIOD_LABELS, periodDueDate, periodEnd, periodLabel, type PeriodType }
 import { addDays, addMonths, todayIstanbul } from "@/lib/dates";
 import { round2 } from "@/domain/rent";
 import { checkZReport } from "@/domain/ingest/z-check";
+import { leaseDays, splitDeclaration, splitNote } from "@/domain/declaration-split";
 import { syncAfterDeclaration } from "./accruals";
 
 export type IngestContext = { tenantId: number; mallIds: number[]; userId: number | null; unitIds?: number[] | "*" };
@@ -33,16 +34,23 @@ export function isLateSubmission(type: PeriodType, periodStart: string, dueDay: 
   return at.getTime() >= nextDayStart.getTime();
 }
 
-async function findLease(tx: Tx, ctx: IngestContext, unitCode: string, from: string, to: string) {
-  const [l] = await tx
-    .select({ leaseId: leases.id, unitId: units.id, mallId: leases.mallId, dueDay: leases.declarationDueDay })
+/**
+ * Kiracının birimde dönemle kesişen sözleşmeleri, en çok günü kapsayan önce. Ay ortası devirde başka kiracının sözleşmesi
+ * listeye girmez (her kiracı kendi günlerini beyan eder); aynı kiracının ardışık sözleşmeleri birlikte gelir ve beyan
+ * aralarında gün oranıyla bölünür (B10).
+ */
+async function findLeases(tx: Tx, ctx: IngestContext, unitCode: string, from: string, to: string) {
+  const list = await tx
+    .select({ leaseId: leases.id, unitId: units.id, mallId: leases.mallId, dueDay: leases.declarationDueDay, start: leases.startDate, end: leases.endDate })
     .from(leases)
     .innerJoin(units, eq(units.id, leases.unitId))
-    .where(and(eq(units.code, unitCode), eq(leases.tenantId, ctx.tenantId), sql`${leases.startDate} <= ${to} and ${leases.endDate} >= ${from}`, sql`${leases.mallId} = any(${sql.raw(`array[${ctx.mallIds.join(",") || 0}]::int[]`)})`))
-    .limit(1);
-  if (!l) return null;
-  if (ctx.unitIds && ctx.unitIds !== "*" && !ctx.unitIds.includes(l.unitId)) return null;
-  return l;
+    .where(and(eq(units.code, unitCode), eq(leases.tenantId, ctx.tenantId), sql`${leases.startDate} <= ${to} and ${leases.endDate} >= ${from}`, sql`${leases.mallId} = any(${sql.raw(`array[${ctx.mallIds.join(",") || 0}]::int[]`)})`));
+  // Birim kodu AVM'ler arasında tekrar edebilir: ilk (en çok günlü) sözleşmenin birimi esas alınır.
+  const ranked = leaseDays(list, from, to);
+  if (!ranked.length) return [];
+  const unitId = ranked[0].unitId;
+  if (ctx.unitIds && ctx.unitIds !== "*" && !ctx.unitIds.includes(unitId)) return [];
+  return ranked.filter((l) => l.unitId === unitId);
 }
 
 /**
@@ -58,15 +66,17 @@ export async function checkDeclaration(tx: Tx, ctx: IngestContext, input: Pick<D
   const fail = (status: number, error: string) => ({ ok: false as const, status, error });
   if (end >= today) return fail(422, `Dönem bitmeden beyan verilemez (${label} ${addDays(end, 1).split("-").reverse().join(".")} tarihinde açılır)`);
   if (start < addMonths(today, -36)) return fail(422, "3 yıldan eski dönem için beyan girilemez");
-  const lease = await findLease(tx, ctx, input.birimKodu, start, end);
-  if (!lease) return fail(404, `${input.birimKodu} biriminde bu dönem için yetkili olduğunuz bir sözleşme yok`);
+  const leaseList = await findLeases(tx, ctx, input.birimKodu, start, end);
+  if (!leaseList.length) return fail(404, `${input.birimKodu} biriminde bu dönem için yetkili olduğunuz bir sözleşme yok`);
+  const lease = leaseList[0];
+  // Tekillik kiracı + birim + dönemdir: devir ayında öteki kiracının beyanı bu beyanı engellemez (B10).
   const [existing] = await tx
     .select({ id: declarations.id })
     .from(declarations)
-    .where(and(eq(declarations.unitId, lease.unitId), eq(declarations.periodType, type), eq(declarations.periodStart, start), eq(declarations.isCurrent, true)))
+    .where(and(eq(declarations.tenantId, ctx.tenantId), eq(declarations.unitId, lease.unitId), eq(declarations.periodType, type), eq(declarations.periodStart, start), eq(declarations.isCurrent, true)))
     .limit(1);
   if (existing) return fail(409, `${label} zaten verilmiş; değişiklik için düzeltme talebi oluşturun`);
-  return { ok: true as const, lease, end, label };
+  return { ok: true as const, lease, leases: leaseList, end, label };
 }
 
 export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: DeclarationInput, source: "portal" | "excel" | "api", batchId?: number | null): Promise<IngestResult> {
@@ -74,41 +84,51 @@ export async function insertDeclaration(tx: Tx, ctx: IngestContext, input: Decla
   const start = input.donem;
   const chk = await checkDeclaration(tx, ctx, input);
   if (!chk.ok) return chk;
-  const { lease, end } = chk;
+  const { lease, leases: leaseList, end } = chk;
   const now = new Date();
-  const isLate = isLateSubmission(type, start, lease.dueDay, now);
-  const [row] = await tx
+  const values = {
+    gross: round2(input.brut),
+    refunds: round2(input.iade),
+    discounts: round2(input.indirim),
+    net: round2(input.net),
+    vat: round2(input.kdv),
+    cash: round2(input.nakit),
+    card: round2(input.kart),
+    other: round2(input.diger),
+    receiptCount: input.fisAdedi,
+  };
+  // Aynı kiracının dönemde birden çok sözleşmesi varsa (ay ortası yenileme) tek beyan gün oranıyla bölünür.
+  const parts = leaseList.length > 1 ? splitDeclaration(values, leaseList) : [{ ...values, leaseId: lease.leaseId, days: lease.days }];
+  const note = leaseList.length > 1 ? [input.not, splitNote(leaseList)].filter(Boolean).join(" ") : (input.not ?? null);
+  const byId = new Map(leaseList.map((l) => [l.leaseId, l]));
+  const inserted = await tx
     .insert(declarations)
-    .values({
-      mallId: lease.mallId,
-      tenantId: ctx.tenantId,
-      unitId: lease.unitId,
-      leaseId: lease.leaseId,
-      periodType: type,
-      periodStart: start,
-      periodEnd: end,
-      gross: round2(input.brut),
-      refunds: round2(input.iade),
-      discounts: round2(input.indirim),
-      net: round2(input.net),
-      vat: round2(input.kdv),
-      cash: round2(input.nakit),
-      card: round2(input.kart),
-      other: round2(input.diger),
-      receiptCount: input.fisAdedi,
-      source,
-      status: "gonderildi",
-      isLate,
-      submittedAt: now,
-      firstSubmittedAt: now,
-      submittedBy: ctx.userId,
-      batchId: batchId ?? null,
-      note: input.not ?? null,
-    })
-    .returning({ id: declarations.id });
-  // Tahakkuk defteri: aylık beyan o ayın taslak tahakkukunu kurar (ya da beyan bekleyen satırı günceller).
-  await syncAfterDeclaration(tx, lease.leaseId, type, start, "beyan");
-  return { ok: true, id: row.id, isLate };
+    .values(
+      parts.map(({ leaseId, days, ...v }) => (void days, {
+        mallId: lease.mallId,
+        tenantId: ctx.tenantId,
+        unitId: lease.unitId,
+        leaseId,
+        periodType: type,
+        periodStart: start,
+        periodEnd: end,
+        ...v,
+        source,
+        status: "gonderildi" as const,
+        isLate: isLateSubmission(type, start, byId.get(leaseId)?.dueDay ?? lease.dueDay, now),
+        submittedAt: now,
+        firstSubmittedAt: now,
+        submittedBy: ctx.userId,
+        batchId: batchId ?? null,
+        note,
+      })),
+    )
+    .returning({ id: declarations.id, leaseId: declarations.leaseId, isLate: declarations.isLate });
+  // Tahakkuk defteri: aylık beyan o ayın taslak tahakkukunu kurar (ya da beyan bekleyen satırı günceller); bölünmüş
+  // beyanda her sözleşmenin kendi payıyla.
+  for (const r of inserted) await syncAfterDeclaration(tx, r.leaseId, type, start, "beyan");
+  const primary = inserted.find((r) => r.leaseId === lease.leaseId) ?? inserted[0];
+  return { ok: true, id: primary.id, isLate: primary.isLate };
 }
 
 export async function insertZReport(tx: Tx, ctx: IngestContext, input: ZReportInput, source: "api" | "yukleme", fileName?: string): Promise<IngestResult> {

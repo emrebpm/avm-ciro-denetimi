@@ -141,6 +141,13 @@
       "when": 1797620000000,
       "tag": "0021_banka_hesap_izi",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797630000000,
+      "tag": "0022_beyan_sozlesme_anahtari",
+      "breakpoints": true
     }
   ]
 }

@@ -107,6 +107,8 @@ export type NavSection = {
   step?: number;
   /** Bölümün ne işe yaradığını anlatan kısa açıklama (başlığın ipucu). */
   hint?: string;
+  /** İlk açılışta katlı (kullanıcı açınca tercihi saklanır). */
+  collapsed?: boolean;
   items: { href: string; label: string; icon: NavIcon; badge?: number; tag?: string }[];
 };
 /** cta: demoda "Görüşme talep edin" düğmesi (sunum modunda gizli); story: demodaki hikâye turu mağazası. */
@@ -190,7 +192,8 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
   return (
     <nav aria-label={t("Ana menü")} data-tour="menu" className={rail ? "space-y-1" : "space-y-3"}>
       {groups.map((s, gi) => {
-        const isFolded = !rail && !!s.title && folded.includes(s.key);
+        // Katlı başlayan bölümde listede olmak "açıldı" demektir.
+        const isFolded = !rail && !!s.title && (s.collapsed ? !folded.includes(s.key) : folded.includes(s.key));
         // Katlanmış bölümde bulunulan sayfa yine görünür kalır.
         const items = isFolded ? s.items.filter((it) => isActive(it.href)) : s.items;
         return (
@@ -492,6 +495,13 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
         <InboxButton />
         <UserMenu user={props.user} />
       </header>
+      </div>
+      {/* Telefonda AVM seçici üst çubuğa sığmaz: başlığın altında, sayfayla birlikte kayan ince bir kart (GPT incelemesi). */}
+      <div className="px-3 pt-3 sm:px-5 md:hidden">
+        <div className="flex h-11 items-center gap-2 rounded-[14px] bg-surface pr-1.5 pl-3.5 shadow-[var(--shadow-float)]">
+          <span className="shrink-0 text-[12px] text-ink-3">{props.tenant ? t("AVM'ler") : t("AVM")}</span>
+          <div className="min-w-0 flex-1">{props.scope}</div>
+        </div>
       </div>
 
       {drawer ? (

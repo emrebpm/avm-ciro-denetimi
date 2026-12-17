@@ -212,7 +212,8 @@ export const EN_LANDING: Record<string, string> = {
   "otomatik doğrulama": "verified automatically",
   "Kiracı beyanı Z raporu, banka POS kaydı ve hesap hareketiyle karşılaştırılır; fark ve kira etkisi kanıtıyla gelir.": "Each tenant declaration is compared with Z reports, bank POS records and account movements; any gap and its rent impact come with the evidence.",
   "Kendi AVM'nizin verisiyle görmek ister misiniz?": "Want to see it with your own mall's data?",
-  "Genel bakış ekranı: AI ile ciro denetimi kartı, aylık net ciro, beyan ve Z raporu göstergeleri, öncelikli işler": "Overview screen: AI turnover audit card, monthly net turnover, declaration and Z report indicators, priority tasks",
+  "Genel bakış ekranı: AI ile ciro denetimi kartı, şüpheden faturaya kira farkı, beyan göstergeleri ve öncelikli işler":
+    "Overview screen: AI turnover audit card, rent gap from suspicion to invoice, declaration indicators and priority work",
   "Genel bakış ekranı, koyu tema · kurgusal demo verisi": "Overview screen, dark theme · fictional demo data",
   "Her beyan belgesiyle doğrulanır.": "Every declaration is checked against documents.",
   "Tahmin değil, kanıt.": "Evidence, not estimates.",

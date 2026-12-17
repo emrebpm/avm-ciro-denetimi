@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   const buf = await buildWorkbook([
     {
       name: "Rapor",
-      title: `${mallLabel} · Dönem raporu · ${r.period.label} (${formatPeriod(r.from, r.to)} aylık beyanları) · kırılım: ${BREAKDOWN_LABELS[by]} · oluşturma ${formatDate(today)} · beyan kapsamı ${r.coverage.declared}/${r.coverage.expected} · değişim karşılaştırılabilir ${r.coverage.lflUnits} mağazayla`,
+      title: `${mallLabel} · Dönem raporu · ${r.period.label} (${formatPeriod(r.from, r.to)} aylık beyanları) · kırılım: ${BREAKDOWN_LABELS[by]} · oluşturma ${formatDate(today)} · veri kesimi ${formatDate(r.to)} · beyan kapsamı ${r.coverage.declared}/${r.coverage.expected} · yöntem: değişim karşılaştırılabilir ${r.coverage.lflUnits} mağazayla, reel değişim kategori TÜFE'siyle arındırılmış`,
       columns: [
         { header: BREAKDOWN_LABELS[by], key: "label", width: 28 },
         { header: "Ayrıntı", key: "sub", width: 34 },

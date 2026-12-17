@@ -63,27 +63,36 @@ export function ApproveBox({ action, kind, month, mallIds, scopeLabel, totals, o
       <input type="hidden" name="expected" value={n} />
       <input type="hidden" name="expectedTotal" value={bill.toFixed(2)} />
       <input type="hidden" name="expectedHash" value={skip ? totals.draftNoCaseHash : totals.draftHash} />
-      <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-5">
-        <div className="sm:col-span-2">
-          <dt className="text-ink-3">Kapsam</dt>
-          <dd className="font-medium">{scopeLabel}</dd>
+      {/* Onaylanacak tutar sayfanın en ağır rakamı: ERP'ye gidecek net tutar (faturalanacak ek kira + geç beyan cezası). */}
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-brand-700">Onaylanacak tutar</p>
+          <p className="kpi-value mt-1 text-[28px] leading-[1.05] font-bold text-ink sm:text-[34px]">{formatTL(bill + pen)}</p>
+          <p className="mt-1 text-[12.5px] leading-snug text-ink-3">
+            ERP&apos;ye gidecek: faturalanacak ek kira <span className="num font-medium text-ink-2">{formatTL(bill)}</span>
+            {pen > 0 ? (
+              <>
+                {" "}
+                + geç beyan cezası <span className="num font-medium text-serious">{formatTL(pen)}</span>
+              </>
+            ) : null}
+          </p>
         </div>
-        <div>
-          <dt className="text-ink-3">Onaylanacak satır</dt>
-          <dd className="num font-semibold">{n}</dd>
-        </div>
-        <div>
-          <dt className="text-ink-3">Ödenecek kira</dt>
-          <dd className="num font-medium">{formatTL(sum)}</dd>
-        </div>
-        <div>
-          <dt className="text-ink-3">Faturalanacak</dt>
-          <dd className="num font-medium">
-            {formatTL(bill)}
-            {pen > 0 ? <span className="block text-[12px] font-normal text-serious">+ {formatTL(pen)} geç beyan cezası</span> : null}
-          </dd>
-        </div>
-      </dl>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-[auto_auto_auto]">
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-ink-3">Kapsam</dt>
+            <dd className="font-medium">{scopeLabel}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Onaylanacak satır</dt>
+            <dd className="num font-semibold">{n}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Ödenecek kira (asgari dahil)</dt>
+            <dd className="num font-medium">{formatTL(sum)}</dd>
+          </div>
+        </dl>
+      </div>
       {missing ? <p className="text-[12.5px] text-ink-3">Beyanı gelmemiş {missing} satır onaya alınmaz.</p> : null}
       {openCases.length ? (
         <label className="flex items-start gap-2 text-[13px]">

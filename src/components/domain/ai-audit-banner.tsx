@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { ArrowRight, Bot } from "lucide-react";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { aiRuns } from "@/db/schema";
 import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { RUN_STATUS } from "@/domain/wizard/autopilot";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
+import { latestRun, one } from "@/server/queries/common";
 import { getT } from "@/lib/i18n/server";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,20 @@ export async function AiAuditBanner({ user, hasData, layout = "wide", className 
       .limit(1),
   );
   const st = last ? (RUN_STATUS[last.status as keyof typeof RUN_STATUS] ?? RUN_STATUS.hata) : null;
+  // Kullanıcının AI koşusu yoksa "henüz yok" yerine son analizin özeti: kart ilk ziyarette de bir sonuç söyler.
+  const analysis =
+    !last && hasData
+      ? await withScope(user.scope, async (tx) => {
+          const run = await latestRun(tx, user.orgId);
+          if (!run) return null;
+          const k = await one<{ units: number; findings: number }>(
+            tx,
+            sql`select count(distinct unit_id) filter (where certainty = 'kesin')::int as units, count(*)::int as findings
+                from findings where run_id = ${run.id} and not suppressed`,
+          );
+          return { at: run.finishedAt, findings: k?.findings ?? 0, units: k?.units ?? 0 };
+        })
+      : null;
   const panel = layout === "panel";
   const hero = layout === "hero";
 
@@ -49,6 +64,13 @@ export async function AiAuditBanner({ user, hasData, layout = "wide", className 
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", last.status === "tamamlandi" ? "bg-nav-accent" : "bg-nav-muted")} />
         <span className="underline decoration-white/25 underline-offset-[3px] hover:decoration-white">
           {t("Son koşu #{id}", { id: last.id })} · {formatDateTime(last.startedAt)} · {t(st.label)}
+        </span>
+      </Link>
+    ) : analysis ? (
+      <Link href="/denetim" className="inline-flex items-center gap-1.5 text-[12.5px] text-nav-ink hover:text-white">
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-nav-accent" />
+        <span className="underline decoration-white/25 underline-offset-[3px] hover:decoration-white">
+          {t("Son analiz {d}: {n} bulgu, {k} mağazada kesin bulgu", { d: analysis.at ? formatDateTime(analysis.at) : "", n: formatNumber(analysis.findings), k: analysis.units })}
         </span>
       </Link>
     ) : (

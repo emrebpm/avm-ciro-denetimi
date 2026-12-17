@@ -15,7 +15,7 @@ import { param, type SearchParams } from "@/lib/utils";
 import { ACCRUAL_STATUS_LABELS } from "@/domain/labels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
-import { Stat, StatGrid } from "@/components/ui/stat";
+import { SummaryStrip } from "@/components/ui/summary-strip";
 import { Badge } from "@/components/ui/badge";
 import { LinkTabs } from "@/components/ui/tabs";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
@@ -96,19 +96,39 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           ) : null}
         </div>
       ) : null}
-      <StatGrid className="mb-4" cols={kind === "aylik" ? 5 : 4}>
-        <Stat label="Toplam ödenecek kira" explain={<HowCalc topic="ciro_kirasi" />} value={formatTLCompact(totals.payable)} hint={`${totals.contracts} sözleşme · ${list.length} satır${kind === "aylik" && month ? ` · ${formatMonth(month)}` : ""}`} />
-        <Stat
-          label={kind === "aylik" ? "Asgari kiranın üstündeki ciro kirası" : "Faturalanacak fark (işaretli)"}
-          value={formatTLCompact(totals.extra)}
-          hint={kind === "aylik" ? `${overMin} sözleşmede eşik aşıldı${carried > 0 ? ` · yıl sonuna devreden ${formatTLCompact(carried)}` : ""}` : "Yıl sonunda önceki faturalar düşülmüştür"}
-        />
-        <Stat label="Onay bekleyen" value={String(totals.draft)} hint={totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar"} />
-        <Stat label="Onaylı · partide · ERP'de" value={`${totals.approved} · ${totals.inBatch} · ${totals.exported}`} hint={totals.approved ? `${formatTL(totals.approvedSum + totals.approvedPenalty)} partiye alınmayı bekliyor` : "Tahsilat bilgisi ERP'den gelir"} />
-        {kind === "aylik" ? (
-          <Stat label="Geç beyan cezası" value={formatTLCompact(penaltySum)} hint={penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok"} />
-        ) : null}
-      </StatGrid>
+      {/* Onay yetkisi olan için asıl iş onaylanacak tutardır: büyük kartta önce o, dönem özeti altında küçük şeritte. */}
+      {totals.draft > 0 && canApprove ? (
+        <Card className="mb-4 border-brand-200 px-4 py-4 sm:px-6 sm:py-5">
+          <ApproveBox
+            action={approveAccruals}
+            kind={kind}
+            month={kind === "aylik" ? month : null}
+            mallIds={ids.join(",")}
+            scopeLabel={scopeLabel}
+            totals={totals}
+            openCases={openCaseDrafts.map((a) => `${a.brand} ${a.unit_code}, vaka #${a.open_case_id}`)}
+            missing={missing.length}
+          />
+        </Card>
+      ) : null}
+      <SummaryStrip
+        className="mb-4"
+        title={kind === "aylik" ? "Dönem özeti" : "Özet"}
+        meta={scopeLabel}
+        items={[
+          { label: "Toplam ödenecek kira", explain: <HowCalc topic="ciro_kirasi" />, value: formatTLCompact(totals.payable), hint: `${totals.contracts} sözleşme · ${list.length} satır` },
+          {
+            label: kind === "aylik" ? "Asgari kiranın üstündeki ciro kirası" : "Faturalanacak fark (işaretli)",
+            value: formatTLCompact(totals.extra),
+            hint: kind === "aylik" ? [`${overMin} sözleşmede eşik aşıldı`, carried > 0 ? `Yıl sonuna devreden ${formatTLCompact(carried)}` : null] : "Yıl sonunda önceki faturalar düşülmüştür",
+          },
+          { label: "Onay bekleyen", value: String(totals.draft), tone: totals.draft > 0 ? "warn" : undefined, hint: totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar" },
+          { label: "Onaylı · partide · ERP'de", value: `${totals.approved} · ${totals.inBatch} · ${totals.exported}`, hint: totals.approved ? `${formatTL(totals.approvedSum + totals.approvedPenalty)} partiye alınmayı bekliyor` : "Tahsilat bilgisi ERP'den gelir" },
+          ...(kind === "aylik"
+            ? [{ label: "Geç beyan cezası", value: formatTLCompact(penaltySum), hint: penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok" }]
+            : []),
+        ]}
+      />
       {kind === "yil_sonu" ? (
         <Callout className="mb-4" title="Yıl sonu mutabakatı">
           Yıllık mutabakatlı sözleşmede ciro kirası yıllık matrah üzerinden hesaplanır. &quot;Fark&quot; sütunu ödenecek yıllık kiradan yılın asgari kirası (ERP&apos;nin sözleşme faturası keser) ve yıl içinde bu sistemden faturalanan ek kira düşülerek bulunur ve ERP dosyasına aynen yazılır; eksi tutar kiracıya alacaktır.
@@ -123,20 +143,6 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
         <Callout className="mb-4" tone="warn" title={`${missing.length} sözleşmede beyan bekleniyor`}>
           {missing.map((a) => `${a.brand} ${a.unit_code}`).join(", ")}: asgari kira ({formatTL(missing.reduce((s, a) => s + a.min_rent, 0))}) listede; ciro kirası beyan gelince kendiliğinden hesaplanır.
         </Callout>
-      ) : null}
-      {totals.draft > 0 && canApprove ? (
-        <Card className="mb-4 px-5 py-4">
-          <ApproveBox
-            action={approveAccruals}
-            kind={kind}
-            month={kind === "aylik" ? month : null}
-            mallIds={ids.join(",")}
-            scopeLabel={scopeLabel}
-            totals={totals}
-            openCases={openCaseDrafts.map((a) => `${a.brand} ${a.unit_code}, vaka #${a.open_case_id}`)}
-            missing={missing.length}
-          />
-        </Card>
       ) : null}
       {canApprove && (totals.approved > 0 || batches.length) ? (
         <Card className="mb-4">
@@ -188,7 +194,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
             <Table>
               <THead>
                 <tr>
-                  <TH>Mağaza</TH>
+                  <TH className="lg:left-0 lg:z-[3]! lg:shadow-[inset_-1px_-1px_0_var(--color-line-strong)]!">Mağaza</TH>
                   {kind === "aylik" ? null : <TH>Dönem</TH>}
                   <TH numeric>Matrah (ciro)</TH>
                   <TH numeric>Asgari kira</TH>
@@ -204,7 +210,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
               <tbody>
                 {list.map((a) => (
                   <TR key={a.id}>
-                    <TD className="min-w-[210px]">
+                    <TD className="min-w-[210px] lg:sticky lg:left-0 lg:z-[1] lg:bg-surface lg:shadow-[inset_-1px_0_0_var(--color-line-soft)]">
                       <Link href={`/magazalar/${a.unit_id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                         {a.brand}
                       </Link>

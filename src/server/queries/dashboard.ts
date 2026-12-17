@@ -42,6 +42,8 @@ export async function getDashboard(user: AuthUser, mallIds: number[], opts: { or
     // tek satırda toplanır; kira etkisi mağaza-ay başına bir kez sayılır (kural başına değil). Liste sınırsız, ekranda ilk 5 açık.
     const certainQueue = run ? await loadCertainQueue(tx, mallIds, run.id) : [];
 
+    const funnel = run ? await loadMoneyFunnel(tx, mallIds, run) : null;
+
     const distribution = run
       ? await rows<{ level: string; n: number }>(
           tx,
@@ -134,6 +136,7 @@ export async function getDashboard(user: AuthUser, mallIds: number[], opts: { or
         certain: riskAgg?.certain ?? 0,
       },
       distribution,
+      funnel,
       certainQueue,
       pending,
       topRisks,
@@ -209,6 +212,50 @@ export async function loadZMissing(tx: Tx, mallIds: number[], month: string) {
         order by m.name, b.name`,
   );
 }
+
+/**
+ * Kira farkı hunisi (tek para dili): son analizin dönemi boyunca tahmini ek ciro kirası.
+ *  - Şüpheli: risk puanı 30 ve üstü sözleşme-aylarının tahmini kira etkisi (kesin bulgular dahil).
+ *  - Kesin bulgu: bunlardan belgeye dayalı (kesin) bulgusu olanlar.
+ *  - Doğrulanan: vaka kararıyla tahakkuk defterine yazılan denetim farkı (iptal edilen hariç).
+ *  - Faturalanan: doğrulananlardan onaylanan ya da ERP'ye aktarılan.
+ * Aşamalar aynı birimdedir (ek kira, KDV hariç), her aşama bir öncekinin alt kümesidir.
+ */
+export async function loadMoneyFunnel(tx: Tx, mallIds: number[], run: { id: number; fromMonth: string; toMonth: string }) {
+  const risk = await one<{ suspect: number; suspectN: number; suspectLeases: number; certain: number; certainN: number; certainLeases: number }>(
+    tx,
+    sql`select coalesce(sum(est_rent_loss) filter (where probability >= 30), 0)::float8 as suspect,
+               count(*) filter (where probability >= 30)::int as "suspectN",
+               count(distinct lease_id) filter (where probability >= 30)::int as "suspectLeases",
+               coalesce(sum(est_rent_loss) filter (where has_certain), 0)::float8 as certain,
+               count(*) filter (where has_certain)::int as "certainN",
+               count(distinct lease_id) filter (where has_certain)::int as "certainLeases"
+        from risk_scores where run_id = ${run.id} and ${mallIn("mall_id", mallIds)}`,
+  );
+  const acc = await one<{ verified: number; verifiedCases: number; billed: number; billedN: number }>(
+    tx,
+    sql`select coalesce(sum(additional_rent) filter (where status <> 'iptal'), 0)::float8 as verified,
+               count(distinct coalesce(case_id, -id)) filter (where status <> 'iptal')::int as "verifiedCases",
+               coalesce(sum(additional_rent) filter (where status in ('onaylandi', 'aktarildi')), 0)::float8 as billed,
+               count(*) filter (where status in ('onaylandi', 'aktarildi'))::int as "billedN"
+        from accruals where kind = 'denetim_farki' and period_start >= ${run.fromMonth} and ${mallIn("mall_id", mallIds)}`,
+  );
+  return {
+    from: run.fromMonth,
+    to: run.toMonth,
+    suspect: risk?.suspect ?? 0,
+    suspectN: risk?.suspectN ?? 0,
+    suspectLeases: risk?.suspectLeases ?? 0,
+    certain: risk?.certain ?? 0,
+    certainN: risk?.certainN ?? 0,
+    certainLeases: risk?.certainLeases ?? 0,
+    verified: acc?.verified ?? 0,
+    verifiedCases: acc?.verifiedCases ?? 0,
+    billed: acc?.billed ?? 0,
+    billedN: acc?.billedN ?? 0,
+  };
+}
+export type MoneyFunnel = Awaited<ReturnType<typeof loadMoneyFunnel>>;
 
 /**
  * Vakası açılmamış kesin bulgular, sözleşme ve ay başına. Kapsam ve vaka önerisi sözleşmeyle sınırlı (K07): devir ayında

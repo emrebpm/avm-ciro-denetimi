@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth/session";
-import { can, isTenantRole, ROLE_LABELS, type Permission } from "@/lib/auth/rbac";
+import { can, isTenantRole, ROLE_LABELS, type Permission, type Role } from "@/lib/auth/rbac";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
 import { ShellStateProvider } from "@/components/layout/shell-state";
@@ -17,7 +17,7 @@ import { sql } from "drizzle-orm";
 import type { AuthUser } from "@/lib/auth/session";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission; tag?: string };
-type Section = { title?: string; step?: number; hint?: string; items: Item[] };
+type Section = { title?: string; step?: number; hint?: string; collapsed?: boolean; items: Item[] };
 
 /*
  * Menü denetim akışını baştan sona izler: veri girer → risk analizi hangi mağazaya bakılacağını söyler →
@@ -116,6 +116,24 @@ const TENANT_NAV: Section[] = [
   },
 ];
 
+/**
+ * AVM yönetimi için sade menü: karar vereceği altı ekran üstte, denetim akışının bütün ekranları "Tüm modüller" altında
+ * (ilk açılışta katlı). Denetçi, finans ve diğer roller 1–5 adımlı akışı görür.
+ */
+const SIMPLE_MENU: Partial<Record<Role, string[]>> = {
+  avm_yonetimi: ["/panel", "/denetim", "/vakalar", "/ciro-kirasi", "/kiraci-karnesi", "/raporlar"],
+};
+
+function simplify(sections: NavSection[], hrefs: string[]): NavSection[] {
+  const all = sections.flatMap((s) => s.items);
+  const top = hrefs.map((h) => all.find((i) => i.href === h)).filter((i): i is NavSection["items"][number] => Boolean(i));
+  const rest = all.filter((i) => !hrefs.includes(i.href));
+  return [
+    { items: top },
+    ...(rest.length ? [{ title: "Tüm modüller", hint: "Veri toplama, risk analizi, denetim testleri, vaka ve raporlama ekranlarının hepsi", collapsed: true, items: rest }] : []),
+  ];
+}
+
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const tenant = isTenantRole(user.role);
@@ -123,7 +141,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const selected = await getSelectedMallIds(user);
   // Destek satırındaki sayı: denetim ekibinde yanıt bekleyen talep, diğerlerinde okunmamış yanıt ve bilgi isteği.
   const supportBadge = await getSupportBadge(user, selected.ids);
-  const sections: NavSection[] = (tenant ? TENANT_NAV : MALL_NAV)
+  const flow: NavSection[] = (tenant ? TENANT_NAV : MALL_NAV)
     .map((s) => ({
       title: s.title,
       step: s.step,
@@ -131,6 +149,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon, tag }) => ({ href, label, icon, tag, badge: href === "/destek" && supportBadge ? supportBadge : undefined })),
     }))
     .filter((s) => s.items.length);
+  const simple = SIMPLE_MENU[user.role];
+  const sections = simple ? simplify(flow, simple) : flow;
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
   // Yayın sürümü: Railway derlemesindeki commit (destek talebinde hangi sürüm olduğu görülsün).

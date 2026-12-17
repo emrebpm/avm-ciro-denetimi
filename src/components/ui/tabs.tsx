@@ -13,13 +13,13 @@ export function LinkTabs({ items, active }: { items: { key: string; label: strin
           role="tab"
           aria-selected={t.key === active}
           className={cn(
-            "-mb-px flex items-center gap-1.5 border-b-2 px-2 py-2 text-[14px] whitespace-nowrap",
-            t.key === active ? "border-brand-600 font-semibold text-ink" : "border-transparent text-ink-2 hover:border-line-strong",
+            "-mb-px flex items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-[14px] whitespace-nowrap transition-colors duration-100",
+            t.key === active ? "border-brand-500 font-semibold text-ink" : "border-transparent text-ink-3 hover:border-line-strong hover:text-ink",
           )}
         >
           {tx(t.label)}
           {t.count != null ? (
-            <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] leading-[18px] font-medium text-ink">{t.count}</span>
+            <span className={cn("num rounded-[5px] px-1.5 text-[12px] leading-[18px] font-semibold", t.key === active ? "bg-brand-50 text-brand-700" : "bg-hover text-ink-2")}>{t.count}</span>
           ) : null}
         </Link>
       ))}
@@ -30,15 +30,15 @@ export function LinkTabs({ items, active }: { items: { key: string; label: strin
 /** Segment kontrolü (ör. Günlük / Aylık). */
 export function Segmented({ items, active }: { items: { key: string; label: string; href: string }[]; active: string }) {
   return (
-    <div className="inline-flex rounded-[6px] border border-line-strong bg-surface-2">
+    <div className="inline-flex rounded-[8px] border border-line bg-surface-2 p-0.5">
       {items.map((t) => (
         <Link
           key={t.key}
           href={t.href}
           aria-current={t.key === active ? "true" : undefined}
           className={cn(
-            "-m-px rounded-[6px] border px-3 py-[4px] text-[13px]",
-            t.key === active ? "border-line-strong bg-surface font-semibold text-ink" : "border-transparent text-ink-2 hover:text-ink",
+            "rounded-[6px] px-2.5 py-[3px] text-[12.5px] whitespace-nowrap transition-colors duration-100",
+            t.key === active ? "bg-surface font-semibold text-ink shadow-[0_1px_2px_rgba(15,27,51,0.1)]" : "text-ink-3 hover:text-ink",
           )}
         >
           {tx(t.label)}

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
 const styles = {
-  info: "border-brand-200 bg-brand-50 text-ink",
+  info: "border-brand-100 bg-brand-50 text-ink",
   good: "border-good/40 bg-good-bg text-ink",
   warn: "border-warn/40 bg-warn-bg text-ink",
   critical: "border-critical/40 bg-critical-bg text-ink",
@@ -12,7 +12,7 @@ const styles = {
 /** Bildirim kutusu: açık renkli zemin ve çerçeve, başlık ve kısa metin. */
 export function Callout({ tone = "info", title, children, className }: { tone?: keyof typeof styles; title?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div role={tone === "critical" ? "alert" : undefined} className={cn("rounded-[6px] border px-4 py-3 text-[13px]", styles[tone], className)}>
+    <div role={tone === "critical" ? "alert" : undefined} className={cn("rounded-[10px] border px-4 py-3 text-[13px]", styles[tone], className)}>
       {title ? <p className="font-semibold">{tx(title)}</p> : null}
       {children ? <div className="text-ink-2">{children}</div> : null}
     </div>

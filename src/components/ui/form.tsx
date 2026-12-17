@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
 export const controlClass =
-  "h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2 text-[14px] text-ink placeholder:text-ink-4 focus:border-brand-500 focus:shadow-[inset_0_0_0_1px_var(--color-brand-500)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
+  "h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-line-strong bg-surface px-2.5 text-[14px] text-ink shadow-[0_1px_1px_rgba(15,27,51,0.03)] placeholder:text-ink-4 focus:border-brand-500 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-brand-500)_18%,transparent)] focus:outline-none disabled:bg-surface-2 disabled:text-ink-3";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(controlClass, className)} {...props} />;

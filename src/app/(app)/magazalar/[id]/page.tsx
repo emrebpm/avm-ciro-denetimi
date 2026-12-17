@@ -262,7 +262,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
             <Card id="donem-beyanlari">
               <CardHeader title="Dönem beyanları" description="3 aylık ve yıllık beyan, aynı dönemin aylık beyanlarının toplamıyla" />
               <TableWrap>
-                <Table className="[&_td]:px-3 [&_th]:px-3">
+                <Table>
                   <THead>
                     <tr>
                       <TH>Dönem</TH>
@@ -313,7 +313,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
           <Card id="aylik-ozet">
             <CardHeader title="Aylık özet" />
             <TableWrap>
-              <Table className="[&_td]:px-3 [&_th]:px-3">
+              <Table>
                 <THead>
                   <tr>
                     <TH>Ay</TH>

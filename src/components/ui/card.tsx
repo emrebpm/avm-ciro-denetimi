@@ -2,18 +2,18 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { tx } from "./tx-node";
 
-/** Panel: ince çerçeve ve hafif gölgeyle gri zeminden ayrılan beyaz yüzey. */
+/** Kart: buz grisi zeminden saç teli çizgi ve çok hafif gölgeyle ayrılan beyaz yüzey (14 px köşe). */
 export function Card({ className, children, id }: { className?: string; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className={cn("rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>
+    <section id={id} className={cn("card rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>
       {children}
     </section>
   );
 }
 
 /**
- * Panel başlığı: solda lacivert bölüm çizgisiyle başlık, yanında kısa bağlam, eylemler sağda.
- * Beyaz zemin, altında çizgi; içteki tablo başlığı (gri) ile karışmaz.
+ * Kart başlığı: Manrope 18 px başlık, altında ya da yanında kısa bağlam, eylemler sağda.
+ * Süs çizgisi yok; başlığı içerikten ayıran şey punto ve boşluktur. Altındaki ince çizgi tablo ya da listeye geçişi gösterir.
  */
 export function CardHeader({
   title,
@@ -27,16 +27,16 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-t-[calc(var(--radius-card)-1px)] border-b border-line bg-surface px-4 py-2", className)}>
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <h2 className="relative pl-2.5 text-[14.5px] font-semibold text-ink before:absolute before:top-[0.2em] before:bottom-[0.2em] before:left-0 before:w-[3px] before:rounded-[1px] before:bg-brand-600">{tx(title)}</h2>
-        {description ? <span className="text-[12px] text-ink-3">{tx(description)}</span> : null}
+    <div className={cn("flex min-h-[52px] flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line-soft px-4 pt-3.5 pb-3 sm:px-5", className)}>
+      <div className="min-w-0">
+        <h2 className="text-[17px] leading-snug font-semibold text-ink sm:text-[18px]">{tx(title)}</h2>
+        {description ? <div className="mt-0.5 text-[13px] leading-snug text-ink-3">{tx(description)}</div> : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
 
 export function CardBody({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("px-4 py-3", className)}>{children}</div>;
+  return <div className={cn("px-4 py-4 sm:px-5", className)}>{children}</div>;
 }

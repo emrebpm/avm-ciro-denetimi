@@ -13,7 +13,7 @@ const option =
   "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white/15 bg-white/[0.04] px-4 text-left text-[14.5px] font-medium text-white transition-colors hover:border-white/30 hover:bg-white/[0.09] disabled:opacity-60";
 /** Açılış sayfasında demo seçeneği birincil eylemdir: beyaz zemin, lacivert yazı. */
 const optionPrimary =
-  "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white bg-[#fff] px-4 text-left text-[14.5px] font-semibold text-[#181878] transition-colors hover:bg-[#fff]/90 disabled:opacity-60";
+  "group flex h-12 w-full items-center gap-3 rounded-[12px] border border-white bg-[#fff] px-4 text-left text-[14.5px] font-semibold text-[#0f1b33] transition-colors hover:bg-[#fff]/90 disabled:opacity-60";
 const field =
   "h-11 w-full rounded-[10px] border border-white/15 bg-white/[0.05] px-3.5 text-[15px] text-white transition-[border-color,box-shadow] placeholder:text-white/35 hover:border-white/25 focus:border-white/60 focus:ring-[3px] focus:ring-white/10 focus:outline-none focus-visible:outline-none";
 
@@ -103,9 +103,9 @@ export function LoginPanel({
 
   const demoButton = hasDemo ? (
     <button type="button" className={landing ? optionPrimary : option} onClick={() => setStep("demo")}>
-      <MonitorPlay className={cn("size-[18px]", landing ? "text-[#181878]" : "text-white/75")} strokeWidth={1.75} aria-hidden />
+      <MonitorPlay className={cn("size-[18px]", landing ? "text-[#0f1b33]" : "text-white/75")} strokeWidth={1.75} aria-hidden />
       <span className="flex-1">{landing ? t("Canlı demoyu açın") : t("Demo hesabıyla dene")}</span>
-      <ArrowRight className={cn("size-4 transition-transform group-hover:translate-x-0.5", landing ? "text-[#181878]/70" : "text-white/40")} aria-hidden />
+      <ArrowRight className={cn("size-4 transition-transform group-hover:translate-x-0.5", landing ? "text-[#0f1b33]/70" : "text-white/40")} aria-hidden />
     </button>
   ) : null;
   const emailButton = (
@@ -119,7 +119,7 @@ export function LoginPanel({
   return (
     <div
       className={cn(
-        "w-full max-w-[420px] rounded-[22px] border border-white/10 bg-[#14151d]/[0.93] shadow-[0_40px_100px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl",
+        "w-full max-w-[420px] rounded-[22px] border border-white/10 bg-[#0f1b33]/[0.92] shadow-[0_40px_100px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl",
         landing ? "p-6 sm:p-7" : "p-7 sm:p-8",
       )}
     >
@@ -206,7 +206,7 @@ export function LoginPanel({
             {t(shownError.error ?? "")}
           </p>
         ) : null}
-        <button type="submit" disabled={pending} className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#fff] text-[14.5px] font-semibold text-[#181878] transition-colors hover:bg-[#fff]/90 disabled:opacity-60">
+        <button type="submit" disabled={pending} className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#fff] text-[14.5px] font-semibold text-[#0f1b33] transition-colors hover:bg-[#fff]/90 disabled:opacity-60">
           {pending ? t("Giriş yapılıyor…") : t("Giriş yap")}
           {pending ? null : <ArrowRight className="size-4" aria-hidden />}
         </button>

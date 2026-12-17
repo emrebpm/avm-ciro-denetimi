@@ -56,7 +56,7 @@ function Block({ b }: { b: ReportBlock }) {
     case "note":
       return <p className="mb-3 text-[10.5px] italic text-[#5b6170]">{b.text}</p>;
     case "h3":
-      return <h3 className="mt-4 mb-1.5 text-[12.5px] font-semibold text-[#181878]">{b.text}</h3>;
+      return <h3 className="mt-4 mb-1.5 text-[12.5px] font-semibold text-[#0f1b33]">{b.text}</h3>;
     case "bullets":
       return (
         <ul className="mb-3 list-disc space-y-1 pl-5 leading-[1.55]">
@@ -99,7 +99,7 @@ function Block({ b }: { b: ReportBlock }) {
             <thead>
               <tr>
                 {b.columns.map((c, i) => (
-                  <th key={i} className={`border border-[#181878] bg-[#181878] px-1.5 py-1 font-semibold text-white ${c.align === "right" ? "text-right" : "text-left"}`}>
+                  <th key={i} className={`border border-[#0f1b33] bg-[#0f1b33] px-1.5 py-1 font-semibold text-white ${c.align === "right" ? "text-right" : "text-left"}`}>
                     {c.label}
                   </th>
                 ))}
@@ -127,8 +127,8 @@ function Report({ m }: { m: ReportModel }) {
   return (
     <>
       <section className="cover flex min-h-[250mm] flex-col">
-        <div className="border-t-[3px] border-[#181878] pt-3 text-[11px] text-[#5b6170]">BPM Turkey · AVM Ciro Denetimi</div>
-        <h1 className="mt-[50mm] text-[28px] leading-tight font-bold text-[#181878]">{m.title}</h1>
+        <div className="border-t-[3px] border-[#0f1b33] pt-3 text-[11px] text-[#5b6170]">BPM Turkey · AVM Ciro Denetimi</div>
+        <h1 className="mt-[50mm] text-[28px] leading-tight font-bold text-[#0f1b33]">{m.title}</h1>
         <p className="mt-2 text-[15px]">{m.subtitle}</p>
         <table className="mt-10 w-full max-w-[130mm] border-collapse text-[11px]">
           <tbody>
@@ -143,7 +143,7 @@ function Report({ m }: { m: ReportModel }) {
           </tbody>
         </table>
         <div className="mt-10 max-w-[130mm]">
-          <div className="text-[12px] font-semibold text-[#181878]">İçindekiler</div>
+          <div className="text-[12px] font-semibold text-[#0f1b33]">İçindekiler</div>
           <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 text-[11px]">
             {m.sections.map((s) => (
               <li key={s.id}>{s.title}</li>
@@ -157,7 +157,7 @@ function Report({ m }: { m: ReportModel }) {
       </section>
       {m.sections.map((s, i) => (
         <section key={s.id} className={i ? "mt-7" : "mt-0"}>
-          <h2 className="mb-2.5 border-b border-[#c9cdd6] pb-1 text-[16px] font-bold text-[#181878]">
+          <h2 className="mb-2.5 border-b border-[#c9cdd6] pb-1 text-[16px] font-bold text-[#0f1b33]">
             {i + 1}. {s.title}
           </h2>
           {s.blocks.map((b, j) => (

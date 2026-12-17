@@ -179,7 +179,7 @@ function mailHtml(body: string, footer: string) {
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 12px">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
-  return `<!doctype html><html lang="tr"><body style="margin:0;background:#f4f5f8"><div style="max-width:640px;margin:0 auto;background:#ffffff;border-top:4px solid #181878;font:14px/1.55 Arial,Helvetica,sans-serif;color:#1b1c2b;padding:24px 28px">${paras}<p style="margin:20px 0 0;padding-top:12px;border-top:1px solid #c9cdd6;font-size:11px;color:#5b6170">${escapeHtml(footer)}</p></div></body></html>`;
+  return `<!doctype html><html lang="tr"><body style="margin:0;background:#f4f6fa"><div style="max-width:640px;margin:0 auto;background:#ffffff;border-top:4px solid #0f1b33;font:14px/1.55 Arial,Helvetica,sans-serif;color:#172033;padding:24px 28px">${paras}<p style="margin:20px 0 0;padding-top:12px;border-top:1px solid #c9cdd6;font-size:11px;color:#5b6170">${escapeHtml(footer)}</p></div></body></html>`;
 }
 
 /** Onayla ve gönder: kullanıcının gördüğü içerik (SHA-256) değişmediyse ekleri üretir ve gönderir. */

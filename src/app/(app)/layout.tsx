@@ -154,7 +154,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <ShellStateProvider initialSidebar={sidebarMode}>
-    <div className="min-h-screen bg-surface">
+    <div className="min-h-screen bg-canvas">
       <a
         href="#icerik"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-[6px] focus:border focus:border-line focus:bg-surface focus:px-3 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-brand-500 focus:shadow-[var(--shadow-pop)]"
@@ -165,7 +165,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
-        <main id="icerik" tabIndex={-1} className="min-w-0 flex-1 px-4 pt-4 pb-10 outline-none sm:px-6 lg:px-8 lg:pt-5">
+        <main id="icerik" tabIndex={-1} className="min-w-0 flex-1 px-4 pt-5 pb-12 outline-none sm:px-6 sm:pt-6 lg:px-8 lg:pt-7">
           <div className="mx-auto w-full max-w-[1280px]">{children}</div>
         </main>
       </div>

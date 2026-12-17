@@ -204,7 +204,7 @@ export function splitCsvLine(line: string, sep: string): string[] {
   return out.map((x) => x.trim());
 }
 
-const HEADER_KEYS: Record<keyof Omit<BankLine, "kind"> | "kind" | "credit" | "debit", RegExp> = {
+const HEADER_KEYS: Record<keyof Omit<BankLine, "kind"> | "kind" | "credit" | "debit" | "currency", RegExp> = {
   txnDate: /^(islem tarihi|tarih|islem t)/,
   valueDate: /^(valor|valor tarihi|deger tarihi)/,
   description: /^(aciklama|islem aciklamasi|detay)/,
@@ -217,7 +217,23 @@ const HEADER_KEYS: Record<keyof Omit<BankLine, "kind"> | "kind" | "credit" | "de
   transactionRef: /^(islem (no|numarasi|referansi)|referans|dekont no|transaction id)/,
   accountRef: /^(iban|hesap no|hesap numarasi|hesap)$/,
   kind: /^(tur|islem turu|tip)/,
+  currency: /^(para birimi|doviz|doviz cinsi|doviz kodu|doviz turu|currency|ccy|pb)$/,
 };
+
+/** Türk lirası yazımları (ISO TRY, eski TRL/YTL, TL, ₺). Para birimi bilgisi hiç yoksa ekstre TL hesabın kabul edilir. */
+const TRY_CODES = new Set(["try", "tl", "trl", "ytl", "₺", "turk lirasi"]);
+const isTry = (raw: string) => TRY_CODES.has(fold(raw).replace(/\s+/g, " ").trim());
+/** Tutar başlığında döviz belirtisi ("Tutar (EUR)", "USD Tutar"). */
+const FOREIGN_IN_HEADER = /\b(eur|usd|gbp|chf|jpy|sar|aed|rub|euro|dolar|sterlin)\b/;
+
+/**
+ * Döviz hareketleri ciro ve kira hesabına giremez (K04): kurla çevirme, onaylı kur ve kur tarihi gerektirir. TRY dışı ya
+ * da boş para birimi olan dosya satır satır ayıklanmaz, bütünüyle durdurulur; kullanıcı TL hesabın ekstresini yükler.
+ */
+function currencyError(found: Map<string, number>, where: string) {
+  const list = [...found].map(([c, n]) => `${c || "boş"}: ${n} satır`).join(", ");
+  return `${where} TRY dışında ya da boş para birimi var (${list}). Döviz hareketleri ciroyla karşılaştırılamaz; yalnız TL hesabın ekstresini yükleyin.`;
+}
 
 /** Başlıklı CSV. Ayırıcı (; , sekme) kendiliğinden bulunur. */
 export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {}): ParsedStatement {
@@ -230,7 +246,17 @@ export function parseBankCsv(text: string, opts: { valueLagDays?: number } = {})
   const errors: string[] = [];
   if (idx.txnDate < 0 && idx.valueDate < 0) errors.push("Tarih sütunu bulunamadı (İşlem tarihi veya Valör).");
   if (idx.amount < 0 && idx.credit < 0) errors.push("Tutar sütunu bulunamadı (Tutar veya Alacak).");
+  const moneyHeaders = [idx.amount, idx.credit, idx.debit].filter((i) => i >= 0).map((i) => header[i]);
+  if (moneyHeaders.some((h) => FOREIGN_IN_HEADER.test(h) && !/\b(tl|try)\b/.test(h))) errors.push(`Tutar sütunu döviz cinsinden görünüyor (${moneyHeaders.join(", ")}). Yalnız TL hesabın ekstresini yükleyin.`);
   if (errors.length) return { lines: [], errors, errorCount: errors.length };
+  if (idx.currency >= 0) {
+    const foreign = new Map<string, number>();
+    for (const r of rows.slice(1)) {
+      const raw = (splitCsvLine(r, sep)[idx.currency] ?? "").trim();
+      if (!isTry(raw)) foreign.set(raw.toUpperCase(), (foreign.get(raw.toUpperCase()) ?? 0) + 1);
+    }
+    if (foreign.size) return { lines: [], errors: [currencyError(foreign, "Dosyada")], errorCount: 1 };
+  }
   const lines: BankLine[] = [];
   rows.slice(1).forEach((r, i) => {
     const c = splitCsvLine(r, sep);
@@ -293,6 +319,7 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
   const errors: string[] = [];
   const blocks = text.replace(/\r/g, "").split(/\n(?=:\d{2}[A-Z]?:)/);
   let account: string | null = null;
+  const foreign = new Map<string, number>();
   let pending: { value: string; entry: string | null; amount: number; transactionRef: string | null; code: string | null } | null = null;
   const flush = (desc: string) => {
     if (!pending) return;
@@ -312,6 +339,10 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
     if (tag === "25") {
       flush("");
       account = accountRefOf(body.split("\n")[0]);
+    } else if (tag === "60F" || tag === "60M" || tag === "62F" || tag === "62M" || tag === "64") {
+      // Bakiye satırı: D/C + YYMMDD + para birimi + tutar. Hesabın para birimi buradan okunur (K04).
+      const ccy = body.match(/^[CD]\d{6}([A-Z]{3})/)?.[1];
+      if (ccy && !isTry(ccy)) foreign.set(ccy, (foreign.get(ccy) ?? 0) + 1);
     } else if (tag === "61") {
       flush("");
       const m = body.match(/^(\d{6})(\d{4})?(R?[CD])[A-Z]?([\d,]+)([NSF][A-Z0-9]{3})?/);
@@ -332,6 +363,7 @@ export function parseMt940(text: string, opts: { valueLagDays?: number } = {}): 
     } else if (tag === "86") flush(body.replace(/\n/g, " "));
   }
   flush("");
+  if (foreign.size) return { lines: [], errors: [currencyError(foreign, "MT940 bakiye satırlarında (:60F:/:62F:)")], errorCount: 1 };
   if (!lines.length && !errors.length) errors.push("MT940 dosyasında hareket (:61:) bulunamadı.");
   return { lines, errors: errors.slice(0, 20), errorCount: errors.length };
 }

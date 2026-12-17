@@ -6,6 +6,7 @@ import { withScope, type Tx } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { parseBankFile, statementSummary } from "@/domain/reconciliation/bank";
 import { deviceKey } from "@/domain/import/evidence";
+import { decodeTurkishText, TextEncodingError } from "@/lib/text-decode";
 import { audit } from "@/server/audit";
 import type { AnyDb } from "./analysis";
 import { loadFieldContext } from "./field";
@@ -13,10 +14,14 @@ import { loadFieldContext } from "./field";
 /** Kullanıcıya gösterilecek ekstre hatası (dosya okunamadı, sözleşme bulunamadı vb.). */
 export class BankImportError extends Error {}
 
-/** Bankaların bir kısmı Windows-1254 (Türkçe) kodlamasıyla verir: bozuk karakter varsa latin1 olarak okunur. */
+/** Ekstre metni: UTF-8, UTF-16 ya da Windows-1254 (K10). Kodlama tanınamazsa kullanıcıya gösterilecek hata. */
 export function decodeStatement(buf: Buffer): string {
-  const utf8 = buf.toString("utf8");
-  return utf8.includes("\uFFFD") ? buf.toString("latin1") : utf8;
+  try {
+    return decodeTurkishText(buf);
+  } catch (e) {
+    if (e instanceof TextEncodingError) throw new BankImportError(e.message);
+    throw e;
+  }
 }
 
 export const BANK_FILE_RE = /\.(csv|txt|sta|mt940|940)$/i;
@@ -103,33 +108,70 @@ const up = deviceKey;
 
 /**
  * Ekstrenin hangi mağazaya ait olduğunu bulur: önce POS hareketlerindeki terminal numarası (kayıtlı banka POS'u),
- * sonra üye iş yeri VKN'si (o dönemde tek sözleşmesi olan kiracı), en son dosya adındaki birim kodu ("L-112 Kasım.sta").
+ * sonra üye iş yeri VKN'si (o dönemde sözleşmesi olan kiracı), en son dosya adındaki birim kodu ("L-112 Kasım.sta").
+ *
+ * Seçim dosyanın tamamında doğrulanır (K05): tanınan terminaller ya da kiracı VKN'leri birden çok mağazayı gösteriyorsa,
+ * kayıtlı terminallerin yanında kayıtsız terminal varsa ya da bir VKN seçilen mağazanın kiracısına ait değilse dosya
+ * otomatik atanmaz; kullanıcı mağazayı seçer ya da ekstreyi böler. Kiracı olmayan VKN engel değildir: ciro başka şirkete
+ * akıyor bulgusu (foreignTaxNo) o satırlardan çıkar.
  */
 export async function detectStatementUnit(tx: Tx, mallIds: number[], content: string, fileName: string): Promise<UnitMatch | null> {
   const parsed = parseBankFile(content, { valueLagDays: 1 });
   const dates = parsed.lines.map((l) => l.txnDate).sort();
   const terminals = [...new Set(parsed.lines.map((l) => l.terminalId).filter((x): x is string => !!x).map(up))];
+  const taxNos = [...new Set(parsed.lines.map((l) => l.merchantTaxNo).filter((x): x is string => !!x))];
+  const mallUnits = await tx.select({ id: units.id, code: units.code }).from(units).where(inArray(units.mallId, mallIds));
+  const codeOf = (ids: Iterable<number>) => [...ids].map((id) => mallUnits.find((u) => u.id === id)?.code ?? `#${id}`).sort().join(", ");
+
+  const termOwner = new Map<string, Set<number>>();
   if (terminals.length) {
     const list = await tx.select({ unitId: devices.unitId, terminalId: devices.terminalId }).from(devices).where(and(eq(devices.kind, "banka_pos"), inArray(devices.mallId, mallIds)));
-    const hits = new Set(list.filter((d) => d.terminalId && terminals.includes(up(d.terminalId))).map((d) => d.unitId));
-    if (hits.size === 1) return { unitId: [...hits][0], how: "terminal" };
+    for (const d of list) {
+      const k = d.terminalId ? up(d.terminalId) : "";
+      if (!terminals.includes(k)) continue;
+      termOwner.set(k, (termOwner.get(k) ?? new Set()).add(d.unitId));
+    }
   }
-  const taxNos = [...new Set(parsed.lines.map((l) => l.merchantTaxNo).filter((x): x is string => !!x))];
+  const byTerminal = new Set([...termOwner.values()].flatMap((x) => [...x]));
+  if (byTerminal.size > 1) throw new BankImportError(`Dosyadaki POS terminalleri birden çok mağazaya kayıtlı (${codeOf(byTerminal)}). Ekstreyi mağazalara bölün ya da mağazayı seçerek yükleyin.`);
+  const unknownTerminals = terminals.filter((t) => !termOwner.has(t));
+  if (byTerminal.size === 1 && unknownTerminals.length) {
+    throw new BankImportError(
+      `Dosyada ${codeOf(byTerminal)} mağazasının terminalleri yanında kayıtlı olmayan terminaller de var (${unknownTerminals.slice(0, 5).join(", ")}). Tüm satırların aynı mağazaya ait olduğu doğrulanamadı: mağazayı seçerek yükleyin ya da terminalleri kaydedin.`,
+    );
+  }
+
+  const vknUnits = new Map<string, Set<number>>();
   if (taxNos.length && dates.length) {
-    const hits = await tx
-      .selectDistinct({ unitId: leases.unitId })
+    const rows = await tx
+      .selectDistinct({ taxNo: tenants.taxNo, unitId: leases.unitId })
       .from(leases)
       .innerJoin(tenants, eq(tenants.id, leases.tenantId))
       .where(and(inArray(tenants.taxNo, taxNos), inArray(leases.mallId, mallIds), sql`${leases.startDate} <= ${dates[dates.length - 1]} and ${leases.endDate} >= ${dates[0]}`));
-    if (hits.length === 1) return { unitId: hits[0].unitId, how: "vkn" };
+    for (const r of rows) if (r.taxNo) vknUnits.set(r.taxNo, (vknUnits.get(r.taxNo) ?? new Set()).add(r.unitId));
   }
-  const tokens = [...new Set(fileName.replace(BANK_FILE_RE, "").split(/[\s_.,()+]+/).map(up).filter((t) => t.length >= 2))];
-  if (tokens.length) {
-    const list = await tx.select({ id: units.id, code: units.code }).from(units).where(inArray(units.mallId, mallIds));
-    const hits = list.filter((u) => tokens.includes(up(u.code)));
-    if (hits.length === 1) return { unitId: hits[0].id, how: "dosya_adi" };
+  // Tanınan her VKN'nin mağaza kümesinin kesişimi: zincir kiracının birden çok mağazası olabilir.
+  const vknSets = [...vknUnits.values()];
+  const byVkn: Set<number> | null = vknSets.length ? vknSets.reduce((acc, set) => new Set([...acc].filter((u) => set.has(u)))) : null;
+  if (byVkn && !byVkn.size) throw new BankImportError(`Dosyadaki üye iş yeri VKN'leri farklı mağazaların kiracılarına ait (${codeOf(new Set([...vknUnits.values()].flatMap((x) => [...x])))}). Ekstreyi mağazalara bölün ya da mağazayı seçerek yükleyin.`);
+
+  const fromName = () => {
+    const tokens = [...new Set(fileName.replace(BANK_FILE_RE, "").split(/[\s_.,()+]+/).map(up).filter((t) => t.length >= 2))];
+    const hits = mallUnits.filter((u) => tokens.includes(up(u.code)));
+    return hits.length === 1 ? hits[0].id : null;
+  };
+  let match: UnitMatch | null = null;
+  if (byTerminal.size === 1) match = { unitId: [...byTerminal][0], how: "terminal" };
+  else if (byVkn?.size === 1) match = { unitId: [...byVkn][0], how: "vkn" };
+  else {
+    const named = fromName();
+    if (named && (!byVkn || byVkn.has(named))) match = { unitId: named, how: "dosya_adi" };
   }
-  return null;
+  if (!match) return null;
+  if (byVkn && !byVkn.has(match.unitId)) {
+    throw new BankImportError(`Terminaller ${codeOf([match.unitId])} mağazasını gösteriyor ama dosyadaki VKN'ler başka mağazanın kiracısına ait (${codeOf(byVkn)}). Mağazayı seçerek yükleyin.`);
+  }
+  return match;
 }
 
 export type BankFileResult = {

@@ -45,7 +45,7 @@ export async function getWeeklyDigest(user: AuthUser, today = todayIstanbul()): 
         tx,
         sql`select count(distinct f.unit_id)::int as n from findings f
             where f.run_id = ${run.id} and f.certainty = 'kesin' and not f.suppressed and ${mallIn("f.mall_id", mallIds)}
-              and not exists (select 1 from cases c where c.unit_id = f.unit_id and f.month between c.month and coalesce(c.month_to, c.month))`,
+              and not exists (select 1 from cases c where c.lease_id = f.lease_id and f.month between c.month and coalesce(c.month_to, c.month))`,
       );
       if (certain?.n) items.push({ key: "kesin", count: certain.n, title: "{n} mağazada vakası açılmamış kesin bulgu", detail: "Beyan ile belge ya da sözleşme arasında kesin fark", href: "/denetim", tone: "kritik" });
     }

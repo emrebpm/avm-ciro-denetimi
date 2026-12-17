@@ -6,6 +6,7 @@ import { withScope } from "@/db/scoped";
 import type { AuthUser } from "@/lib/auth/session";
 import { csvMatrix, deviceKey as key, EVIDENCE_SHEETS, identifyByHeader, identifyEvidenceSheet, type EvidenceSheetId, type ParsedEvidence } from "@/domain/import/evidence";
 import { norm, type Cell, type ImportIssue } from "@/domain/import/sheets";
+import { decodeTurkishText } from "@/lib/text-decode";
 import { audit } from "@/server/audit";
 import { insertPosEod, insertZReport, type IngestContext } from "./ingest";
 import { unwrap } from "./import";
@@ -30,11 +31,8 @@ class DryRun extends Error {
   }
 }
 
-/** Türkçe karakterli CSV'ler Windows-1254 gelebilir: bozuk karakter varsa latin1 olarak okunur. */
-const decode = (buf: Buffer) => {
-  const utf8 = buf.toString("utf8");
-  return utf8.includes("\uFFFD") ? buf.toString("latin1") : utf8;
-};
+/** Türkçe karakterli CSV'ler UTF-8, UTF-16 ya da Windows-1254 gelebilir (K10, src/lib/text-decode.ts). */
+const decode = decodeTurkishText;
 
 /** .xlsx ya da .csv dosyasını sayfa kimliği → hücre matrisi biçiminde okur. Sayfa adı tanınmazsa başlık satırına bakılır. */
 export async function readEvidenceFile(buf: Buffer, fileName: string): Promise<{ input: Partial<Record<EvidenceSheetId, Cell[][]>>; unknown: string[] }> {

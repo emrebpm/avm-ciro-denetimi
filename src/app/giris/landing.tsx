@@ -34,6 +34,7 @@ import { BPM } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { LangSwitch } from "./lang-switch";
 import { LoginDialog } from "./login-dialog";
+import { FaqAnchors } from "./faq-anchors";
 import { DemoStart } from "./demo-start";
 
 /**
@@ -133,7 +134,7 @@ export async function Landing({
   const ledger: { k: string; v: string; x: string; tone?: "bad" | "ok" }[] = [
     { k: t("Kiracı beyanı"), v: "8.940.000 ₺", x: t("portal") },
     { k: t("Z raporu toplamı"), v: "10.912.400 ₺", x: t("31 / 31 gün") },
-    { k: t("Banka POS gün sonu"), v: "10.874.150 ₺", x: t("31 gün") },
+    { k: t("Banka tahsilatı"), v: "10.874.150 ₺", x: t("POS + yatırılan nakit") },
     { k: t("Beklenen aralık"), v: t("10,1–11,3 mn ₺"), x: t("regresyon"), tone: "ok" },
     { k: t("Fark (belgeli)"), v: "−1.972.400 ₺", x: t("kesin bulgu"), tone: "bad" },
     { k: t("Ciro kirası oranı"), v: "%8", x: t("sözleşme") },
@@ -411,7 +412,7 @@ export async function Landing({
                     </div>
                   </div>
                   <h3 className={cardTitle}>{t("Kesin bulgu ve kira etkisi")}</h3>
-                  <p className={cardText}>{t("İki belge aynı tutarı gösterir, beyan altta kalırsa fark kesin bulgudur; %8 ciro kirasıyla 157.792 ₺ kira etkisi hesaplanır.")}</p>
+                  <p className={cardText}>{t("Z raporu ile banka tahsilatı birbirini destekler: aradaki 38.250 ₺ (%0,4) %1 toleransın içindedir. Fark Z toplamından hesaplanır (10.912.400 − 8.940.000 = 1.972.400 ₺) ve kesin bulgudur; %8 ciro kirasıyla kira etkisi 157.792 ₺.")}</p>
                 </div>
                 <div className={cn(card, "p-6 sm:px-[30px] sm:pt-[26px] sm:pb-[30px]")}>
                   <svg viewBox="0 0 390 168" className="-mx-1.5 -mt-1 block h-[168px] w-[calc(100%+12px)]" role="img" aria-label={t("Örnek grafik: beyan, beklenen aralığın altında")}>
@@ -768,9 +769,10 @@ export async function Landing({
                 </a>
               </p>
             </div>
+            <FaqAnchors />
             <div className="mt-10 divide-y divide-white/[0.07] border-y border-white/[0.07]">
-              {faq.map((f) => (
-                <details key={f.q} className="group">
+              {faq.map((f, i) => (
+                <details key={f.q} id={`sss-${i + 1}`} className="group scroll-mt-24">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-[18px] text-[15.5px] font-medium text-[#e6ebf2] [&::-webkit-details-marker]:hidden">
                     {f.q}
                     <ChevronDown className="size-4 shrink-0 text-[#6c7689] transition-transform group-open:rotate-180" aria-hidden />
@@ -877,9 +879,9 @@ export async function Landing({
             <div className="col-span-2 lg:col-span-1">
               <p className="mb-[18px] font-semibold text-[#e6ebf2]">{t("Sık sorulanlar")}</p>
               <ul className="space-y-3 text-[#8792a5]">
-                {faq.map((f) => (
+                {faq.map((f, i) => (
                   <li key={f.q}>
-                    <a href="#sss" className="hover:text-white">
+                    <a href={`#sss-${i + 1}`} className="hover:text-white">
                       {f.q}
                     </a>
                   </li>

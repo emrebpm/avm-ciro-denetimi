@@ -73,7 +73,7 @@ export async function getAuditDesk(user: AuthUser, mallIds: number[], f: DeskFil
                  count(*) filter (where probability >= 30 and probability < 60)::int as orta,
                  count(*) filter (where in_random_sample)::int as sample,
                  coalesce(sum(est_rent_loss) filter (where probability >= 30),0)::float8 as loss,
-                 count(*) filter (where exists (select 1 from cases c where c.unit_id = r.unit_id and r.month between c.month and coalesce(c.month_to, c.month)))::int as with_case
+                 count(*) filter (where exists (select 1 from cases c where c.lease_id = r.lease_id and r.month between c.month and coalesce(c.month_to, c.month)))::int as with_case
           from risk_scores r where run_id = ${run.id} and month = ${month} and ${mallIn("mall_id", mallIds)}`,
     );
 

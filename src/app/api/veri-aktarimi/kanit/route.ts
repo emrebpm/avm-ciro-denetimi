@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { parseEvidenceWorkbook } from "@/domain/import/evidence";
+import { TextEncodingError } from "@/lib/text-decode";
 import { readEvidenceFile, runEvidenceImport } from "@/server/services/evidence-import";
 
 export const maxDuration = 300;
@@ -30,8 +31,8 @@ export async function POST(req: Request) {
   let read;
   try {
     read = await readEvidenceFile(Buffer.from(await file.arrayBuffer()), file.name);
-  } catch {
-    return json({ error: "Dosya okunamadı. Şablonu kullandığınızdan emin olun." }, 400);
+  } catch (e) {
+    return json({ error: e instanceof TextEncodingError ? e.message : "Dosya okunamadı. Şablonu kullandığınızdan emin olun." }, 400);
   }
   if (!Object.keys(read.input).length) {
     return json({ error: `Z raporu ya da POS gün sonu sayfası bulunamadı. Sayfa adları ve başlıklar şablondaki gibi olmalı${read.unknown.length ? ` (dosyada: ${read.unknown.join(", ")})` : ""}.` }, 400);

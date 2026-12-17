@@ -7,7 +7,7 @@ import { tx } from "./tx-node";
 export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 2 | 3 | 4 | 5; className?: string }) {
   const grid = { 2: "grid-cols-2", 3: "grid-cols-2 md:grid-cols-3", 4: "grid-cols-2 xl:grid-cols-4", 5: "grid-cols-2 md:grid-cols-3 xl:grid-cols-5" }[cols];
   return (
-    <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface", className)}>
+    <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>
       <div className={cn("-mt-px -ml-px grid", grid)}>{children}</div>
     </div>
   );
@@ -44,7 +44,7 @@ export function Stat({
         {tx(label)}
         {explain}
       </p>
-      <p className={cn("num mt-0.5 text-[20px] leading-tight font-semibold", tone === "alarm" ? "text-critical" : tone === "warn" ? "text-warn" : "text-ink")}>{value}</p>
+      <p className={cn("num mt-0.5 text-[22px] leading-tight font-semibold", tone === "alarm" ? "text-critical" : tone === "warn" ? "text-warn" : "text-ink")}>{value}</p>
       {hasDelta || deltaLabel || hint ? (
         <p className="mt-0.5 text-[12px] leading-snug text-ink-3">
           {hasDelta ? (

@@ -42,6 +42,8 @@
   /* Düğme ve satır üzerine gelme zemini, seçili satır; tablo zebra satırı ve iç sütun çizgisi. */
   --color-hover: #eceef5;
   --color-hover-soft: #f3f4f9;
+  /* Tablo başlık satırı: sayfa zemininden bir ton koyu, lacivert eğilimli gri. */
+  --color-thead: #eceef5;
   --color-zebra: #fafbfc;
   --color-line-soft: #eceef3;
 
@@ -61,7 +63,8 @@
 
   --radius-card: 6px;
   --radius-control: 6px;
-  --shadow-card: none;
+  /* Panel ve kartlar gri zeminden hafifçe ayrılır (Fluent "shadow2" düzeyi). */
+  --shadow-card: 0 1px 2px rgba(16, 24, 64, 0.06);
   --shadow-pop: 0 0 0 1px #d1d9e0, 0 8px 24px rgba(66, 74, 83, 0.12);
 
   --animate-rise: rise 0.12s ease-out backwards;
@@ -127,6 +130,7 @@
   --color-action-hover: #4a4ac4;
   --color-hover: #262c36;
   --color-hover-soft: #151b23;
+  --color-thead: #161c25;
   --color-zebra: #11161d;
   --color-line-soft: #1c2129;
 
@@ -289,6 +293,64 @@ select {
   background: #d6d6f0;
 }
 
+/*
+ * Tıklanabilir öğeler belli olsun: düğme, açılır satır, seçim kutusu ve etiketi el imleci alır
+ * (Tailwind 4 düğmelerde varsayılan imleci bırakır). Katmanda olduğu için cursor-* yardımcıları yine geçerlidir.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"]):not(:disabled),
+  label:has(> input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
+
+  /*
+   * İçerikteki metin bağlantıları (lacivert yazı) ince alt çizgiyle durur, üzerine gelince koyulaşır: başlık ya da
+   * vurgulu metinle karışmaz. Tablo, menü, sekme ve düğmeler hariç (orada renk ve yerleşim yeterli).
+   */
+  a:where(.text-brand-500, .text-brand-600, .text-brand-700):not(.btn, [role="tab"]):not(:where(table, nav, aside, header) *) {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+  }
+  a:where(.text-brand-500, .text-brand-600, .text-brand-700):not(.btn, [role="tab"]):not(:where(table, nav, aside, header) *):hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/*
+ * Aç/kapa satırı (details > summary.disclosure): solda dönen ok, açılınca aşağı bakar.
+ * Tarayıcının küçük üçgeni yerine; "Tümünü göster", "Ham kayıt" gibi satırların tıklanabildiği belli olur.
+ */
+.disclosure {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.disclosure::-webkit-details-marker {
+  display: none;
+}
+.disclosure::before {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-right: 0.375rem;
+  vertical-align: -2px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5 10.5 8 6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5 10.5 8 6 12.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.12s ease-out;
+}
+details[open] > .disclosure::before {
+  transform: rotate(90deg);
+}
+
 /* Izgara ve esnek kutu çocukları içeriklerinden geniş olabilir; tablolar kendi kaydırma alanında kalır. */
 .grid > *,
 main {
@@ -447,6 +509,6 @@ th[aria-sort="descending"]::after {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--color-surface-2);
+  background: var(--color-thead);
   box-shadow: inset 0 -1px 0 var(--color-line-strong);
 }

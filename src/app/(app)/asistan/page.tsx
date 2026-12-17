@@ -141,7 +141,7 @@ async function Result({ q, user, mallIds }: { q: string; user: Awaited<ReturnTyp
         )}
       </Card>
       <details className="rounded-[6px] border border-line bg-surface">
-        <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-medium text-ink-2 select-none hover:bg-hover-soft">{t("Soruyu nasıl yorumladım?")}</summary>
+        <summary className="disclosure px-4 py-2.5 text-[13px] font-medium text-ink-2 hover:bg-hover-soft">{t("Soruyu nasıl yorumladım?")}</summary>
         <ul className="list-disc space-y-0.5 border-t border-line px-8 py-3 text-[13px] text-ink-2">
           {describePlan(plan, answer.range).map((l) => (
             <li key={l}>{l}</li>
@@ -202,7 +202,7 @@ function ResultTable({ plan, answer, fmt }: { plan: QueryPlan; answer: Answer; f
               {!monthly ? <TD className="num text-ink-3">{i + 1}</TD> : null}
               <TD>
                 {plan.grain === "kiraci" ? (
-                  <Link href={`/magazalar/${r.key.split("-")[0]}`} className="font-medium text-ink hover:underline">
+                  <Link href={`/magazalar/${r.key.split("-")[0]}`} className="font-medium text-brand-500 hover:underline">
                     {r.label}
                   </Link>
                 ) : monthly ? (

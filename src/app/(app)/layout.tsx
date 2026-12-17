@@ -12,7 +12,7 @@ import { getSupportBadge } from "@/server/queries/support";
 import { Tx } from "@/components/ui/tx";
 import { formatDate, toIstanbulDateString } from "@/lib/format";
 
-type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
+type Item = { href: string; label: string; icon: NavIcon; perm: Permission; tag?: string };
 type Section = { title?: string; step?: number; hint?: string; items: Item[] };
 
 /*
@@ -24,7 +24,7 @@ const MALL_NAV: Section[] = [
   {
     items: [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
-      { href: "/sihirbaz", label: "Denetim sihirbazı", icon: "Workflow", perm: "sihirbaz.kullan" },
+      { href: "/sihirbaz", label: "Denetim sihirbazı", icon: "Bot", perm: "sihirbaz.kullan", tag: "AI" },
       // Akışın dışında: denetim ekibiyle yazışma, sistem sorunu ve öneri (denetçi için gelen kutusu).
       { href: "/destek", label: "Destek", icon: "LifeBuoy", perm: "destek.kullan" },
     ],
@@ -124,7 +124,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       title: s.title,
       step: s.step,
       hint: s.hint,
-      items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon, badge: href === "/destek" && supportBadge ? supportBadge : undefined })),
+      items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon, tag }) => ({ href, label, icon, tag, badge: href === "/destek" && supportBadge ? supportBadge : undefined })),
     }))
     .filter((s) => s.items.length);
 

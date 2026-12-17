@@ -11,7 +11,9 @@ import { WIZARD_EXAMPLES } from "@/domain/wizard/qa";
 import { formatMonth } from "@/lib/format";
 import { cn, param, toId, type SearchParams } from "@/lib/utils";
 import { getT } from "@/lib/i18n/server";
+import { ArrowLeft, ArrowRight, Bot } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { LinkButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/callout";
@@ -163,11 +165,21 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
               );
             })}
           </ol>
-          <Link href="/sihirbaz/otomatik" className="mt-2 hidden rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2 text-[12.5px] font-medium text-brand-500 hover:bg-hover lg:block">
-            {t("AI ile yap")} →<span className="block font-normal text-ink-3">{t("Tüm adımları sırayla otomatik çalıştır")}</span>
+          <Link
+            href="/sihirbaz/otomatik"
+            className="group mt-2 hidden items-start gap-2.5 rounded-[var(--radius-card)] border border-brand-200 bg-surface px-3 py-2.5 text-[12.5px] shadow-[0_1px_2px_rgba(24,24,120,0.08)] hover:border-brand-500 hover:bg-brand-50 lg:flex"
+          >
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[4px] bg-action text-white">
+              <Bot className="size-4" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-brand-600">{t("AI ile yap")}</span>
+              <span className="block text-ink-3">{t("Tüm adımları sırayla otomatik çalıştır")}</span>
+            </span>
+            <ArrowRight className="mt-1.5 size-4 shrink-0 text-brand-600 transition-transform group-hover:translate-x-0.5" aria-hidden />
           </Link>
           <details className="mt-3 hidden rounded-[var(--radius-card)] border border-line bg-surface text-[12.5px] lg:block">
-            <summary className="cursor-pointer px-3 py-2 font-medium text-ink-2">{t("Bu görünümde sihirbaz neler yapar")}</summary>
+            <summary className="disclosure px-3 py-2 font-medium text-ink-2 hover:text-ink">{t("Bu görünümde sihirbaz neler yapar")}</summary>
             <ul className="list-disc space-y-1 px-3 pb-3 pl-7 text-ink-2">
               {persona.capabilities.map((c) => (
                 <li key={c}>{t(c)}</li>
@@ -184,16 +196,17 @@ export default async function WizardPage({ searchParams }: { searchParams: Searc
               <h2 className="text-[17px] font-semibold text-ink">{t(WIZARD_STEPS[step].title)}</h2>
               <p className="text-[12.5px] text-ink-3">{t(WIZARD_STEPS[step].short)}</p>
             </div>
-            <div className="flex items-center gap-3 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2">
               {prev ? (
-                <Link href={stepHref(prev, keep(prev))} className="font-medium text-brand-500 hover:underline">
-                  ← {t(WIZARD_STEPS[prev].title)}
-                </Link>
+                <LinkButton href={stepHref(prev, keep(prev))} title={t("Önceki adım")}>
+                  <ArrowLeft aria-hidden />
+                  {t(WIZARD_STEPS[prev].title)}
+                </LinkButton>
               ) : null}
               {next ? (
-                <Link href={stepHref(next, keep(next))} className="font-medium text-brand-500 hover:underline">
-                  {t(WIZARD_STEPS[next].title)} →
-                </Link>
+                <LinkButton href={stepHref(next, keep(next))} variant="primary" arrow title={t("Sonraki adım")}>
+                  {t(WIZARD_STEPS[next].title)}
+                </LinkButton>
               ) : null}
             </div>
           </div>

@@ -26,14 +26,14 @@ export function Table({ className, ...props }: ComponentProps<"table">) {
 }
 
 export function THead({ className, ...props }: ComponentProps<"thead">) {
-  return <thead className={cn("bg-surface-2 text-left", className)} {...props} />;
+  return <thead className={cn("bg-thead text-left", className)} {...props} />;
 }
 
 export function TH({ className, numeric, children, ...props }: ComponentProps<"th"> & { numeric?: boolean }) {
   return (
     <th
       scope="col"
-      className={cn("h-[var(--head-h)] border-b border-line-strong px-3 text-[12px] font-semibold whitespace-nowrap text-ink-2 first:pl-4 last:pr-4 [&+th]:border-l [&+th]:border-l-line", numeric && "text-right", className)}
+      className={cn("h-[var(--head-h)] border-b border-line-strong px-3 text-[12px] font-semibold whitespace-nowrap text-ink first:pl-4 last:pr-4 [&+th]:border-l [&+th]:border-l-line", numeric && "text-right", className)}
       {...props}
     >
       {tx(children)}

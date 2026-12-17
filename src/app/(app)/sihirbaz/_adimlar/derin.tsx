@@ -17,6 +17,7 @@ import { Callout, EmptyState } from "@/components/ui/callout";
 import { HeaderLinks } from "@/components/ui/page-header";
 import { GradeBadge } from "@/components/domain/scorecard";
 import { PendingButton } from "@/components/wizard/pending-button";
+import { LinkButton } from "@/components/ui/button";
 import { DownloadLink, DraftButton, stepHref, tl } from "./ortak";
 
 /** Mağaza seçici (GET formu): önce işaretli mağazalar. */
@@ -174,7 +175,7 @@ export async function DerinStep({ user, f, leaseId, canDraft }: { user: AuthUser
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
 
         <Card>
-          <CardHeader title="Ciro köprüsü" description="Beyan → Z raporu → yeniden hesap" actions={<Link href={`/mutabakat/${s.unitId}`} className="text-[13px] font-medium text-brand-500 hover:underline">{t("Mutabakat")}</Link>} />
+          <CardHeader title="Ciro köprüsü" description="Beyan → Z raporu → yeniden hesap" actions={<LinkButton href={`/mutabakat/${s.unitId}`} size="sm" arrow>{t("Mutabakat")}</LinkButton>} />
           {d.bridge && d.bridge.months.length ? (
             <>
               <TableWrap label="Ciro köprüsü">

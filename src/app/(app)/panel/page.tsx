@@ -20,6 +20,7 @@ import { getRecentCaseActivity } from "@/server/queries/cases";
 import { CASE_EVENT_LABELS } from "@/domain/labels";
 import { getDataState } from "@/server/queries/setup-state";
 import { GettingStarted } from "@/components/domain/getting-started";
+import { AiAuditBanner } from "@/components/domain/ai-audit-banner";
 import { HowCalc } from "@/components/ui/how-calc";
 import { Segmented } from "@/components/ui/tabs";
 import { RULE_CATALOG } from "@/domain/rules/catalog";
@@ -47,6 +48,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
     return (
       <>
         <PageHeader title="Genel bakış" description="Veriler yüklendikçe göstergeler, risk puanları ve beyan takibi burada dolar." />
+        {can(user.role, "sihirbaz.kullan") ? <AiAuditBanner user={user} hasData={false} /> : null}
         <div className="max-w-3xl">
           <GettingStarted state={state} canImport={can(user.role, "sozlesme.yonet")} canUsers={can(user.role, "kullanici.yonet")} />
         </div>
@@ -101,6 +103,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
           </>
         }
       />
+
+      {can(user.role, "sihirbaz.kullan") ? <AiAuditBanner user={user} hasData /> : null}
 
       <StatGrid>
         <Stat
@@ -262,7 +266,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
               <CertainGroups groups={groups.slice(0, 5)} canOpen={can(user.role, "vaka.yonet")} />
               {groups.length > 5 ? (
                 <details className="group border-t border-line">
-                  <summary className="cursor-pointer list-none px-4 py-2.5 text-[12.5px] font-medium text-brand-600 hover:bg-surface-2 sm:px-5">
+                  <summary className="disclosure px-4 py-2.5 text-[12.5px] font-medium text-brand-600 hover:bg-brand-50 sm:px-5">
                     <span className="group-open:hidden">Tümünü göster ({groups.length - 5} mağaza daha)</span>
                     <span className="hidden group-open:inline">Kısalt</span>
                   </summary>
@@ -331,7 +335,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                       {d.topRisks.map((r) => (
                         <TR key={r.unit_id}>
                           <TD className="max-w-[260px]">
-                            <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                            <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                               {r.brand}
                             </Link>
                             <p className="truncate text-[12px] text-ink-3" title={`${r.mall} · ${r.unit_code} · ${r.category}`}>

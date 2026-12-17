@@ -31,7 +31,7 @@ export async function CaseSupportCard({ user, caseId }: { user: AuthUser; caseId
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-[13px] last:border-b-0">
               {(manage || r.origin === "kullanici") && isUnread(r, manage ? "destek" : "taraf") ? <UnreadDot /> : null}
               <TicketCode id={r.id} className="text-ink-3" />
-              <Link href={`/destek/${r.id}`} className="min-w-0 flex-1 truncate font-medium text-ink hover:underline" title={r.subject}>
+              <Link href={`/destek/${r.id}`} className="min-w-0 flex-1 truncate font-medium text-brand-500 hover:underline" title={r.subject}>
                 {r.subject}
               </Link>
               <SupportStatusBadge status={r.status} />

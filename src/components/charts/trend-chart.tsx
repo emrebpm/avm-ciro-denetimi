@@ -24,6 +24,20 @@ export function TrendChart({
 }) {
   const fmt = (v: number) => (valueFormat === "tl" ? formatTL(v) : valueFormat === "pct" ? `%${v.toFixed(1).replace(".", ",")}` : formatCompact(v));
   const main = series[0];
+  // Ana serinin son değeri çizginin ucunda yazar (kurumsal raporlardaki gibi tek seçici etiket; her noktaya sayı yazılmaz).
+  let lastIdx = -1;
+  if (main) for (let i = data.length - 1; i >= 0; i--) if (data[i][main.key] != null) { lastIdx = i; break; }
+  const endMark = (p: { index?: number; cx?: number; cy?: number }) =>
+    p.index === lastIdx && p.cx != null && p.cy != null ? (
+      <g key={`son-${p.index}`}>
+        <circle cx={p.cx} cy={p.cy} r={3.5} fill={SERIES[main.slot]} stroke={INK.surface} strokeWidth={2} />
+        <text x={p.cx - 6} y={p.cy - 9} textAnchor="end" fontSize={11.5} fontWeight={600} fill={INK.primary} paintOrder="stroke" stroke={INK.surface} strokeWidth={3}>
+          {valueFormat === "pct" ? fmt(Number(data[lastIdx][main.key])) : formatCompact(Number(data[lastIdx][main.key]))}
+        </text>
+      </g>
+    ) : (
+      <g key={`n-${p.index}`} />
+    );
   return (
     <div className="space-y-3">
       {series.length > 1 ? <Legend items={series.map((s) => ({ label: s.label, color: SERIES[s.slot] }))} /> : null}
@@ -57,7 +71,7 @@ export function TrendChart({
                   stroke={SERIES[s.slot]}
                   strokeWidth={s === main ? 2 : 1.5}
                   strokeDasharray={s.dashed ? "5 3" : undefined}
-                  dot={false}
+                  dot={s === main && lastIdx >= 0 ? endMark : false}
                   activeDot={{ r: 3.5, stroke: INK.surface, strokeWidth: 2 }}
                   connectNulls={false}
                   isAnimationActive={false}

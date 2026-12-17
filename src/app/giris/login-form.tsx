@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Mail, MonitorPlay } from "lucide-react";
+import { ArrowLeft, Bot, ArrowRight, Mail, MonitorPlay } from "lucide-react";
 import { login, type LoginState } from "./actions";
 import { cn } from "@/lib/utils";
 
@@ -53,12 +53,17 @@ export function LoginPanel({ donus, demoAccounts, demoPassword, support }: { don
         </button>
       ) : null}
 
+      {current === "secim" ? (
+        <p className="mb-3 inline-flex items-center gap-1.5 rounded-[4px] border border-white/15 bg-white/[0.06] px-2 py-1 text-[12px] font-semibold text-white/90">
+          <Bot className="size-3.5" aria-hidden /> AI destekli ciro denetimi
+        </p>
+      ) : null}
       <h1 className="font-display text-[26px] leading-[1.15] font-semibold tracking-[-0.025em]">
         {current === "secim" ? "AVM Ciro Denetimi'ne giriş yapın" : current === "eposta" ? "E-posta ile giriş" : "Demo hesabı seçin"}
       </h1>
       <p className="mt-2 text-[14px] leading-relaxed text-white/65">
         {current === "secim"
-          ? "AVM yönetimi ve kiracılar aynı adresten, kendi yetkileriyle girer."
+          ? "Z raporu, POS ve banka verisini yükleyin; AI tüm denetim testlerini çalıştırıp bulguları ve raporu hazırlasın. AVM yönetimi ve kiracılar aynı adresten, kendi yetkileriyle girer."
           : current === "eposta"
             ? "Size tanımlanan kurumsal e-posta adresi ve şifrenizle girin."
             : `Bir rol seçin, o rolün ekranlarıyla açılır. Şifre: ${demoPassword}`}

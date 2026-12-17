@@ -149,7 +149,7 @@ function Detail({ before, after }: { before: unknown; after: unknown }) {
         ))}
       </dl>
       <details className="mt-1 text-[11.5px] text-ink-3">
-        <summary className="cursor-pointer select-none hover:text-ink-2">{more ? `+${more} alan · ham kayıt` : "Ham kayıt"}</summary>
+        <summary className="disclosure hover:text-ink-2">{more ? `+${more} alan · ham kayıt` : "Ham kayıt"}</summary>
         <pre className="mt-1 max-h-48 overflow-auto rounded-[3px] bg-surface-2 p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
           {JSON.stringify({ önce: before ?? undefined, sonra: after ?? undefined }, null, 1)}
         </pre>

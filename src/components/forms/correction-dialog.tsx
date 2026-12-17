@@ -74,7 +74,7 @@ export function CorrectionDialog({ action, target, variant = "link" }: { action:
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={variant === "button" ? buttonClass("secondary", "sm") : "text-[12.5px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink"}
+        className={variant === "button" ? buttonClass("secondary", "sm") : "text-[12.5px] font-medium text-brand-500 underline decoration-brand-200 underline-offset-[3px] hover:decoration-brand-500"}
       >
         Düzeltme iste
       </button>

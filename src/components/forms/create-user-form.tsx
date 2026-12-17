@@ -29,7 +29,7 @@ export function UserUnitsForm({ id, units, selected }: { id: number; units: Unit
   const { state, onSubmit, pending, ref } = useKeepForm<AdminState>(setUserUnits, {});
   return (
     <details className="mt-1 text-[12.5px]">
-      <summary className="cursor-pointer text-brand-600 hover:underline">{selected.length ? `${selected.length} mağaza · değiştir` : "Mağaza atanmamış · ata"}</summary>
+      <summary className="disclosure font-medium text-brand-600 hover:underline">{selected.length ? `${selected.length} mağaza · değiştir` : "Mağaza atanmamış · ata"}</summary>
       <form ref={ref} onSubmit={onSubmit} className="mt-2 w-72 space-y-2">
         <input type="hidden" name="id" value={id} />
         <UnitPicker units={units} selected={selected} />

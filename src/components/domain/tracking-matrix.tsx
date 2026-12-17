@@ -151,7 +151,7 @@ export function TrackingMatrix({ columns, groups, rows }: { columns: MatrixColum
               ) : null}
               <tr className="border-b border-line last:border-b-0 hover:bg-hover-soft">
                 <th scope="row" className="sticky left-0 z-[1] min-w-[200px] bg-surface px-4 py-1 text-left text-[13px] font-normal sm:pl-5">
-                  <Link href={`/magazalar/${u.id}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                  <Link href={`/magazalar/${u.id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                     {u.brand}
                   </Link>
                   <span className="code ml-1.5 text-[11.5px] text-ink-3">{u.code}</span>

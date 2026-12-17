@@ -109,7 +109,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           ) : null}
           {canReopen ? (
             <details className="mt-2">
-              <summary className="cursor-pointer text-[12.5px] font-medium text-ink underline decoration-line-strong underline-offset-[3px]">Hatalı karar: vakayı yeniden aç</summary>
+              <summary className="disclosure text-[12.5px] font-medium text-brand-600 hover:underline">Hatalı karar: vakayı yeniden aç</summary>
               <div className="mt-2 max-w-xl">
                 <ActionForm action={reopenCase} submitLabel="Vakayı yeniden aç" variant="danger">
                   <input type="hidden" name="caseId" value={c.id} />
@@ -239,7 +239,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       </p>
                     </ActionForm>
                     <details className="group rounded-[var(--radius-control)] border border-line">
-                      <summary className="cursor-pointer list-none px-3 py-2 text-[13px] font-medium text-ink-2 select-none hover:bg-hover-soft">
+                      <summary className="disclosure px-3 py-2 text-[13px] font-medium text-brand-600 hover:bg-brand-50">
                         <Tx>Belgeleri, mesajı veya süreyi değiştir</Tx>
                       </summary>
                       <div className="border-t border-line p-3">
@@ -434,9 +434,8 @@ function TimelineEvent({ e, last }: { e: CaseEvent; last: boolean }) {
 function OtherStep({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details className="group">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 text-[13px] font-medium text-ink select-none hover:bg-hover-soft">
+      <summary className="disclosure flex items-center px-4 py-2.5 text-[13px] font-medium text-ink hover:bg-brand-50 hover:text-brand-600">
         <Tx>{title}</Tx>
-        <span aria-hidden className="text-ink-3 transition-transform group-open:rotate-90">›</span>
       </summary>
       <div className="px-4 pt-1 pb-4">{children}</div>
     </details>

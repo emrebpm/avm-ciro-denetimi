@@ -1609,4 +1609,15 @@ export const EN: Record<string, string> = {
   "Yeni ve yenilenen sözleşmelere denetim maddelerini ekleyin": "Add audit clauses to new and renewed contracts",
   "Belge kapsamı (Z / POS)": "Document coverage (Z / POS)",
   "Dış veri tazeliği": "External data freshness",
+  // Tıklanabilir öğeler ve AI ile denetim girişi (17.12 tasarım turu)
+  "Önceki adım": "Previous step",
+  "AI ile ciro denetimi": "AI turnover audit",
+  "AI ile denetimi başlat": "Start the AI audit",
+  "Verileri toplu yükle": "Bulk upload data",
+  "Tüm testler çalışır": "All tests run",
+  "Bulgu ve vakalar": "Findings and cases",
+  "Rapor ve onay": "Report and approval",
+  "Verileri yükleyin; AI tüm denetim testlerini çalıştırıp sonuca ulaşsın": "Upload the data; AI runs every audit test and reaches a result",
+  "Z raporu, POS ve banka ekstresini toplu yükleyin; AI tüm denetim testlerini çalıştırır, bulguları önceliklendirir, raporu ve yazışma taslaklarını onayınıza hazırlar.":
+    "Bulk upload Z reports, POS and bank statements; AI runs every audit test, ranks the findings and prepares the report and letter drafts for your approval.",
 };

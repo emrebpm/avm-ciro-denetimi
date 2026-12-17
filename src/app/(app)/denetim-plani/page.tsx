@@ -394,7 +394,7 @@ export default async function AuditPlanPage({ searchParams }: { searchParams: Se
         {draft && draft.skipped.length > 0 ? (
           <Card>
             <details>
-              <summary className="cursor-pointer px-4 py-3 text-[13px] font-semibold">Plan dışı kalanlar ({draft.skipped.length})</summary>
+              <summary className="disclosure px-4 py-3 text-[13px] font-semibold hover:bg-hover-soft">Plan dışı kalanlar ({draft.skipped.length})</summary>
               <ul className="divide-y divide-line border-t border-line text-[13px]">
                 {draft.skipped.map((s) => (
                   <li key={s.leaseId} className="px-4 py-1.5">
@@ -440,7 +440,7 @@ function ItemActions({ r, canCase, canEdit, year }: { r: Row; canCase: boolean; 
       ) : null}
       {canEdit ? (
         <details className="w-full">
-          <summary className="cursor-pointer text-ink-3 hover:text-ink">Güncelle</summary>
+          <summary className="disclosure font-medium text-brand-600 hover:underline">Güncelle</summary>
           <ActionForm key={`${s.status}|${s.month}|${s.result_note ?? ""}`} action={updatePlanItem} submitLabel="Kaydet" variant="secondary" resetOnSuccess={false} className="mt-2">
             <input type="hidden" name="itemId" value={s.id} />
             <Select name="status" defaultValue={s.status} aria-label="Durum">

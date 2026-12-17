@@ -48,7 +48,7 @@ export default async function LeasesPage() {
                   return (
                     <TR key={l.id}>
                       <TD className="whitespace-nowrap">
-                        <Link href={`/sozlesmeler/${l.id}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                        <Link href={`/sozlesmeler/${l.id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                           {l.contract_no}
                         </Link>
                       </TD>

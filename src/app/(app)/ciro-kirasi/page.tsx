@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
+import { buttonClass } from "@/components/ui/button";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { getSelectedMallIds } from "@/server/context";
@@ -70,7 +72,10 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
           </FilterBar>
           {canApprove ? (
             <details className="group relative">
-              <summary className="cursor-pointer list-none text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">Dönemi yeniden hesapla</summary>
+              <summary className={buttonClass("secondary", "md", "list-none [&::-webkit-details-marker]:hidden")}>
+                <RefreshCw aria-hidden />
+                Dönemi yeniden hesapla
+              </summary>
               <div className="absolute right-0 z-20 mt-2 w-[340px] rounded-[3px] border border-line bg-surface p-4 shadow-[var(--shadow-pop)]">
                 <ActionForm action={recalcMonth} submitLabel="Yeniden hesapla" resetOnSuccess={false}>
                   <input type="hidden" name="mallIds" value={ids.join(",")} />
@@ -164,7 +169,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                     </span>
                     {b.receiver_ref ? <span className="text-ink-2">ERP fiş no {b.receiver_ref}</span> : null}
                     {b.rejected_ids?.length ? <span className="text-critical">Reddedilen: #{b.rejected_ids.join(", #")}</span> : null}
-                    <a href={`/api/erp?parti=${encodeURIComponent(b.ref)}`} className="ml-auto underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+                    <a href={`/api/erp?parti=${encodeURIComponent(b.ref)}`} className="ml-auto font-medium text-brand-500 underline decoration-brand-200 underline-offset-[3px] hover:decoration-brand-500">
                       Dosyayı indir
                     </a>
                   </div>
@@ -200,7 +205,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                 {list.map((a) => (
                   <TR key={a.id}>
                     <TD className="min-w-[210px]">
-                      <Link href={`/magazalar/${a.unit_id}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                      <Link href={`/magazalar/${a.unit_id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                         {a.brand}
                       </Link>
                       <p className="text-[12px] text-ink-3">
@@ -209,7 +214,7 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                           <>
                             {" · "}
                             {canSeeCase ? (
-                              <Link href={`/vakalar/${a.case_id}`} className="text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+                              <Link href={`/vakalar/${a.case_id}`} className="text-brand-500 underline decoration-brand-200 underline-offset-[3px] hover:decoration-brand-500">
                                 vaka #{a.case_id}
                               </Link>
                             ) : (

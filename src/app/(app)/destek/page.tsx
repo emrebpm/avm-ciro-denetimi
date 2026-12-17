@@ -168,7 +168,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
                         <TD className="w-full max-w-0 min-w-[260px]">
                           <div className="flex min-w-0 items-center gap-2">
                             {unread ? <UnreadDot /> : null}
-                            <Link href={`/destek/${r.id}`} data-row-link title={r.subject} className="truncate text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                            <Link href={`/destek/${r.id}`} data-row-link title={r.subject} className="truncate text-brand-500 hover:underline hover:underline-offset-[3px]">
                               {r.subject}
                             </Link>
                             {r.messages > 1 ? (

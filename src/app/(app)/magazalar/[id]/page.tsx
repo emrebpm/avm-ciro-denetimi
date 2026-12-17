@@ -333,7 +333,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                     return (
                       <TR key={m.month} className={m.month === d.month ? "bg-brand-50/60" : undefined}>
                         <TD className="whitespace-nowrap">
-                          <Link href={`?ay=${m.month}`} className="hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                          <Link href={`?ay=${m.month}`} className="text-brand-500 hover:underline hover:underline-offset-[3px]">
                             {formatMonth(m.month)}
                           </Link>
                         </TD>
@@ -444,7 +444,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
                 ) : null}
                 <Row label="Belge protokolü (Z/POS)" value={h.document_protocol ? "Var" : "Yok"} />
                 <Row label="Aylık beyan süresi" value={`İzleyen ayın ${h.declaration_due_day ?? 10}. günü`} />
-                <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+                <Link href={`/sozlesmeler/${h.lease_id}`} className="inline-block pt-1 text-[13px] font-medium text-brand-500 underline decoration-brand-200 underline-offset-[3px] hover:decoration-brand-500">
                   Sözleşme ayrıntısı
                 </Link>
               </CardBody>
@@ -456,7 +456,7 @@ export default async function UnitPage({ params, searchParams }: { params: Promi
               <ul className="divide-y divide-line text-[13px]">
                 {d.cases.map((c) => (
                   <li key={c.id} className="px-5 py-3">
-                    <Link href={`/vakalar/${c.id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                    <Link href={`/vakalar/${c.id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                       {formatMonth(c.month)} · {CASE_STATUS_LABELS[c.status as CaseStatus]}
                     </Link>
                     {c.decision ? (

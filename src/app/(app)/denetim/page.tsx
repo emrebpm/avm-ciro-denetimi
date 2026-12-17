@@ -154,7 +154,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <div className="flex min-w-0 items-start gap-2.5">
                       {canManage && !r.case_id ? <span className="pt-0.5"><RowCheck formId={BULK} value={r.unit_id} label={r.brand} /></span> : null}
                       <div className="min-w-0">
-                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="font-medium text-ink">
+                      <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="font-medium text-brand-500">
                         {r.brand}
                       </Link>
                       <p className="truncate text-[12px] text-ink-3">
@@ -214,7 +214,7 @@ export default async function DenetimPage({ searchParams }: { searchParams: Sear
                     <TR key={r.unit_id} data-row>
                       {canManage ? <TD className="w-8">{r.case_id ? null : <RowCheck formId={BULK} value={r.unit_id} label={r.brand} />}</TD> : null}
                       <TD className="w-[22%] max-w-0">
-                        <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="block truncate font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                        <Link href={`/magazalar/${r.unit_id}?ay=${month}`} data-row-link className="block truncate font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                           {r.brand}
                         </Link>
                         <p className="truncate text-[12px] text-ink-3" title={`${r.mall} · ${r.unit_code} · ${r.category}`}>
@@ -301,7 +301,7 @@ function CaseCell({ r, month, canManage }: { r: DeskRow; month: string; canManag
   if (r.case_id) {
     return (
       <Link href={`/vakalar/${r.case_id}`} className="group inline-flex flex-col items-end text-[13px]">
-        <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-ink underline decoration-line-strong underline-offset-[3px] group-hover:decoration-ink">
+        <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-brand-500 underline decoration-brand-200 underline-offset-[3px] group-hover:decoration-brand-500">
           <FolderOpen className="size-3.5 text-ink-3" aria-hidden />#{r.case_id}
         </span>
         <span className="text-[11.5px] whitespace-nowrap text-ink-3">{CASE_STATUS_LABELS[r.case_status as CaseStatus]}</span>

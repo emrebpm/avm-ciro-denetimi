@@ -51,6 +51,7 @@ import {
   PanelLeftOpen,
   Star,
   Workflow,
+  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
@@ -94,6 +95,7 @@ const ICONS = {
   Upload,
   Users,
   Workflow,
+  Bot,
 };
 
 export type NavIcon = keyof typeof ICONS;
@@ -103,7 +105,7 @@ export type NavSection = {
   step?: number;
   /** Bölümün ne işe yaradığını anlatan kısa açıklama (başlığın ipucu). */
   hint?: string;
-  items: { href: string; label: string; icon: NavIcon; badge?: number }[];
+  items: { href: string; label: string; icon: NavIcon; badge?: number; tag?: string }[];
 };
 export type ShellUser = { name: string; role: string; demo?: boolean; demoDate?: string | null; version?: string | null };
 
@@ -246,6 +248,7 @@ function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sec
                         {active ? <span aria-hidden className={cn("absolute top-1.5 bottom-1.5 w-1 rounded-full bg-brand-600", rail ? "-left-1.5" : "-left-2")} /> : null}
                         <Icon className={cn("size-4 shrink-0", active ? "text-brand-600" : "text-ink-3 group-hover/item:text-brand-500")} strokeWidth={1.75} aria-hidden />
                         {rail ? <span className="sr-only">{label}</span> : <span className="flex-1 truncate">{label}</span>}
+                        {!rail && it.tag ? <span className="rounded-[3px] bg-action px-1 text-[10.5px] leading-4 font-bold tracking-wide text-white">{it.tag}</span> : null}
                         {!rail && it.badge ? <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
                       </Link>
                       {!rail && pinnable ? (
@@ -396,6 +399,18 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           {props.scope}
         </div>
         <div className="flex-1" />
+        {pages.some((p) => p.href === "/sihirbaz") ? (
+          <Link
+            href="/sihirbaz/otomatik"
+            data-tour="ai"
+            title={t("Verileri yükleyin; AI tüm denetim testlerini çalıştırıp sonuca ulaşsın")}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] border border-white bg-white px-2.5 text-[13px] font-semibold text-brand-600 shadow-[0_1px_2px_rgba(0,0,0,0.2)] hover:bg-brand-50"
+          >
+            <Bot className="size-4" strokeWidth={2} aria-hidden />
+            <span className="hidden lg:inline">{t("AI ile denetim")}</span>
+            <span className="sr-only lg:hidden">{t("AI ile denetim")}</span>
+          </Link>
+        ) : null}
         <button
           type="button"
           onClick={() => setPalette(true)}

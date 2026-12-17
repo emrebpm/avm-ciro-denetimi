@@ -78,7 +78,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
           ]}
         />
         {cat || floor || risk || q ? (
-          <Link href="/magazalar" className="text-[13px] underline decoration-line-strong underline-offset-[3px] hover:decoration-ink">
+          <Link href="/magazalar" className="text-[13px] font-medium text-brand-500 underline decoration-brand-200 underline-offset-[3px] hover:decoration-brand-500">
             Filtreleri temizle
           </Link>
         ) : null}
@@ -110,7 +110,7 @@ export default async function UnitsPage({ searchParams }: { searchParams: Search
                 {list.map((r) => (
                   <TR key={r.unit_id}>
                     <TD className="min-w-[200px]">
-                      <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-ink hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                      <Link href={`/magazalar/${r.unit_id}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                         {r.brand ?? "Boş birim"}
                       </Link>
                       <p className="text-[12px] text-ink-3">{r.category ?? "—"}</p>

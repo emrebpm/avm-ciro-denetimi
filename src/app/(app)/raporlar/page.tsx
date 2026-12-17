@@ -100,7 +100,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
                 <TR key={x.key}>
                   <TD className="min-w-[200px]">
                     {x.unitId ? (
-                      <Link href={`/magazalar/${x.unitId}`} className="font-medium hover:underline hover:decoration-ink-3 hover:underline-offset-[3px]">
+                      <Link href={`/magazalar/${x.unitId}`} className="font-medium text-brand-500 hover:underline hover:underline-offset-[3px]">
                         {x.label}
                       </Link>
                     ) : (

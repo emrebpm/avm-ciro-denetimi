@@ -461,7 +461,7 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           <span className="hidden font-display text-[15px] font-bold tracking-[-0.01em] text-ink sm:inline">{t(props.productLabel)}</span>
         </Link>
         <span aria-hidden className={cn("hidden text-line-strong md:inline", shell.sidebar !== "gizli" && "xl:hidden")}>/</span>
-        <div className="hidden min-w-0 md:block" data-tour="kapsam">
+        <div className="hidden min-w-0 overflow-hidden md:block" data-tour="kapsam">
           {props.scope}
         </div>
         <div className="flex-1" />
@@ -482,11 +482,11 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
           type="button"
           onClick={() => setPalette(true)}
           data-tour="arama"
-          className="flex h-9 shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-2.5 text-[13px] text-ink-3 hover:border-line-strong hover:bg-hover-soft hover:text-ink-2 sm:w-64"
+          className="flex h-9 shrink-0 items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-2.5 text-[13px] text-ink-3 hover:border-line-strong hover:bg-hover-soft hover:text-ink-2 sm:w-44 lg:w-64"
         >
           <Search className="size-4" strokeWidth={2} aria-hidden />
-          <span className="hidden flex-1 text-left sm:inline">{t("Ara veya sayfaya git")}</span>
-          <kbd className="hidden rounded-[4px] border border-line-strong px-1 font-sans text-[11px] text-ink-4 sm:inline">Ctrl K</kbd>
+          <span className="hidden min-w-0 flex-1 truncate text-left sm:inline">{t("Ara veya sayfaya git")}</span>
+          <kbd className="hidden rounded-[4px] border border-line-strong px-1 font-sans text-[11px] whitespace-nowrap text-ink-4 lg:inline">Ctrl K</kbd>
           <span className="sr-only sm:hidden">{t("Ara")}</span>
         </button>
         <InboxButton />

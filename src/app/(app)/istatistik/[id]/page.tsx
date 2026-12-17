@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser, requirePermission } from "@/lib/auth/session";
 import { getUnitStats, type TestRow } from "@/server/queries/audit-tests";
 import { formatMonth, formatNumber, formatPercent, formatTL } from "@/lib/format";
 import { toId } from "@/lib/utils";
 import { STAT_TEST_CODES, STAT_TESTS } from "@/domain/stat-tests/types";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderLinks, PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { ForecastChart, type ForecastPoint } from "@/components/charts/forecast-chart";
@@ -45,17 +44,13 @@ export default async function UnitStatsPage({ params }: { params: Promise<{ id: 
         title={`${head.brand} · ${head.unit_code}`}
         description={`${head.tenant} · ${head.category} · ${head.mall}`}
         actions={
-          <>
-            <Link href={`/magazalar/${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              Mağaza analizi
-            </Link>
-            <Link href={`/mutabakat/${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              Belge mutabakatı ({counts.belge})
-            </Link>
-            <Link href={`/saha-testleri?birim=${unitId}`} className="text-[13px] text-brand-500 hover:underline">
-              Saha testleri ({counts.ziyaret + counts.gorusme + counts.gozlem})
-            </Link>
-          </>
+          <HeaderLinks
+            links={[
+              { href: `/magazalar/${unitId}`, label: "Mağaza analizi" },
+              { href: `/mutabakat/${unitId}`, label: `Ciro yeniden hesaplama (${counts.belge})` },
+              { href: `/saha-testleri?birim=${unitId}`, label: `Saha testleri (${counts.ziyaret + counts.gorusme + counts.gozlem})` },
+            ]}
+          />
         }
       />
 

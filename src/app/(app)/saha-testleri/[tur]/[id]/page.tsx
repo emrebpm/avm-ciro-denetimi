@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
 import { getInterview, getObservation, getVisit } from "@/server/queries/audit-tests";
@@ -7,7 +6,7 @@ import { toId } from "@/lib/utils";
 import { INTERVIEW_SECTIONS, QUESTIONS } from "@/domain/field/interview";
 import { PAYMENT_METHODS, RECEIPT_GIVEN, RECEIPT_TYPES, STOCK_TRACKING } from "@/domain/field/mystery-shopper";
 import type { FieldFindingJson } from "@/db/schema";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderLinks, PageHeader } from "@/components/ui/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Callout } from "@/components/ui/callout";
 import { Stat, StatGrid } from "@/components/ui/stat";
@@ -57,14 +56,12 @@ function Header({ kind, title, h, date }: { kind: string; title: string; h: { un
         </>
       }
       actions={
-        <>
-          <Link href={`/istatistik/${h.unit_id}`} className="text-[13px] text-brand-500 hover:underline">
-            İstatistik testleri
-          </Link>
-          <Link href={`/mutabakat/${h.unit_id}`} className="text-[13px] text-brand-500 hover:underline">
-            Belge mutabakatı
-          </Link>
-        </>
+        <HeaderLinks
+          links={[
+            { href: `/mutabakat/${h.unit_id}`, label: "Ciro yeniden hesaplama" },
+            { href: `/istatistik/${h.unit_id}`, label: "İstatistik testleri" },
+          ]}
+        />
       }
     />
   );

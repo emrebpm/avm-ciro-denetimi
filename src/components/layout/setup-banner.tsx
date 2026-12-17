@@ -6,15 +6,19 @@ import { usePathname } from "next/navigation";
 /** Henüz sözleşme yüklenmemiş ortamda tüm AVM ekranlarının üstünde ince yönlendirme (genel bakış ve aktarım sayfası hariç). */
 export function SetupBanner({ canImport }: { canImport: boolean }) {
   const path = usePathname();
-  if (path === "/panel" || path.startsWith("/yonetim/veri-aktarimi") || path === "/hesap") return null;
+  if (path === "/panel" || path.startsWith("/yonetim/veri-aktarimi") || path === "/veri-yukleme" || path === "/hesap") return null;
   return (
-    <p className="border-b border-[#54aeff66] bg-[#ddf4ff] px-4 py-1.5 text-center text-[12.5px] text-ink-2" role="note">
+    <p className="border-b border-brand-200 bg-brand-50 px-4 py-1.5 text-center text-[12.5px] text-ink-2" role="note">
       <strong className="font-semibold">Veriler henüz yüklenmedi.</strong>{" "}
       {canImport ? (
         <>
           Ekranlar, mağaza ve sözleşme listeniz yüklenince dolar ·{" "}
           <Link href="/yonetim/veri-aktarimi" className="font-medium text-brand-700 underline underline-offset-2">
-            Veri aktarımına git
+            Excel ile toplu aktarıma git
+          </Link>{" "}
+          ·{" "}
+          <Link href="/veri-yukleme" className="font-medium text-brand-700 underline underline-offset-2">
+            Veri yükleme rehberi
           </Link>
         </>
       ) : (

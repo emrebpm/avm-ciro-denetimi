@@ -9,6 +9,10 @@ export const LOCALE_COOKIE = "dil";
 export const DENSITY_COOKIE = "yogunluk";
 export type Density = "sik" | "rahat";
 export const parseDensity = (v: string | undefined | null): Density => (v === "rahat" ? "rahat" : "sik");
+/** Masaüstü kenar menüsü: geniş (varsayılan), dar (yalnız simge) ya da gizli. */
+export const SIDEBAR_COOKIE = "kenar";
+export type SidebarMode = "genis" | "dar" | "gizli";
+export const parseSidebar = (v: string | undefined | null): SidebarMode => (v === "dar" || v === "gizli" ? v : "genis");
 
 export type ThemePref = "acik" | "koyu" | "sistem";
 export type Locale = "tr" | "en";

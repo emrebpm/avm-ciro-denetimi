@@ -14,14 +14,14 @@ export function GettingStarted({ state, canImport, canUsers }: { state: DataStat
       title: "Mağaza, kiracı ve sözleşmeleri yükleyin",
       text: state.leases ? `${state.units} birim, ${state.tenants} kiracı, ${state.leases} sözleşme yüklendi.` : "Şablonu indirip Mağazalar, Kiracılar ve Sözleşmeler sayfalarını doldurun.",
       href: canImport ? "/yonetim/veri-aktarimi" : undefined,
-      cta: "Veri aktarımı",
+      cta: "Excel ile aktar",
     },
     {
       done: state.declarations > 0,
       title: "Geçmiş dönem beyanlarını ekleyin",
       text: state.declarations ? `${state.declarations.toLocaleString("tr-TR")} dönem beyanı var.` : "En az 12 aylık beyan, analizin mağazaları kendi geçmişiyle kıyaslamasını sağlar. Aynı şablonun Beyanlar sayfası.",
       href: canImport ? "/yonetim/veri-aktarimi" : undefined,
-      cta: "Veri aktarımı",
+      cta: "Excel ile aktar",
     },
     {
       done: state.tenantUsers > 0,
@@ -34,7 +34,15 @@ export function GettingStarted({ state, canImport, canUsers }: { state: DataStat
   ];
   return (
     <Card>
-      <CardHeader title="Başlarken" description={`${steps.filter((s) => s.done).length} / ${steps.length} adım`} />
+      <CardHeader
+        title="Başlarken"
+        description={`${steps.filter((s) => s.done).length} / ${steps.length} adım`}
+        actions={
+          <Link href="/veri-yukleme" className="text-[13px] text-brand-500 hover:underline">
+            Veri yükleme rehberi
+          </Link>
+        }
+      />
       <CardBody className="p-0">
         <ol className="divide-y divide-line">
           {steps.map((s, i) => (
@@ -78,7 +86,7 @@ export function NoDataYet({ what, canImport }: { what: string; canImport: boolea
           <>
             Mağaza, kiracı ve sözleşme listenizi{" "}
             <Link href="/yonetim/veri-aktarimi" className="text-brand-500 hover:underline">
-              Veri aktarımı
+              Excel ile toplu aktarım
             </Link>{" "}
             sayfasından Excel ile yükleyin.
           </>

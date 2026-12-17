@@ -463,7 +463,7 @@ export async function createReconAccruals(_s: AuditActionState, fd: FormData): P
       const lease = { leaseId: rec.unit.leaseId, mallId: rec.unit.mallId, tenantId: rec.unit.tenantId, unitId };
       // Tek tahakkuk defteri: aynı ay için vaka kararı ya da onaylı kayıt farkı karşılıyorsa ikinci kayıt açılmaz.
       for (const m of rec.result.months.filter((x) => x.additionalRent > 0)) {
-        const w = await writeAuditDifference(tx, lease, m.month, m.additionalRent, m.additionalTurnover, { caseId: null, origin: "mutabakat", note: `Belge mutabakatı: ${m.auditedSource ?? "yeniden hesaplama"}` });
+        const w = await writeAuditDifference(tx, lease, m.month, m.additionalRent, m.additionalTurnover, { caseId: null, origin: "mutabakat", note: `Ciro yeniden hesaplama: ${m.auditedSource ?? "belgeler"}` });
         if (w.action === "kapsandi") skipped++;
         else if (w.action === "guncellendi") updated++;
         else created++;

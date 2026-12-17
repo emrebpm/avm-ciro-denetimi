@@ -9,7 +9,8 @@ import { TOUR_EVENT } from "./user-menu";
 type Step = { target?: string; title: string; body: string };
 
 const MALL_STEPS: Step[] = [
-  { target: '[data-tour="menu"]', title: "Menü", body: "Ekranlar rolünüze göre listelenir. Klavyeden de gidebilirsiniz: g ve sayfanın harfi (ör. g sonra d: denetim masası)." },
+  { target: '[data-tour="menu"]', title: "Menü", body: "Menü denetimin akışını izler: 1 Veri toplama, 2 Risk analizi, 3 Denetim testleri (belgeye dayalı olan üstte), 4 Vaka ve tahsilat, 5 Raporlama. Klavyeden: g ve sayfanın harfi (ör. g sonra d: denetim masası)." },
+  { target: 'a[href="/veri-yukleme"]', title: "Veri yükleme rehberi", body: "Hangi verinin kim tarafından, nasıl ve nereye girildiğini tek tabloda gösterir; satırdaki düğme ilgili ekranı açar." },
   { target: '[data-tour="kapsam"]', title: "AVM seçimi", body: "Bütün ekranlar burada seçtiğiniz AVM'ye göre süzülür. Tüm AVM'leri birlikte de görebilirsiniz." },
   { target: '[data-tour="arama"]', title: "Ara veya sayfaya git", body: "Ctrl K ya da / ile açılır. Mağaza, marka ya da birim kodu yazın; sorunuzu doğrudan asistana da gönderebilirsiniz." },
   { target: 'a[href="/asistan"]', title: "Soru sor", body: "\"Geçen yıla göre en çok düşen 5 kiracı hangisi?\" gibi sorular yazın; tablo ve grafik gelir." },

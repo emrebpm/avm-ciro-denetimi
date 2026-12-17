@@ -281,7 +281,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               )}
               {auditDocs.length ? (
                 <div className="mt-1 border-t border-line pt-2">
-                  <p className="mb-1 text-[12px] font-semibold text-ink-3">Belge mutabakatı belgeleri</p>
+                  <p className="mb-1 text-[12px] font-semibold text-ink-3">Ciro yeniden hesaplama belgeleri</p>
                   {auditDocs.map((d) => (
                     <div key={d.id} className="flex justify-between gap-3">
                       <span className="text-ink-2">
@@ -520,7 +520,7 @@ function DecisionForm({ caseId, estGap, zFill }: { caseId: number; estGap: numbe
       {zFill ? (
         <div className="rounded-[var(--radius-control)] border border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2">
           <p>
-            {zFill.source === "mutabakat" ? "Belge mutabakatına göre denetim cirosu" : "Z net toplamı (KDV hariç)"} <span className="num text-ink">{formatTL(zFill.net)}</span>
+            {zFill.source === "mutabakat" ? "Belgelerden yeniden hesaplanan ciro" : "Z net toplamı (KDV hariç)"} <span className="num text-ink">{formatTL(zFill.net)}</span>
             {zFill.n ? ` (${zFill.n} Z raporu)` : ""} − beyan <span className="num text-ink">{formatTL(zFill.declared)}</span> = belgeli fark{" "}
             <strong className="num text-ink">{formatTL(zFill.gap)}</strong>
           </p>

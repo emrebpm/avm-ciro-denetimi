@@ -99,7 +99,7 @@ export async function documentedGap(tx: Tx, c: { unitId: number; month: string; 
     gap,
     reconGap,
     zGap,
-    basis: gap === 0 ? null : reconGap >= zGap ? `Belge mutabakatı: ${sources.join(", ") || "yeniden hesaplama"}` : "Z raporu toplamı − beyan",
+    basis: gap === 0 ? null : reconGap >= zGap ? `Ciro yeniden hesaplama: ${sources.join(", ") || "belgeler"}` : "Z raporu toplamı − beyan",
     declared: Math.round(months.reduce((s, m) => s + (m.declared ?? 0), 0) * 100) / 100,
     byMonth: months.map((m) => ({ month: m.month, gap: m.gap, zNet: m.zNet, declared: m.declared, source: m.auditedSource })),
   };

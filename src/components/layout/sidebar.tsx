@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Activity,
   ClipboardList,
   FileCheck2,
+  FileSpreadsheet,
   Sigma,
   ArrowRight,
   BarChart3,
@@ -43,6 +44,11 @@ import {
   Users,
   X,
   Mail,
+  ChevronDown,
+  History,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Star,
   Workflow,
   LifeBuoy,
 } from "lucide-react";
@@ -53,11 +59,13 @@ import { applyTheme, currentThemePref, HELP_EVENT, TOUR_EVENT, UserMenu, useSetL
 import { ShortcutHelp, useGlobalShortcuts } from "./shortcuts";
 import { Tour } from "./tour";
 import { InboxButton } from "./inbox";
+import { useShell } from "./shell-state";
 
 const ICONS = {
   Activity,
   ClipboardList,
   FileCheck2,
+  FileSpreadsheet,
   Sigma,
   BarChart3,
   CalendarRange,
@@ -91,82 +99,242 @@ const ICONS = {
 export type NavIcon = keyof typeof ICONS;
 export type NavSection = {
   title?: string;
+  /** Denetim akışındaki adım numarası (1 veri → 5 rapor); bölüm başlığında küçük kare içinde görünür. */
+  step?: number;
+  /** Bölümün ne işe yaradığını anlatan kısa açıklama (başlığın ipucu). */
+  hint?: string;
   items: { href: string; label: string; icon: NavIcon; badge?: number }[];
 };
-export type ShellUser = { name: string; role: string; demo?: boolean; version?: string | null };
+export type ShellUser = { name: string; role: string; demo?: boolean; demoDate?: string | null; version?: string | null };
 
 function useActive() {
   const pathname = usePathname();
   return (href: string) => pathname === href || (href !== "/portal" && pathname.startsWith(`${href}/`));
 }
 
-/** Menü listesi: bölüm başlıkları ve bağlantılar. Masaüstünde kenar çubuğunda, mobilde çekmecede. */
-function NavList({ sections, onNavigate }: { sections: NavSection[]; onNavigate?: () => void }) {
+const FAV_KEY = "menu-sik-kullanilan";
+const FOLD_KEY = "menu-katli-bolumler";
+const MAX_FAVS = 6;
+
+const LIST_EVENT = "avm:menu-listesi";
+
+/** Tarayıcıda saklanan kısa liste (sık kullanılanlar, katlanmış bölümler); sunucu çiziminde boş. */
+function useStoredList(key: string) {
+  const raw = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("storage", cb);
+      window.addEventListener(LIST_EVENT, cb);
+      return () => {
+        window.removeEventListener("storage", cb);
+        window.removeEventListener(LIST_EVENT, cb);
+      };
+    },
+    () => {
+      try {
+        return localStorage.getItem(key) ?? "[]";
+      } catch {
+        return "[]";
+      }
+    },
+    () => "[]",
+  );
+  const list = useMemo(() => {
+    try {
+      const v = JSON.parse(raw);
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  }, [raw]);
+  const save = useCallback(
+    (next: string[]) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
+      window.dispatchEvent(new Event(LIST_EVENT));
+    },
+    [key],
+  );
+  return [list, save] as const;
+}
+
+/**
+ * Menü listesi: bölüm başlıkları ve bağlantılar. Masaüstünde kenar menüsünde, mobilde çekmecede.
+ * Bölümler katlanabilir, sayfalar yıldızla "Sık kullanılanlar"a alınır; dar biçimde yalnız simge ve ipucu görünür.
+ */
+function NavList({ sections, onNavigate, rail = false, pinnable = false }: { sections: NavSection[]; onNavigate?: () => void; rail?: boolean; pinnable?: boolean }) {
   const isActive = useActive();
   const t = useT();
+  const [favs, setFavs] = useStoredList(FAV_KEY);
+  const [folded, setFolded] = useStoredList(FOLD_KEY);
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  const all = sections.flatMap((s) => s.items);
+  const favItems = favs.map((h) => all.find((i) => i.href === h)).filter((i): i is NavSection["items"][number] => Boolean(i));
+  const groups: (NavSection & { key: string })[] = [
+    ...(favItems.length ? [{ key: "__sik", title: "Sık kullanılanlar", items: favItems }] : []),
+    ...sections.map((s, i) => ({ ...s, key: s.title ?? `__${i}` })),
+  ];
+  const toggleFav = (href: string) => setFavs(favs.includes(href) ? favs.filter((h) => h !== href) : [...favs, href].slice(-MAX_FAVS));
+  const toggleFold = (key: string) => setFolded(folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key]);
+  const showTip = (el: HTMLElement, label: string) => {
+    if (!rail) return;
+    const r = el.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2 });
+  };
+
   return (
-    <nav aria-label={t("Ana menü")} data-tour="menu" className="space-y-3">
-      {sections.map((s, i) => (
-        <div key={i}>
-          {s.title ? <p className="mb-0.5 px-2 text-[12px] font-semibold text-ink-3">{t(s.title)}</p> : null}
-          <ul>
-            {s.items.map((it) => {
-              const Icon = ICONS[it.icon];
-              const active = isActive(it.href);
-              return (
-                <li key={it.href}>
-                  <Link
-                    href={it.href}
-                    onClick={onNavigate}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "relative flex h-8 items-center gap-2 rounded-[6px] px-2 text-[14px] text-ink",
-                      active ? "bg-[#818b981f] font-semibold" : "hover:bg-[#818b9814]",
-                    )}
-                  >
-                    {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-2 w-1 rounded-full bg-brand-600" /> : null}
-                    <Icon className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} aria-hidden />
-                    <span className="flex-1 truncate">{t(it.label)}</span>
-                    {it.badge ? <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+    <nav aria-label={t("Ana menü")} data-tour="menu" className={rail ? "space-y-1" : "space-y-3"}>
+      {groups.map((s, gi) => {
+        const isFolded = !rail && !!s.title && folded.includes(s.key);
+        // Katlanmış bölümde bulunulan sayfa yine görünür kalır.
+        const items = isFolded ? s.items.filter((it) => isActive(it.href)) : s.items;
+        return (
+          <div key={s.key}>
+            {s.title && !rail ? (
+              <button
+                type="button"
+                onClick={() => toggleFold(s.key)}
+                aria-expanded={!isFolded}
+                title={s.hint ? t(s.hint) : undefined}
+                className="group/sec mb-0.5 flex w-full items-center justify-between rounded-[4px] px-2 py-0.5 text-left text-[12px] font-semibold text-brand-500 hover:bg-brand-50 hover:text-brand-600"
+              >
+                <span className="flex items-center gap-1.5">
+                  {s.key === "__sik" ? <Star className="size-3 fill-current" aria-hidden /> : null}
+                  {s.step ? (
+                    <span aria-hidden className="num flex size-4 items-center justify-center rounded-[3px] bg-brand-600 text-[10.5px] leading-none font-bold text-surface">
+                      {s.step}
+                    </span>
+                  ) : null}
+                  {s.step ? <span className="sr-only">{t("Adım")} {s.step}:</span> : null}
+                  {t(s.title)}
+                </span>
+                <ChevronDown className={cn("size-3.5 opacity-60 transition-transform group-hover/sec:opacity-100", isFolded && "-rotate-90")} aria-hidden />
+              </button>
+            ) : s.title && rail && gi > 0 ? (
+              s.step ? (
+                <div aria-hidden title={t(s.title)} className="num mx-auto mt-2 mb-0.5 flex size-4 items-center justify-center rounded-[3px] bg-brand-600 text-[10.5px] leading-none font-bold text-surface">
+                  {s.step}
+                </div>
+              ) : (
+                <div aria-hidden className="mx-1.5 my-1.5 h-px bg-line" />
+              )
+            ) : null}
+            {items.length ? (
+              <ul>
+                {items.map((it) => {
+                  const Icon = ICONS[it.icon];
+                  const active = isActive(it.href);
+                  const label = t(it.label);
+                  const fav = favs.includes(it.href);
+                  return (
+                    <li key={it.href} className="group/item relative">
+                      <Link
+                        href={it.href}
+                        onClick={onNavigate}
+                        onMouseEnter={(e) => showTip(e.currentTarget, label)}
+                        onMouseLeave={() => setTip(null)}
+                        onFocus={(e) => showTip(e.currentTarget, label)}
+                        onBlur={() => setTip(null)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "relative flex h-8 items-center gap-2 rounded-[6px] text-[14px] transition-colors duration-100",
+                          rail ? "justify-center" : "px-2",
+                          !rail && pinnable && "group-focus-within/item:pr-8 group-hover/item:pr-8",
+                          active ? "bg-brand-100 font-semibold text-brand-700" : "text-ink hover:bg-brand-50 hover:text-brand-600",
+                        )}
+                      >
+                        {active ? <span aria-hidden className={cn("absolute top-1.5 bottom-1.5 w-1 rounded-full bg-brand-600", rail ? "-left-1.5" : "-left-2")} /> : null}
+                        <Icon className={cn("size-4 shrink-0", active ? "text-brand-600" : "text-ink-3 group-hover/item:text-brand-500")} strokeWidth={1.75} aria-hidden />
+                        {rail ? <span className="sr-only">{label}</span> : <span className="flex-1 truncate">{label}</span>}
+                        {!rail && it.badge ? <span className="num rounded-[3px] bg-hover px-1.5 text-[12px] font-medium">{it.badge}</span> : null}
+                      </Link>
+                      {!rail && pinnable ? (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => toggleFav(it.href)}
+                          aria-pressed={fav}
+                          aria-label={fav ? t("Sık kullanılanlardan çıkar") : t("Sık kullanılanlara ekle")}
+                          title={fav ? t("Sık kullanılanlardan çıkar") : t("Sık kullanılanlara ekle")}
+                          className={cn(
+                            "absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-ink-3 opacity-0 group-hover/item:opacity-100 hover:bg-surface hover:text-brand-600 focus-visible:opacity-100",
+                            fav && "text-brand-500",
+                          )}
+                        >
+                          <Star className={cn("size-3.5", fav && "fill-current")} aria-hidden />
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        );
+      })}
+      {rail && tip ? (
+        <div role="tooltip" style={{ top: tip.top }} className="pointer-events-none fixed left-[64px] z-50 -translate-y-1/2 animate-fade rounded-[4px] bg-nav px-2 py-1 text-[12px] font-medium whitespace-nowrap text-white shadow-[var(--shadow-pop)]">
+          {tip.label}
         </div>
-      ))}
+      ) : null}
     </nav>
   );
 }
 
-function SidebarFooter({ user }: { user: ShellUser }) {
+function SidebarFooter({ user, rail = false, onToggle }: { user: ShellUser; rail?: boolean; onToggle?: () => void }) {
   const t = useT();
+  const demoTitle = `${t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}${user.demoDate ? ` · ${t("Demo tarihi")} ${user.demoDate}` : ""}`;
   return (
-    <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-[12px] whitespace-nowrap text-ink-3">
-      <a href={BPM.site} className="hover:text-brand-500 hover:underline">
-        BPM Türkiye
-      </a>
-      <span className="flex items-center gap-2">
-        {user.demo ? <span title={t("Demo ortamı: tüm şirket, mağaza ve kişi adları kurgusaldır")}>{t("Demo ortamı")}</span> : null}
-        {user.version ? (
-          <span className="code text-ink-4" title={t("Yayındaki sürüm")}>
-            {user.version}
+    <div className="border-t border-line">
+      {!rail ? (
+        <div className="flex items-center justify-between gap-2 px-4 py-2 text-[12px] whitespace-nowrap text-ink-3">
+          <a href={BPM.site} className="hover:text-brand-500 hover:underline">
+            BPM Türkiye
+          </a>
+          <span className="flex items-center gap-2">
+            {user.demo ? <span title={demoTitle}>{t("Demo ortamı")}</span> : null}
+            {user.version ? (
+              <span className="code text-ink-4" title={t("Yayındaki sürüm")}>
+                {user.version}
+              </span>
+            ) : null}
           </span>
-        ) : null}
-      </span>
+        </div>
+      ) : null}
+      {onToggle ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          title={`${rail ? t("Menüyü genişlet") : t("Menüyü daralt")} ([)`}
+          aria-label={rail ? t("Menüyü genişlet") : t("Menüyü daralt")}
+          className={cn("flex h-9 w-full items-center gap-2 text-[12.5px] text-ink-3 hover:bg-brand-50 hover:text-brand-600", rail ? "justify-center" : "border-t border-line px-4")}
+        >
+          {rail ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
+          {!rail ? (
+            <>
+              <span className="flex-1 text-left">{t("Menüyü daralt")}</span>
+              <kbd className="rounded-[4px] border border-line-strong px-1 font-sans text-[11px]">[</kbd>
+            </>
+          ) : null}
+        </button>
+      ) : null}
     </div>
   );
 }
 
-/** Masaüstü kenar çubuğu: üst çubuğun altında, sabit. */
+/** Masaüstü kenar menüsü: üst çubuğun altında, sabit. Geniş, dar (yalnız simge) ya da gizli; tercih hatırlanır. */
 export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
+  const { sidebar, toggleNarrow } = useShell();
+  if (sidebar === "gizli") return null;
+  const rail = sidebar === "dar";
   return (
-    <aside className="hidden w-[232px] shrink-0 border-r border-line bg-canvas xl:block">
-      <div className="sticky top-12 flex h-[calc(100vh-48px)] flex-col">
-        <div className="flex-1 overflow-y-auto px-4 py-3">
-          <NavList sections={props.sections} />
+    <aside className={cn("hidden shrink-0 border-r border-line bg-canvas xl:block", rail ? "w-[56px]" : "w-[240px]")}>
+      {/* z-[25]: daraltılmış menünün ipucu sayfadaki sabit tablo başlıklarının üstünde kalsın (üst çubuk z-30). */}
+      <div className="sticky top-12 z-[25] flex h-[calc(100vh-48px)] flex-col">
+        <div className={cn("flex-1 overflow-y-auto py-3", rail ? "px-2" : "px-4")}>
+          <NavList sections={props.sections} rail={rail} pinnable />
         </div>
-        <SidebarFooter user={props.user} />
+        <SidebarFooter user={props.user} rail={rail} onToggle={toggleNarrow} />
       </div>
     </aside>
   );
@@ -175,6 +343,8 @@ export function Sidebar(props: { sections: NavSection[]; user: ShellUser }) {
 /** Üst çubuk: ürün adı, kapsam (AVM seçimi), arama (Ctrl K), kullanıcı. Mobilde menü çekmecesini açar. */
 export function Topbar(props: { sections: NavSection[]; productLabel: string; scope: ReactNode; drawerScope: ReactNode; user: ShellUser; canSearchStores: boolean; tenant?: boolean; canAsk?: boolean }) {
   const t = useT();
+  const shell = useShell();
+  useRecordRecent();
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
@@ -211,6 +381,16 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
       <header data-topbar className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 bg-nav px-3 text-white sm:px-4">
         <button type="button" onClick={() => setDrawer(true)} className="flex size-8 items-center justify-center rounded-[6px] border border-white/20 text-nav-ink hover:border-white/40 xl:hidden" aria-label={t("Menüyü aç")}>
           <Menu className="size-4" strokeWidth={2} aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={shell.toggleHidden}
+          aria-pressed={shell.sidebar !== "gizli"}
+          aria-label={shell.sidebar === "gizli" ? t("Menüyü göster") : t("Menüyü gizle")}
+          title={shell.sidebar === "gizli" ? t("Menüyü göster") : t("Menüyü gizle")}
+          className="hidden size-8 items-center justify-center rounded-[6px] text-nav-ink hover:bg-white/10 hover:text-white xl:flex"
+        >
+          <Menu className="size-[18px]" strokeWidth={2} aria-hidden />
         </button>
         <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap hover:text-nav-ink">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -270,9 +450,39 @@ export function Topbar(props: { sections: NavSection[]; productLabel: string; sc
   );
 }
 
-type Cmd = { id: string; label: string; group: string; href?: string; run?: () => void; icon?: NavIcon | "Moon" | "Sun" | "Languages" | "Keyboard" | "Signpost" | "Ask" };
+type Cmd = { id: string; label: string; group: string; href?: string; run?: () => void; icon?: NavIcon | "Moon" | "Sun" | "Languages" | "Keyboard" | "Signpost" | "Ask" | "History" };
 
-const CMD_ICONS = { Moon, Sun, Languages, Keyboard, Signpost, Ask: MessageSquareText };
+const CMD_ICONS = { Moon, Sun, Languages, Keyboard, Signpost, Ask: MessageSquareText, History };
+
+const RECENT_KEY = "son-acilan-sayfalar";
+type Recent = { href: string; label: string };
+
+/** Son açılan sayfalar (komut menüsünde boş aramada en üstte): sekme başlığından okunur, en çok 6. */
+function useRecordRecent() {
+  const pathname = usePathname();
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const label = document.title.split(" · ").slice(0, -1).join(" · ").trim();
+      if (!label) return;
+      const href = window.location.pathname + window.location.search;
+      try {
+        const list: Recent[] = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+        const next = [{ href, label }, ...(Array.isArray(list) ? list : []).filter((r) => r && r.href !== href)].slice(0, 6);
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch {}
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [pathname]);
+}
+
+function readRecent(): Recent[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((r): r is Recent => typeof r?.href === "string" && typeof r?.label === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 const fold = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i");
 
@@ -284,6 +494,7 @@ function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections:
   const setLocale = useSetLocale();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
+  const [recent] = useState<Recent[]>(readRecent);
   const listRef = useRef<HTMLUListElement>(null);
   // Mağaza listesi menü açılınca bir kez alınır; marka, birim kodu ya da AVM adıyla doğrudan mağazaya gidilir.
   const [stores, setStores] = useState<{ id: number; code: string; brand: string | null; mall: string }[]>([]);
@@ -309,7 +520,9 @@ function CommandMenu({ sections, canSearchStores, canAsk, onClose }: { sections:
   ];
   const fq = fold(q.trim());
   const match = (c: Cmd) => !fq || fold(c.label).includes(fq);
+  const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "";
   const results: Cmd[] = [
+    ...(!fq ? recent.filter((r) => r.href !== here).slice(0, 5).map((r): Cmd => ({ id: `son:${r.href}`, label: r.label, group: t("Son açılanlar"), href: r.href, icon: "History" })) : []),
     ...pages.filter(match),
     ...(canAsk && q.trim().length > 6 ? [{ id: "ask", label: t("Asistana sor: “{q}”", { q: q.trim() }), group: t("Soru sor"), href: `/asistan?q=${encodeURIComponent(q.trim())}`, icon: "Ask" as const }] : []),
     ...(fq

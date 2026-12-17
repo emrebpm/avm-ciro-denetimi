@@ -140,7 +140,7 @@ export const QUESTIONS: Question[] = [
     text: "Mağazada elle tutulan bir ciro takip listesi var mı?",
     type: "secim",
     options: { evet: "Var", hayir: "Yok" },
-    hint: "Varsa bir kopyasını isteyin ve belge mutabakatına ekleyin.",
+    hint: "Varsa bir kopyasını isteyin ve ciro yeniden hesaplama ekranında mağazanın belgelerine ekleyin.",
   },
   {
     code: "G14",

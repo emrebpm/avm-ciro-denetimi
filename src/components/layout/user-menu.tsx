@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, Keyboard, LogOut, Monitor, Moon, Signpost, Sun } from "lucide-react";
+import { EyeOff, KeyRound, Keyboard, LogOut, Monitor, Moon, PanelLeft, PanelLeftClose, Signpost, Sun } from "lucide-react";
 import { logout } from "@/app/giris/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { DENSITY_COOKIE, LOCALE_COOKIE, THEME_COOKIE, writePrefCookie, type Density, type Locale, type ThemePref } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
+import { useShell } from "./shell-state";
 
 export const TOUR_EVENT = "avm:tanitim-turu";
 export const HELP_EVENT = "avm:kisayollar";
@@ -81,6 +82,7 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemePref>("acik");
   const [density, setDensity] = useState<Density>("sik");
+  const shell = useShell();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -150,6 +152,19 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
                 options={[
                   { key: "tr", label: "Türkçe" },
                   { key: "en", label: "English" },
+                ]}
+              />
+            </div>
+            <div className="hidden xl:block">
+              <p className="mb-1 text-[12px] text-ink-3">{t("Kenar menüsü")}</p>
+              <Seg
+                label={t("Kenar menüsü")}
+                value={shell.sidebar}
+                onChange={(v) => shell.setSidebar(v)}
+                options={[
+                  { key: "genis", label: t("Geniş"), icon: <PanelLeft className="size-3.5" aria-hidden /> },
+                  { key: "dar", label: t("Dar"), icon: <PanelLeftClose className="size-3.5" aria-hidden /> },
+                  { key: "gizli", label: t("Gizli"), icon: <EyeOff className="size-3.5" aria-hidden /> },
                 ]}
               />
             </div>

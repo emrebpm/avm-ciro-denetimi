@@ -1,8 +1,10 @@
 import { requireUser } from "@/lib/auth/session";
 import { can, isTenantRole, ROLE_LABELS, type Permission } from "@/lib/auth/rbac";
 import { getSelectedMallIds, getUserMalls } from "@/server/context";
-import { isPresentationMode } from "@/lib/presentation";
 import { Sidebar, Topbar, type NavIcon, type NavSection } from "@/components/layout/sidebar";
+import { ShellStateProvider } from "@/components/layout/shell-state";
+import { cookies } from "next/headers";
+import { parseSidebar, SIDEBAR_COOKIE } from "@/lib/prefs";
 import { MallSwitcher } from "@/components/layout/mall-switcher";
 import { SetupBanner } from "@/components/layout/setup-banner";
 import { getDataState } from "@/server/queries/setup-state";
@@ -10,45 +12,73 @@ import { Tx } from "@/components/ui/tx";
 import { formatDate, toIstanbulDateString } from "@/lib/format";
 
 type Item = { href: string; label: string; icon: NavIcon; perm: Permission };
+type Section = { title?: string; step?: number; hint?: string; items: Item[] };
 
-const MALL_NAV: { title?: string; items: Item[] }[] = [
+/*
+ * Menü denetim akışını baştan sona izler: veri girer → risk analizi hangi mağazaya bakılacağını söyler →
+ * testler (güvenilirlik sırasıyla: belgeye dayalı üstte, istatistiksel en altta) → vaka, karar ve tahsilat → raporlama.
+ * Yönetim ekranları en altta, numarasız.
+ */
+const MALL_NAV: Section[] = [
   {
     items: [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
       { href: "/sihirbaz", label: "Denetim sihirbazı", icon: "Workflow", perm: "sihirbaz.kullan" },
-      { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
-      { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
-      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
-      { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
-      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
-      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
     ],
   },
   {
-    title: "Denetim testleri",
+    step: 1,
+    title: "Veri toplama",
+    hint: "Sözleşme, beyan, belge ve dış veriler sisteme buradan girer",
     items: [
-      { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
+      { href: "/veri-yukleme", label: "Veri yükleme rehberi", icon: "Upload", perm: "panel.gor" },
+      { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
+      { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
+      { href: "/yonetim/veri-aktarimi", label: "Excel ile toplu aktarım", icon: "FileSpreadsheet", perm: "sozlesme.yonet" },
+      { href: "/entegrasyonlar", label: "Entegrasyonlar (API)", icon: "Plug", perm: "entegrasyon.yonet" },
+      { href: "/veri-kaynaklari", label: "Dış veri kaynakları", icon: "Database", perm: "dis_veri.gor" },
+    ],
+  },
+  {
+    step: 2,
+    title: "Risk analizi",
+    hint: "Kurallar ve modeller hangi mağazanın inceleneceğini gösterir; plan buna göre yapılır",
+    items: [
+      { href: "/denetim", label: "Denetim masası", icon: "ShieldAlert", perm: "denetim.gor" },
+      { href: "/magazalar", label: "Mağazalar", icon: "Store", perm: "magaza.gor" },
+      { href: "/denetim-plani", label: "Denetim planı", icon: "CalendarRange", perm: "plan.gor" },
+    ],
+  },
+  {
+    step: 3,
+    title: "Denetim testleri",
+    hint: "Güvenilirlik sırasıyla: belgeye dayalı testler üstte, istatistiksel testler en altta",
+    items: [
+      { href: "/mutabakat", label: "Ciro yeniden hesaplama", icon: "FileCheck2", perm: "denetim.gor" },
+      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
       { href: "/saha-testleri", label: "Saha testleri", icon: "ClipboardList", perm: "denetim.gor" },
       { href: "/saha-kanitlari", label: "Saha kanıtları", icon: "Camera", perm: "denetim.gor" },
-      { href: "/mutabakat", label: "Belge mutabakatı", icon: "FileCheck2", perm: "denetim.gor" },
+      { href: "/istatistik", label: "İstatistiksel testler", icon: "Sigma", perm: "denetim.gor" },
     ],
   },
   {
-    title: "Ciro ve kira",
+    step: 4,
+    title: "Vaka ve tahsilat",
+    hint: "Bulgudan vakaya, karardan ek kira tahakkukuna ve hukuki takibe",
     items: [
-      { href: "/beyanlar", label: "Beyan takibi", icon: "ClipboardCheck", perm: "beyan.takip" },
-      { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
+      { href: "/vakalar", label: "Vakalar", icon: "FolderSearch", perm: "denetim.gor" },
       { href: "/ciro-kirasi", label: "Ciro kirası", icon: "Receipt", perm: "kira.gor" },
-      { href: "/omnikanal", label: "Omnikanal satış", icon: "Shuffle", perm: "omnikanal.gor" },
-      { href: "/sozlesmeler", label: "Sözleşmeler", icon: "FileText", perm: "sozlesme.gor" },
       { href: "/hukuki", label: "Hukuki takip", icon: "Scale", perm: "hukuk.gor" },
     ],
   },
   {
-    title: "Veri",
+    step: 5,
+    title: "Raporlama ve karar",
+    hint: "Kiracı karnesi, dönem raporları ve sorularınıza tablo ya da grafikle yanıt",
     items: [
-      { href: "/veri-kaynaklari", label: "Dış veri kaynakları", icon: "Database", perm: "dis_veri.gor" },
-      { href: "/entegrasyonlar", label: "Entegrasyonlar", icon: "Plug", perm: "entegrasyon.yonet" },
+      { href: "/kiraci-karnesi", label: "Kiracı karnesi", icon: "Gauge", perm: "karne.gor" },
+      { href: "/raporlar", label: "Dönem raporları", icon: "BarChart3", perm: "rapor.gor" },
+      { href: "/asistan", label: "Soru sor", icon: "MessageSquareText", perm: "rapor.gor" },
     ],
   },
   {
@@ -56,7 +86,6 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
     items: [
       { href: "/yonetim/kurallar", label: "Kurallar ve eşikler", icon: "SlidersHorizontal", perm: "kural.gor" },
       { href: "/yonetim/analiz", label: "Model doğrulama", icon: "Activity", perm: "kural.gor" },
-      { href: "/yonetim/veri-aktarimi", label: "Veri aktarımı", icon: "Upload", perm: "sozlesme.yonet" },
       { href: "/yonetim/kullanicilar", label: "Kullanıcılar", icon: "Users", perm: "kullanici.yonet" },
       { href: "/yonetim/bildirimler", label: "Bildirimler", icon: "Mail", perm: "panel.gor" },
       { href: "/yonetim/denetim-izi", label: "Denetim izi", icon: "ScrollText", perm: "denetim_izi.gor" },
@@ -64,7 +93,7 @@ const MALL_NAV: { title?: string; items: Item[] }[] = [
   },
 ];
 
-const TENANT_NAV: { title?: string; items: Item[] }[] = [
+const TENANT_NAV: Section[] = [
   {
     items: [
       { href: "/portal", label: "Özet", icon: "Home", perm: "portal.gor" },
@@ -81,18 +110,21 @@ const TENANT_NAV: { title?: string; items: Item[] }[] = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
-  const presenting = process.env.DEMO_MODE === "true" && (await isPresentationMode());
   const tenant = isTenantRole(user.role);
   const malls = await getUserMalls(user);
   const selected = await getSelectedMallIds(user);
   const sections: NavSection[] = (tenant ? TENANT_NAV : MALL_NAV)
-    .map((s) => ({ title: s.title, items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon })) }))
+    .map((s) => ({ title: s.title, step: s.step, hint: s.hint, items: s.items.filter((i) => can(user.role, i.perm)).map(({ href, label, icon }) => ({ href, label, icon })) }))
     .filter((s) => s.items.length);
 
   const productLabel = tenant ? "Ciro Beyan Portalı" : "AVM Ciro Denetimi";
   // Yayın sürümü: Railway derlemesindeki commit (destek talebinde hangi sürüm olduğu görülsün).
   const version = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? null;
-  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo: process.env.DEMO_MODE === "true", version };
+  const demo = process.env.DEMO_MODE === "true";
+  // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa kenar menüsündeki "Demo ortamı" ipucunda söylenir.
+  const demoDate = demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? formatDate(process.env.DEMO_TODAY) : null;
+  const shellUser = { name: user.name, role: ROLE_LABELS[user.role], demo, demoDate, version };
+  const sidebarMode = parseSidebar((await cookies()).get(SIDEBAR_COOKIE)?.value);
   // Yeni (pilot) ortam: sözleşme yüklenene kadar AVM ekranlarında yönlendirme şeridi.
   const empty = !tenant && !shellUser.demo && (await getDataState(user)).leases === 0;
   const mallList = malls.map((m) => ({ id: m.id, name: m.name, city: m.city }));
@@ -109,10 +141,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <MallSwitcher malls={mallList} value={selected.value} />
   );
 
-  // Demo tarihi sabitlenmişse (DEMO_TODAY) ve bugünden farklıysa söylenir: "son gün" ve süreler o güne göre hesaplanır.
-  const demoDate = shellUser.demo && process.env.DEMO_TODAY && process.env.DEMO_TODAY !== toIstanbulDateString(new Date()) ? process.env.DEMO_TODAY : null;
-
   return (
+    <ShellStateProvider initialSidebar={sidebarMode}>
     <div className="min-h-screen bg-surface">
       <a
         href="#icerik"
@@ -121,24 +151,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <Tx>Ana içeriğe geç</Tx>
       </a>
       <Topbar sections={sections} productLabel={productLabel} scope={scope} drawerScope={drawerScope} user={shellUser} canSearchStores={can(user.role, "magaza.gor")} tenant={tenant} canAsk={!tenant && can(user.role, "rapor.gor")} />
-      {shellUser.demo && presenting ? (
-        <p className="border-b border-line px-4 py-0.5 text-right text-[11.5px] text-ink-3" role="note">
-          <Tx>Demo · kurgusal veri</Tx>
-        </p>
-      ) : shellUser.demo ? (
-        <p className="border-b border-warn/30 bg-warn-bg px-4 py-1 text-center text-[12px] text-ink-2" role="note">
-          <strong className="font-semibold">
-            <Tx>Demo · kurgusal veri.</Tx>
-          </strong>{" "}
-          <Tx>{"Şirket, mağaza ve kişi adları kurgusaldır; demo verisi her gece 03:00'te sıfırlanır."}</Tx>
-          {demoDate ? (
-            <>
-              {" "}
-              <Tx>Demo tarihi</Tx> <span className="num font-medium">{formatDate(demoDate)}</span>: <Tx>süreler ve son günler bu tarihe göre hesaplanır.</Tx>
-            </>
-          ) : null}
-        </p>
-      ) : null}
       {empty ? <SetupBanner canImport={can(user.role, "sozlesme.yonet")} /> : null}
       <div className="flex">
         <Sidebar sections={sections} user={shellUser} />
@@ -147,5 +159,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </main>
       </div>
     </div>
+    </ShellStateProvider>
   );
 }

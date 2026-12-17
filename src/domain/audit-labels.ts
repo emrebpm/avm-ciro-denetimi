@@ -87,7 +87,7 @@ export const PREFIX_LABELS: Record<string, string> = {
   kullanici: "Kullanıcı",
   kural: "Kural",
   liste: "Liste dökümü",
-  mutabakat: "Belge mutabakatı",
+  mutabakat: "Ciro yeniden hesaplama",
   omnikanal: "Omnikanal",
   oturum: "Oturum",
   plan: "Denetim planı",

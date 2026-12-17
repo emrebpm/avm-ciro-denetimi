@@ -20,6 +20,7 @@ const API_KEY = process.env.DEMO_API_KEY ?? "avm_demo_bereket_erp_2026_ornek";
 
 const PAGES: [string, Permission | Permission[]][] = [
   ["/panel", "panel.gor"],
+  ["/veri-yukleme", "panel.gor"],
   ["/denetim", "denetim.gor"],
   ["/vakalar", "denetim.gor"],
   // Finans vakayı salt okunur görür (tahakkukun dayanağı); düzenleme denetim yetkisiyle.

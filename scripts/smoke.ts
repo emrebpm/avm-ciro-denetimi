@@ -93,6 +93,10 @@ const PAGES: [string, Permission | Permission[]][] = [
   ...["ozet", "veri", "analiz", "derin&sozlesme=24", "simulasyon&oran=1&ciro=-5", "soru", "plan", "hukuk", "yazisma", "rapor", "onay"].map((a) => [`/sihirbaz?adim=${a}`, "sihirbaz.kullan"] as [string, Permission]),
   ["/sihirbaz/rapor", "sihirbaz.kullan"],
   ["/sihirbaz/rapor?sozlesme=24", "sihirbaz.kullan"],
+  ["/destek", "destek.kullan"],
+  ["/destek?sekme=tum", "destek.kullan"],
+  ["/destek/yeni", "destek.kullan"],
+  ["/destek/yeni?tur=sistem&sayfa=%2Fpanel", "destek.kullan"],
 ];
 
 // Sayfa içinde yakalanan hata kartı ve Next'in hata işaretleri
@@ -160,6 +164,11 @@ async function main() {
       await sql`insert into sessions (id, user_id, expires_at) values (${tokens.at(-1)!}, ${u.id}, now() + interval '1 hour')`;
       const results: Result[] = [];
       for (const [path, perm] of PAGES) results.push(await check(path, token, (Array.isArray(perm) ? perm : [perm]).some((p) => can(u.role, p))));
+      // Destek talebi ayrıntısı: kullanıcının açtığı ilk talep, denetim ekibinde ilk talep.
+      const [own] = can(u.role, "destek.yonet")
+        ? await sql<{ id: number }[]>`select id from support_tickets order by id limit 1`
+        : await sql<{ id: number }[]>`select id from support_tickets where requester_id = ${u.id} order by id limit 1`;
+      if (own) results.push(await check(`/destek/${own.id}`, token, true));
       // Üst çubuktaki "Bekleyen işler": her rolde 200 ve liste dönmeli.
       const inbox = await fetch(BASE + "/api/bekleyen-isler", { headers: { cookie: `avm_oturum=${token}` } });
       const inboxBody = inbox.status === 200 ? ((await inbox.json()) as { items?: unknown }) : null;

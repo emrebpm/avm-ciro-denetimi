@@ -21,6 +21,7 @@ import { FillFieldsButton } from "@/components/forms/fill-fields-button";
 import { DOC_KINDS, type DocKind } from "@/domain/reconciliation/documents";
 import { CaseStatusBadge, CaseStepper } from "@/components/domain/case-status";
 import { Tx } from "@/components/ui/tx";
+import { CaseSupportCard } from "@/components/domain/support-case";
 import { DOC_ITEMS, DOC_LABEL, docRequestMessage, nextCaseStep, suggestDocuments } from "@/domain/case-flow";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -206,6 +207,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               </CardBody>
             </Card>
           ) : null}
+          <CaseSupportCard user={user} caseId={c.id} />
         </div>
 
         <div className="order-first space-y-4 xl:order-none">

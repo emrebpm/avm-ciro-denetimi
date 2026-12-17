@@ -25,6 +25,7 @@ import {
   Keyboard,
   Languages,
   LayoutDashboard,
+  LifeBuoy,
   Menu,
   MessageSquareText,
   Moon,
@@ -50,7 +51,6 @@ import {
   PanelLeftOpen,
   Star,
   Workflow,
-  LifeBuoy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
@@ -79,6 +79,7 @@ const ICONS = {
   Home,
   Inbox,
   LayoutDashboard,
+  LifeBuoy,
   MessageSquareText,
   Mail,
   PenLine,
@@ -93,7 +94,6 @@ const ICONS = {
   Upload,
   Users,
   Workflow,
-  LifeBuoy,
 };
 
 export type NavIcon = keyof typeof ICONS;

@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { AlertTriangle, LifeBuoy, RotateCcw } from "lucide-react";
+import { Button, buttonClass } from "@/components/ui/button";
 
 /** Yeni yayından sonra eski sekmenin gönderdiği işlem bulunamaz: sayfa yenilenince yeni sürüm yüklenir. */
 const isVersionSkew = (e: unknown) => e instanceof Error && /Server Action|Failed to find|ChunkLoadError|Loading chunk/i.test(e.message);
@@ -10,6 +12,9 @@ const isVersionSkew = (e: unknown) => e instanceof Error && /Server Action|Faile
 /** Beklenmeyen sunucu hatasında sayfanın tamamı yerine yalnız içerik alanı bu kartı gösterir. */
 export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   const skew = isVersionSkew(error);
+  const pathname = usePathname();
+  // "Sorunu bildir": sayfa adresi ve hata kodu sistem sorunu talebine hazır gelir.
+  const report = `/destek/yeni?${new URLSearchParams({ tur: "sistem", sayfa: (pathname ?? "").slice(0, 300), ...(error.digest ? { hata: error.digest } : {}) }).toString()}`;
   useEffect(() => {
     console.error(error);
     if (skew) {
@@ -28,12 +33,19 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
       <p className="mt-1.5 text-sm text-ink-3">
         {skew
           ? "Siz bu sayfadayken yeni sürüm yayına alındı. Sayfayı yenileyin; girdiğiniz bilgiler kaydedilmediyse yeniden girmeniz gerekebilir."
-          : "Geçici bir sorun olabilir. Yeniden deneyin; sorun sürerse sistem yöneticisine aşağıdaki kodu iletin."}
+          : "Geçici bir sorun olabilir. Yeniden deneyin; sorun sürerse “Sorunu bildir” ile denetim ekibine iletin, hata kodu talebe kendiliğinden eklenir."}
       </p>
       {error.digest ? <p className="mt-2 font-mono text-xs text-ink-3">Hata kodu: {error.digest}</p> : null}
-      <Button className="mt-5" onClick={() => (skew ? window.location.reload() : retry())}>
-        <RotateCcw className="size-4" aria-hidden /> {skew ? "Sayfayı yenile" : "Yeniden dene"}
-      </Button>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <Button onClick={() => (skew ? window.location.reload() : retry())}>
+          <RotateCcw className="size-4" aria-hidden /> {skew ? "Sayfayı yenile" : "Yeniden dene"}
+        </Button>
+        {skew ? null : (
+          <Link href={report} className={buttonClass("secondary")}>
+            <LifeBuoy className="size-4" aria-hidden /> Sorunu bildir
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

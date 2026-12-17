@@ -60,7 +60,7 @@ GRANT USAGE, SELECT ON SEQUENCE "ai_drafts_id_seq" TO avm_app;
 ALTER TABLE "notifications" DROP CONSTRAINT IF EXISTS "notifications_chk";
 --> statement-breakpoint
 ALTER TABLE "notifications" ADD CONSTRAINT "notifications_chk" CHECK (
-    kind IN ('haftalik_ozet', 'beyan_hatirlatma', 'belge_hatirlatma', 'deneme', 'sihirbaz_eposta')
+    kind IN ('haftalik_ozet', 'beyan_hatirlatma', 'belge_hatirlatma', 'deneme', 'destek_talebi', 'destek_yaniti', 'sihirbaz_eposta')
     AND channel IN ('eposta', 'whatsapp', 'sms')
     AND status IN ('bekliyor', 'gonderildi', 'demo', 'atlandi', 'hata')
   );

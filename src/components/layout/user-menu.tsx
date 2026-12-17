@@ -137,7 +137,8 @@ export function UserMenu({ user }: { user: { name: string; role: string } }) {
                   applyTheme(v);
                 }}
                 options={[
-                  { key: "acik", label: t("Açık"), icon: <Sun className="size-3.5" aria-hidden /> },
+                  // "Açık" sözlükte durum anlamında (Open); tema seçeneği ayrı çevrilir.
+                  { key: "acik", label: locale === "en" ? "Light" : "Açık", icon: <Sun className="size-3.5" aria-hidden /> },
                   { key: "koyu", label: t("Koyu"), icon: <Moon className="size-3.5" aria-hidden /> },
                   { key: "sistem", label: t("Sistem"), icon: <Monitor className="size-3.5" aria-hidden /> },
                 ]}

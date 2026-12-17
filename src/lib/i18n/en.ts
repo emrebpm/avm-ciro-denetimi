@@ -2,7 +2,11 @@
  * İngilizce arayüz sözlüğü: anahtar Türkçe metnin kendisidir.
  * Yeni bir ekran metni eklerken buraya karşılığını da ekleyin; eklenmezse İngilizce arayüzde Türkçe görünür.
  */
+import { EN_SUPPORT } from "./en-destek";
+
 export const EN: Record<string, string> = {
+  /* ---- Destek ve yazışma (en-destek.ts) ---- */
+  ...EN_SUPPORT,
   /* ---- Kabuk: menü, üst çubuk, komut menüsü ---- */
   "Ana menü": "Main menu",
   Menü: "Menu",
@@ -103,7 +107,7 @@ export const EN: Record<string, string> = {
   /* ---- Kullanıcı menüsü, kısayollar, tur ---- */
   "Kullanıcı menüsü": "User menu",
   Tema: "Theme",
-  Açık: "Light",
+  Açık: "Open",
   Koyu: "Dark",
   Sistem: "System",
   Dil: "Language",

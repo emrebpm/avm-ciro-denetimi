@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n/client";
  * tarayıcı motoru gerekmez, sayfa A4 ölçüsünde tasarlanmıştır.
  * autoPrint: sayfa karneden "PDF" düğmesiyle açıldıysa yazdırma penceresi kendiliğinden açılır.
  */
-export function PrintToolbar({ backHref, autoPrint = false }: { backHref: string; autoPrint?: boolean }) {
+export function PrintToolbar({ backHref, autoPrint = false, multiPage = false }: { backHref: string; autoPrint?: boolean; multiPage?: boolean }) {
   const t = useT();
   useEffect(() => {
     if (!autoPrint) return;
@@ -30,7 +30,7 @@ export function PrintToolbar({ backHref, autoPrint = false }: { backHref: string
           <FileDown className="size-4" aria-hidden />
           {t("PDF olarak kaydet")}
         </button>
-        <p className="min-w-0 flex-1 text-[12px] text-ink-3">{t("Açılan pencerede hedef olarak “PDF olarak kaydet”i seçin. Sayfa A4, tek sayfadır.")}</p>
+        <p className="min-w-0 flex-1 text-[12px] text-ink-3">{multiPage ? t("Açılan pencerede hedef olarak “PDF olarak kaydet”i seçin. Belge A4, çok sayfalıdır.") : t("Açılan pencerede hedef olarak “PDF olarak kaydet”i seçin. Sayfa A4, tek sayfadır.")}</p>
         <a href={backHref} className="inline-flex h-8 items-center gap-1 rounded-[6px] px-2 text-[13px] text-ink-2 hover:bg-hover">
           <X className="size-4" aria-hidden />
           {t("Kapat")}

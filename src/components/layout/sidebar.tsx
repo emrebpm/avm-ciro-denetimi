@@ -50,6 +50,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Star,
+  Workflow,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
@@ -92,6 +93,7 @@ const ICONS = {
   Store,
   Upload,
   Users,
+  Workflow,
 };
 
 export type NavIcon = keyof typeof ICONS;

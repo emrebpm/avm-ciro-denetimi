@@ -24,6 +24,7 @@ const MALL_NAV: Section[] = [
   {
     items: [
       { href: "/panel", label: "Genel bakış", icon: "LayoutDashboard", perm: "panel.gor" },
+      { href: "/sihirbaz", label: "Denetim sihirbazı", icon: "Workflow", perm: "sihirbaz.kullan" },
       // Akışın dışında: denetim ekibiyle yazışma, sistem sorunu ve öneri (denetçi için gelen kutusu).
       { href: "/destek", label: "Destek", icon: "LifeBuoy", perm: "destek.kullan" },
     ],
@@ -103,6 +104,7 @@ const TENANT_NAV: Section[] = [
       { href: "/portal/excel", label: "Excel ile yükleme", icon: "Upload", perm: "beyan.toplu" },
       { href: "/portal/belgeler", label: "Belgeler", icon: "FolderUp", perm: "belge.yukle" },
       { href: "/portal/talepler", label: "Talepler", icon: "Inbox", perm: "portal.gor" },
+      { href: "/portal/asistan", label: "Beyan asistanı", icon: "MessageSquareText", perm: "portal.gor" },
       { href: "/destek", label: "Destek", icon: "LifeBuoy", perm: "destek.kullan" },
       { href: "/portal/raporlar", label: "Raporlarım", icon: "BarChart3", perm: "portal.gor" },
       { href: "/portal/entegrasyon", label: "Entegrasyon (API)", icon: "Plug", perm: "api_anahtari.yonet" },

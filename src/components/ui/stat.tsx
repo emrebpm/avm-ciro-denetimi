@@ -53,7 +53,7 @@ export function Stat({
             </span>
           ) : null}
           {deltaLabel ? <span>{tx(deltaLabel)}</span> : null}
-          {hint ? <span>{tx(hint)}</span> : null}
+          {hint ? <span>{deltaLabel ? " · " : null}{tx(hint)}</span> : null}
         </p>
       ) : null}
     </div>

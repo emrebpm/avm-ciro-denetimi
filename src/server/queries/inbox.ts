@@ -132,6 +132,16 @@ export async function getInbox(user: AuthUser, mallIds: number[]): Promise<Inbox
       const r = await one<{ n: number }>(tx, sql`select count(*)::int as n from cases where status = 'karar' and ${mallIn("mall_id", mallIds)}`);
       if (r?.n) items.push({ key: "karar", count: r.n, label: "Karar aşamasındaki vaka", href: "/vakalar?durum=acik", tone: "info" });
     }
+    if (can(role, "sihirbaz.onayla")) {
+      // Sihirbazın hazırladığı e-posta taslakları: onaya sunulan ya da gönderilemeyen.
+      const r = await one<{ pending: number; failed: number }>(
+        tx,
+        sql`select count(*) filter (where status = 'onay_bekliyor')::int as pending, count(*) filter (where status = 'hata')::int as failed
+            from ai_drafts where mall_ids && ${sql.raw(`array[${mallIds.map(Number).join(",") || "0"}]::int[]`)}`,
+      );
+      if (r?.failed) items.push({ key: "eposta-hata", count: r.failed, label: "Gönderilemeyen e-posta", href: "/sihirbaz?adim=onay", tone: "critical" });
+      if (r?.pending) items.push({ key: "eposta-onay", count: r.pending, label: "Onay bekleyen e-posta taslağı", hint: "Sihirbaz: gönderim ve onay", href: "/sihirbaz?adim=onay", tone: "warn" });
+    }
     items.push(...(await supportItems(tx, user, mallIds)));
     const order = { critical: 0, warn: 1, info: 2 } as const;
     return items.sort((a, b) => order[a.tone] - order[b.tone]);

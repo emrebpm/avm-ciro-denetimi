@@ -5,8 +5,8 @@ export const EN_DEMO: Record<string, string> = {
   "Demoda kapalı": "Disabled in the demo",
   "Demoda telefon numarası kaydedilmez; hatırlatma kanalını pilot ortamında seçersiniz.":
     "Phone numbers are not stored in the demo; you choose the reminder channel in the pilot environment.",
-  "Ayrıcalıklı rollerde {dk} dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz. İki adımlı doğrulama (TOTP) yol haritasında.":
-    "Privileged sessions close after {dk} minutes of inactivity; 5 failed attempts lock the account for 15 minutes. You can issue a new temporary password from the list to a user who forgot it. Two-step verification (TOTP) is on the roadmap.",
+  "Ayrıcalıklı rollerde {dk} dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz; kullanıcı ilk girişte kendi şifresini belirler. İki adımlı doğrulama (TOTP) yol haritasında.":
+    "Privileged sessions close after {dk} minutes of inactivity; 5 failed attempts lock the account for 15 minutes. You can issue a new temporary password from the list to a user who forgot it; they choose their own password at first sign-in. Two-step verification (TOTP) is on the roadmap.",
   "Kendi AVM'nizin verisiyle görmek için görüşme talep edin": "Request a meeting to see it with your own mall's data",
   "Kendi verinizle görün": "See it with your own data",
   "30 dakikalık görüşmede AVM'nizin sözleşme ve beyan dosyasıyla nasıl çalışacağını gösterelim.": "In a 30-minute meeting we show how it works with your mall's lease and sales report file.",

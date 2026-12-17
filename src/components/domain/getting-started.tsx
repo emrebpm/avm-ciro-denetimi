@@ -25,10 +25,12 @@ export function GettingStarted({ state, canImport, canUsers }: { state: DataStat
     },
     {
       done: state.tenantUsers > 0,
-      title: "Kiracılara beyan portalı hesabı açın",
-      text: state.tenantUsers ? `${state.tenantUsers} kiracı kullanıcısı var.` : "Kiracılar aylık beyanlarını portaldan ya da Excel ile kendileri girer.",
-      href: canUsers ? "/yonetim/kullanicilar" : undefined,
-      cta: "Kullanıcılar",
+      title: "Kiracıları beyan portalına davet edin",
+      text: state.tenantUsers
+        ? `${state.tenantUsers} kiracı kullanıcısı var.`
+        : "Excel'deki kiracı e-postalarına tek tıkla davet bağlantısı gider; kiracı kendi şifresini belirler, aylık beyanını portaldan girer.",
+      href: canUsers ? "/yonetim/kullanicilar#kiraci-davetleri" : undefined,
+      cta: "Kiracı davetleri",
     },
     { done: state.analysed, title: "Analiz", text: state.analysed ? "Risk puanları ve bulgular hazır." : "Beyanlar yüklenince analiz kendiliğinden çalışır." },
   ];

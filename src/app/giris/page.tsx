@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getSessionUser } from "@/lib/auth/session";
 import { homePath } from "@/lib/auth/rbac";
 import { param, type SearchParams } from "@/lib/utils";
 import { BPM } from "@/lib/brand";
@@ -11,6 +11,7 @@ import { LoginPanel } from "./login-form";
 import { Landing } from "./landing";
 import { cleanSource } from "@/server/demo-sales";
 import { needsSetup } from "@/server/services/organization";
+import { selfResetAvailable } from "@/server/actions/password-links";
 
 /**
  * Giriş ekranı açılış sayfası düzeninde mi açılsın? Demo ortamında (avm.bpmturkey.com, tanıtım e-postalarının
@@ -73,8 +74,8 @@ function TileWall() {
 }
 
 export default async function LoginPage({ searchParams }: { searchParams: SearchParams }) {
-  const user = await getCurrentUser();
-  if (user) redirect(homePath(user.role));
+  const user = await getSessionUser();
+  if (user) redirect(user.mustChangePassword ? "/sifre-belirle" : homePath(user.role));
   const sp = await searchParams;
   const demo = process.env.DEMO_MODE === "true";
   // Sunum modunda demo hesapları ve şifre gösterilmez; yalnız "kurgusal veri" ibaresi kalır.
@@ -83,6 +84,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   // Gerçek müşteri ortamı ilk açıldığında henüz kullanıcı yoktur: kurulum ekranına yönlendirilir.
   const setup = !demo && Boolean(process.env.KURULUM_ANAHTARI) && (await needsSetup());
   const t = await getT();
+  const selfReset = await selfResetAvailable();
   const accounts = hints ? DEMO.map((a) => ({ ...a, label: t(a.label), role: t(a.role) })) : [];
 
   if (landingEnabled() && !setup) {
@@ -94,7 +96,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
         demoPassword={hints ? "Demo2026!" : undefined}
         donus={param(sp, "donus")}
         kaynak={cleanSource(param(sp, "k")) || undefined}
-        loginPanel={<LoginPanel variant="landing" donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />}
+        loginPanel={<LoginPanel variant="landing" selfReset={selfReset} donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />}
       />
     );
   }
@@ -132,7 +134,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
             <strong className="font-semibold">Platform henüz kurulmadı.</strong> İlk yönetici hesabını oluşturmak için kurulum ekranına gidin →
           </a>
         ) : null}
-        <LoginPanel donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
+        <LoginPanel selfReset={selfReset} donus={param(sp, "donus")} demoAccounts={accounts} demoPassword={hints ? "Demo2026!" : undefined} support={BPM.support} />
       </main>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 text-[12px] text-white/60 sm:px-8">

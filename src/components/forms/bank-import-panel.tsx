@@ -47,6 +47,18 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
   const done = report?.mode === "aktar";
   const ready = report?.files.filter((f) => f.ok && !f.duplicate).length ?? 0;
   const failed = report?.files.filter((f) => !f.ok).length ?? 0;
+  const dupes = report?.files.filter((f) => f.ok && f.duplicate).length ?? 0;
+  // Çok dosyalı yüklemede hatalı ve daha önce yüklenmiş dosyalar tek tıkla süzülür.
+  const [show, setShow] = useState<"tum" | "yeni" | "tekrar" | "hata">("tum");
+  const fileGroup = (f: BankImportReport["files"][number]) => (!f.ok ? "hata" : f.duplicate ? "tekrar" : "yeni");
+  const groups = [
+    { key: "yeni" as const, label: done ? "Kaydedilen" : "Kaydedilecek", n: ready },
+    { key: "tekrar" as const, label: "Daha önce yüklenmiş", n: dupes },
+    { key: "hata" as const, label: "Hatalı", n: failed },
+  ].filter((g) => g.n > 0);
+  // Yeni dosya seçilince eski süzgeç boş listeye düşmesin.
+  const active = show !== "tum" && groups.some((g) => g.key === show) ? show : "tum";
+  const shown = report?.files.filter((f) => active === "tum" || fileGroup(f) === active) ?? [];
 
   return (
     <div className="space-y-3">
@@ -111,6 +123,25 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
               </span>
             </p>
           ) : null}
+          {groups.length > 1 ? (
+            <div role="group" aria-label={t("Dosyaları süz")} className="flex flex-wrap gap-1.5">
+              {[{ key: "tum" as const, label: "Tümü", n: report.files.length }, ...groups].map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  aria-pressed={active === g.key}
+                  onClick={() => setShow(g.key)}
+                  className={
+                    active === g.key
+                      ? "inline-flex h-7 items-center gap-1.5 rounded-full border border-brand-500 bg-brand-50 px-2.5 text-[12.5px] font-medium text-brand-700"
+                      : "inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-[12.5px] font-medium text-ink-2 hover:border-line-strong hover:bg-hover-soft"
+                  }
+                >
+                  {t(g.label)} <span className={g.key === "hata" ? "num text-critical" : "num text-ink-3"}>{fmt(g.n)}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <TableWrap className="rounded-[var(--radius-control)] border border-line">
             <Table>
               <THead>
@@ -123,8 +154,8 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
                 </tr>
               </THead>
               <tbody>
-                {report.files.map((f, i) => (
-                  <TR key={i}>
+                {shown.map((f, i) => (
+                  <TR key={`${f.fileName}-${i}`}>
                     <TD className="max-w-0 truncate" title={f.fileName}>
                       {f.fileName}
                     </TD>

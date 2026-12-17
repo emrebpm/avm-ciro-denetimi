@@ -105,8 +105,8 @@ export const EN_LANDING: Record<string, string> = {
   "Platform bulutta çalışır; sunucu ya da program kurulmaz. Mağaza, kiracı, sözleşme ve geçmiş beyanlar tek Excel şablonuyla aktarılır; dosya önce kontrol edilir, onaylayınca kaydedilir.":
     "The platform runs in the cloud; there is no server or software to install. Stores, tenants, leases and past declarations are imported with a single Excel template; the file is checked first and saved once you approve.",
   "Kiracılar sisteme nasıl katılır?": "How do tenants join?",
-  "AVM yönetimi kiracı kullanıcılarını tanımlar. Kiracı beyanını web portalından ya da telefondan girer, Z raporunu fotoğrafla yükleyebilir; zincir mağazalar Excel ya da API ile toplu gönderir.":
-    "Mall management creates the tenant users. Tenants declare through the web portal or from a phone and can upload Z reports as photos; chains send in bulk via Excel or API.",
+  "AVM yönetimi, Excel'deki kiracı e-postalarına tek tıkla davet bağlantısı gönderir; kiracı kendi şifresini belirleyip girer. Beyanını web portalından ya da telefondan girer, Z raporunu fotoğrafla yükleyebilir; zincir mağazalar Excel ya da API ile toplu gönderir.":
+    "Mall management sends invitation links to the tenant e-mails in the Excel file in one click; tenants choose their own password and sign in. They submit reports on the web portal or by phone and can upload a photo of the Z report; chains send in bulk via Excel or API.",
   "Kiracılar Z raporu ve POS kaydı vermek zorunda mı?": "Do tenants have to provide Z reports and POS records?",
   "Yükümlülük kira sözleşmesinden gelir. Platform, sözleşmesinde belge protokolü olan kiracılardan belgeyi ister ve gelmeyenleri ayrıca listeler; belgesi olmayan mağazanın beyanı tahmin modeli ve istatistik testleriyle kontrol edilir.":
     "The obligation comes from the lease. The platform requests documents from tenants whose lease includes a document protocol and lists those that are missing; declarations without documents are checked with the forecast model and statistical tests.",
@@ -157,8 +157,8 @@ export const EN_LANDING: Record<string, string> = {
   Şifreniz: "Your password",
   Gizle: "Hide",
   Göster: "Show",
-  "Şifrenizi kurumunuzun sistem yöneticisi Yönetim → Kullanıcılar ekranından geçici şifreyle sıfırlar; girişten sonra Hesabım sayfasında yenisini belirlersiniz. Kiracıysanız AVM yönetiminize yazın. Yöneticinize ulaşamıyorsanız":
-    "Your organisation's system administrator resets your password with a temporary one under Administration → Users; after signing in you set a new one on My account. Tenants should contact their mall management. If you cannot reach your administrator, contact",
+  "Şifrenizi kurumunuzun sistem yöneticisi Yönetim → Kullanıcılar ekranından geçici şifreyle sıfırlar; geçici şifreyle girdiğinizde kendi şifrenizi belirlersiniz. Kiracıysanız AVM yönetiminizden yeni davet bağlantısı isteyin. Yöneticinize ulaşamıyorsanız":
+    "Your organisation's system administrator resets your password with a temporary one under Administration → Users; when you sign in with it you choose your own password. Tenants should ask their mall management for a new invitation link. If you cannot reach your administrator, contact",
   "BPM destek": "BPM support",
   "Giriş yapılıyor…": "Signing in…",
   "Giriş yap": "Sign in",

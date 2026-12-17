@@ -79,13 +79,13 @@ export default async function ImportPage({ searchParams }: { searchParams: Searc
                 <li>Varsa geçmiş dönem beyanlarını Beyanlar sayfasına ekleyin (en az 12 ay önerilir).</li>
                 <li>Dosyayı yükleyin, kontrol sonucunu inceleyin ve içe aktarın.</li>
                 <li>
-                  Kiracılara beyan portalı hesabı açın:{" "}
+                  Kiracıları beyan portalına davet edin (Kiracılar sayfasındaki e-postalara):{" "}
                   {can(user.role, "kullanici.yonet") ? (
-                    <Link href="/yonetim/kullanicilar" className="text-brand-500 hover:underline">
-                      Kullanıcılar
+                    <Link href="/yonetim/kullanicilar#kiraci-davetleri" className="text-brand-500 hover:underline">
+                      Kiracı davetleri
                     </Link>
                   ) : (
-                    <span>sistem yöneticiniz Kullanıcılar ekranından açar</span>
+                    <span>sistem yöneticiniz Kullanıcılar ekranından davet eder</span>
                   )}
                   {totals.users ? ` (${totals.users} etkin kiracı kullanıcısı var)` : ""}.
                 </li>

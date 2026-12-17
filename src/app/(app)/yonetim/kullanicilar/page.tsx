@@ -16,6 +16,11 @@ import { isDemoMode } from "@/lib/demo";
 import { DemoLockNote } from "@/components/ui/demo-lock-note";
 import { idleMinutes } from "@/lib/auth/session";
 import { Tx } from "@/components/ui/tx";
+import { withScope } from "@/db/scoped";
+import { channelReady } from "@/server/notify/channels";
+import { inviteCandidates } from "@/server/services/tenant-invites";
+import { TenantInvitePanel } from "@/components/forms/tenant-invite-panel";
+import { getT } from "@/lib/i18n/server";
 
 export const metadata = { title: "Kullanıcılar" };
 
@@ -26,6 +31,9 @@ export default async function UsersPage() {
   const mallName = new Map(malls.map((m) => [m.id, m.name]));
   // Demoda hesaplar bütün ziyaretçilerde ortak: kullanıcı açma, kapatma, şifre ve mağaza ataması kapalı.
   const locked = isDemoMode();
+  const t = await getT();
+  const candidates = await withScope(user.scope, (tx) => inviteCandidates(tx, { orgId: user.orgId, mallIds: user.mallIds }));
+  const formatDay = (d: Date | string) => new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", timeZone: "Europe/Istanbul" }).format(new Date(d));
   return (
     <>
       <PageHeader title="Kullanıcılar" />
@@ -47,6 +55,15 @@ export default async function UsersPage() {
                   <TR key={u.id} className={!u.is_active ? "opacity-55" : undefined}>
                     <TD>
                       <span className="font-medium">{u.name}</span>
+                      {u.is_active && u.invite_expires ? (
+                        <Badge tone="neutral" className="ml-2" title={t("Davet bağlantısı {d} tarihine kadar geçerli", { d: formatDay(u.invite_expires) })}>
+                          {t("Davet bekliyor")}
+                        </Badge>
+                      ) : u.is_active && u.must_change_password ? (
+                        <Badge tone="warn" className="ml-2">
+                          {t("İlk girişte şifre belirleyecek")}
+                        </Badge>
+                      ) : null}
                       <p className="text-[12px] text-ink-3">
                         {u.email}
                         {u.title ? ` · ${u.title}` : ""}
@@ -90,10 +107,20 @@ export default async function UsersPage() {
           </Card>
           <Callout title="Güvenlik">
             <Tx vars={{ dk: idleMinutes("denetci") }}>
-              {"Ayrıcalıklı rollerde {dk} dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz. İki adımlı doğrulama (TOTP) yol haritasında."}
+              {"Ayrıcalıklı rollerde {dk} dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz; kullanıcı ilk girişte kendi şifresini belirler. İki adımlı doğrulama (TOTP) yol haritasında."}
             </Tx>
           </Callout>
         </div>
+        {/* 1366 px ve altında yeni kullanıcı formunun altında; geniş ekranda en üstte tam genişlik. */}
+        <Card id="kiraci-davetleri" className="order-first 2xl:col-span-2">
+          <CardHeader
+            title="Kiracı davetleri"
+            description={t("Excel'deki kiracı e-postalarına toplu davet; kiracı ilk girişte kendi şifresini belirler")}
+          />
+          <CardBody>
+            <TenantInvitePanel rows={candidates.map(({ tenantId, name, email, malls, units, status, inviteExpires }) => ({ tenantId, name, email, malls, units, status, inviteExpires }))} canEmail={channelReady.eposta()} locked={locked} />
+          </CardBody>
+        </Card>
       </div>
     </>
   );

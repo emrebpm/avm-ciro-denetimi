@@ -30,12 +30,15 @@ export function LoginPanel({
   demoPassword,
   support,
   variant = "plain",
+  selfReset = false,
 }: {
   donus?: string;
   demoAccounts: DemoAccount[];
   demoPassword?: string;
   support: string;
   variant?: "plain" | "landing";
+  /** E-postayla şifre sıfırlama açık (demo değil, e-posta servisi tanımlı): "Şifremi unuttum" sıfırlama ekranına gider. */
+  selfReset?: boolean;
 }) {
   const t = useT();
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
@@ -163,9 +166,15 @@ export function LoginPanel({
             <label htmlFor="password" className="block text-[13px] font-medium text-white/80">
               {t("Şifre")}
             </label>
-            <button type="button" onClick={() => setShowReset((v) => !v)} aria-expanded={showReset} aria-controls="sifre-yardim" className="text-[12.5px] text-white/55 hover:text-white">
-              {t("Şifremi unuttum")}
-            </button>
+            {selfReset ? (
+              <a href="/sifremi-unuttum" className="text-[12.5px] text-white/55 hover:text-white">
+                {t("Şifremi unuttum")}
+              </a>
+            ) : (
+              <button type="button" onClick={() => setShowReset((v) => !v)} aria-expanded={showReset} aria-controls="sifre-yardim" className="text-[12.5px] text-white/55 hover:text-white">
+                {t("Şifremi unuttum")}
+              </button>
+            )}
           </div>
           <div className="relative">
             <input
@@ -192,7 +201,7 @@ export function LoginPanel({
           {showReset ? (
             <div id="sifre-yardim" className="rounded-[10px] border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-white/70">
               {t(
-                "Şifrenizi kurumunuzun sistem yöneticisi Yönetim → Kullanıcılar ekranından geçici şifreyle sıfırlar; girişten sonra Hesabım sayfasında yenisini belirlersiniz. Kiracıysanız AVM yönetiminize yazın. Yöneticinize ulaşamıyorsanız",
+                "Şifrenizi kurumunuzun sistem yöneticisi Yönetim → Kullanıcılar ekranından geçici şifreyle sıfırlar; geçici şifreyle girdiğinizde kendi şifrenizi belirlersiniz. Kiracıysanız AVM yönetiminizden yeni davet bağlantısı isteyin. Yöneticinize ulaşamıyorsanız",
               )}{" "}
               <a href={`mailto:${support}?subject=${encodeURIComponent("AVM Ciro Denetimi şifre sıfırlama")}`} className="text-white underline decoration-white/30 underline-offset-[3px]">
                 {t("BPM destek")}

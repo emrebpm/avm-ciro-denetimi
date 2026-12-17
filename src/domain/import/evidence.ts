@@ -124,7 +124,7 @@ export function parseEvidenceWorkbook(input: Partial<Record<EvidenceSheetId, Cel
     const dup = (key: string, row: number, label: string) => {
       const prev = seen.get(key);
       if (prev) {
-        out.issues.push({ sheet: spec.name, row, message: `${label} dosyada ${prev}. satırda da var` });
+        out.issues.push({ sheet: spec.name, row, message: `${label} dosyada ${prev}. satırda da var`, kind: "tekrar" });
         return true;
       }
       seen.set(key, row);

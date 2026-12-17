@@ -33,6 +33,8 @@ const PAGES: [string, Permission | Permission[]][] = [
   ["/raporlar", "rapor.gor"],
   ["/raporlar?g=ceyrek&kirilim=magaza", "rapor.gor"],
   ["/raporlar?g=yil&kirilim=kat", "rapor.gor"],
+  // 48 saatte ön tarama raporu: analiz bellekte çalışır (yalnız sözleşme ve beyan).
+  ["/on-tarama", "rapor.gor"],
   ["/ciro-kirasi", "kira.gor"],
   ["/ciro-kirasi?tur=yil_sonu", "kira.gor"],
   ["/sozlesmeler", "sozlesme.gor"],
@@ -141,6 +143,9 @@ async function api(): Promise<Result[]> {
     ["bitmemiş dönem", post("/api/v1/beyan/donem", { birimKodu: "B-01", donem: "2099-01", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 422],
     ["büyük gövde", post("/api/v1/beyan/donem", JSON.stringify({ x: "a".repeat(100_000) })), 413],
     ["başka kiracının birimi", post("/api/v1/beyan/donem", { birimKodu: "L-112", donem: "2026-11", brut: 1, net: 1, kdv: 0, fisAdedi: 1 }), 404],
+    ["davet bağlantısı: oturumsuz açılır, geçersiz bağlantı sayfası", fetch(BASE + "/davet/gecersiz-baglanti-0123456789abcdefghijklmn", { redirect: "manual" }), 200],
+    ["şifremi unuttum: oturumsuz açılır", fetch(BASE + "/sifremi-unuttum", { redirect: "manual" }), 200],
+    ["şifre belirleme: oturumsuz girişe yönlenir", fetch(BASE + "/sifre-belirle", { redirect: "manual" }), 307],
     ["bekleyen işler: oturumsuz girişe yönlenir", fetch(BASE + "/api/bekleyen-isler", { redirect: "manual" }), 307],
     ["Z/POS toplu aktarım: oturumsuz girişe yönlenir", fetch(BASE + "/api/veri-aktarimi/kanit", { method: "POST", redirect: "manual" }), 307],
     ["banka ekstresi toplu yükleme: oturumsuz girişe yönlenir", fetch(BASE + "/api/veri-aktarimi/banka", { method: "POST", redirect: "manual" }), 307],

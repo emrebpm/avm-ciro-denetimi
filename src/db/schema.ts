@@ -762,6 +762,22 @@ export const users = pgTable("users", {
   phone: text("phone"),
   reminderChannel: text("reminder_channel").notNull().default("yok"), // yok | whatsapp | sms
   reminderConsentAt: ts("reminder_consent_at"),
+  // Yönetici geçici şifre verdiyse kullanıcı ilk girişte kendi şifresini belirler (göç 0024).
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
+});
+
+/** Davet ve şifre sıfırlama bağlantıları (göç 0024): yalnız özet saklanır, tek kullanımlık ve süreli. */
+export const userTokens = pgTable("user_tokens", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").notNull().references(() => organizations.id),
+  userId: integer("user_id").notNull().references(() => users.id),
+  kind: text("kind").notNull(), // davet | sifirlama
+  tokenHash: text("token_hash").notNull().unique(),
+  createdBy: integer("created_by").references(() => users.id),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  usedAt: ts("used_at"),
+  revokedAt: ts("revoked_at"),
 });
 
 export const sessions = pgTable("sessions", {

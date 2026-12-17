@@ -6,7 +6,7 @@ import { AlertOctagon, CheckCircle2, FileSpreadsheet, Loader2, Upload } from "lu
 import { buttonClass } from "@/components/ui/button";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
 import { useT } from "@/lib/i18n/client";
-import type { ImportIssue } from "@/domain/import/sheets";
+import { IssueList } from "./issue-list";
 import type { EvidenceReport } from "@/server/services/evidence-import";
 
 const fmt = (n: number) => n.toLocaleString("tr-TR");
@@ -40,33 +40,6 @@ export function useTwoStepUpload<R>(endpoint: string) {
     }
   }
   return { report, setReport, error, setError, busy, send };
-}
-
-export function IssueList({ issues, done }: { issues: ImportIssue[]; done: boolean }) {
-  const t = useT();
-  const errors = issues.filter((i) => !i.warning);
-  const warnings = issues.filter((i) => i.warning);
-  if (!issues.length) return null;
-  return (
-    <div className="rounded-[var(--radius-control)] border border-line">
-      <p className="border-b border-line bg-surface-2 px-3 py-1.5 text-[12.5px] font-semibold">
-        {errors.length ? t("{n} hata", { n: fmt(errors.length) }) : ""}
-        {errors.length && warnings.length ? " · " : ""}
-        {warnings.length ? t("{n} uyarı", { n: fmt(warnings.length) }) : ""}
-        {errors.length && !done ? <span className="font-normal text-ink-3"> · {t("hatalı satırlar aktarılmaz")}</span> : null}
-      </p>
-      <ul className="max-h-60 divide-y divide-line overflow-y-auto text-[12.5px]">
-        {[...errors, ...warnings].slice(0, 300).map((i, k) => (
-          <li key={k} className="flex gap-3 px-3 py-1.5">
-            <span className="w-36 shrink-0 text-ink-3">
-              {t(i.sheet)} · {t("satır")} {i.row}
-            </span>
-            <span className={i.warning ? "text-warn" : "text-ink"}>{i.message}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 /** Z raporu ve POS gün sonu toplu aktarımı (.xlsx ya da .csv): seçince kontrol, onayla kaydet. */

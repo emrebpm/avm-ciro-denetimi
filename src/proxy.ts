@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/giris", "/kurulum", "/aydinlatma", "/sunum", "/satis", "/api/v1", "/api/zamanli", "/favicon.ico", "/_next", "/saha-sw.js", "/saha.webmanifest"];
+const PUBLIC_PATHS = ["/giris", "/davet", "/sifremi-unuttum", "/kurulum", "/aydinlatma", "/sunum", "/satis", "/api/v1", "/api/zamanli", "/favicon.ico", "/_next", "/saha-sw.js", "/saha.webmanifest"];
 
 /**
  * İyimser kontrol: oturum çerezi yoksa giriş ekranına yönlendirir.

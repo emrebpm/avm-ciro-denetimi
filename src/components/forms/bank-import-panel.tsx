@@ -6,6 +6,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Table, TableWrap, TD, TH, THead, TR } from "@/components/ui/table";
+import { formatTL } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import type { BankImportReport } from "@/server/services/bank-import";
 import { useTwoStepUpload } from "./evidence-import-panel";
@@ -132,7 +133,7 @@ export function BankImportPanel({ units }: { units: BankUnitOption[] }) {
                         </TD>
                         <TD numeric>
                           {f.duplicate ? "—" : fmt(f.lines ?? 0)}
-                          {!f.duplicate && f.net != null ? <span className="block text-[11.5px] text-ink-3">{t("Net {tutar} TL", { tutar: f.net.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</span> : null}
+                          {!f.duplicate && f.net != null ? <span className="block text-[11.5px] text-ink-3">{t("Net {tutar}", { tutar: formatTL(f.net, 2) })}</span> : null}
                           {!f.duplicate && f.skipped ? (
                             <span className="block text-[11.5px] text-serious" title={(f.errors ?? []).join("\n")}>
                               {t("{n} satır okunamadı", { n: f.skipped })}

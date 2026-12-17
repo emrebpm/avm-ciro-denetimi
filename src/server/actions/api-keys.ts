@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { apiKeys } from "@/db/schema";
 import { withScope } from "@/db/scoped";
+import { isDemoMode } from "@/lib/demo";
 import { getCurrentUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/rbac";
 import { audit } from "@/server/audit";
@@ -47,6 +48,8 @@ export async function createApiKey(_p: KeyState, formData: FormData): Promise<Ke
 export async function revokeApiKey(formData: FormData) {
   const user = await getCurrentUser();
   if (!user || !(can(user.role, "api_anahtari.yonet") || can(user.role, "entegrasyon.yonet"))) throw new Error("Yetkiniz yok");
+  // Demodaki örnek ERP anahtarı bütün ziyaretçilerde ortak: iptal edilirse API örneği herkes için durur.
+  if (isDemoMode()) return;
   const id = toId(formData.get("id")) ?? 0;
   await withScope(user.scope, async (tx) => {
     const cond = can(user.role, "entegrasyon.yonet") ? and(eq(apiKeys.id, id), eq(apiKeys.orgId, user.orgId)) : and(eq(apiKeys.id, id), eq(apiKeys.tenantId, user.tenantId ?? -1));

@@ -12,6 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { CreateUserForm, UserUnitsForm } from "@/components/forms/create-user-form";
 import { ResetPasswordButton } from "@/components/forms/reset-password-button";
+import { isDemoMode } from "@/lib/demo";
+import { DemoLockNote } from "@/components/ui/demo-lock-note";
+import { idleMinutes } from "@/lib/auth/session";
+import { Tx } from "@/components/ui/tx";
 
 export const metadata = { title: "Kullanıcılar" };
 
@@ -20,6 +24,8 @@ export default async function UsersPage() {
   const { list, tenants, units } = await getUsers(user);
   const malls = await getUserMalls(user);
   const mallName = new Map(malls.map((m) => [m.id, m.name]));
+  // Demoda hesaplar bütün ziyaretçilerde ortak: kullanıcı açma, kapatma, şifre ve mağaza ataması kapalı.
+  const locked = isDemoMode();
   return (
     <>
       <PageHeader title="Kullanıcılar" />
@@ -51,11 +57,11 @@ export default async function UsersPage() {
                     </TD>
                     <TD className="min-w-[200px] text-[12.5px] text-ink-2">
                       {u.tenant ?? (u.mall_ids?.length ? u.mall_ids.map((i) => mallName.get(i) ?? i).join(", ") : "Tüm AVM'ler")}
-                      {u.role === "kiraci_magaza" && u.tenant_id ? <UserUnitsForm id={u.id} units={units.filter((x) => x.tenant_id === u.tenant_id)} selected={u.unit_ids ?? []} /> : null}
+                      {!locked && u.role === "kiraci_magaza" && u.tenant_id ? <UserUnitsForm id={u.id} units={units.filter((x) => x.tenant_id === u.tenant_id)} selected={u.unit_ids ?? []} /> : null}
                     </TD>
                     <TD className="whitespace-nowrap text-ink-2">{formatDateTime(u.last_login_at)}</TD>
                     <TD className="whitespace-nowrap text-right">
-                      {u.id !== user.id ? (
+                      {locked ? null : u.id !== user.id ? (
                         <div className="flex items-center justify-end gap-1">
                           {u.is_active ? <ResetPasswordButton id={u.id} /> : null}
                           <form action={setUserActive}>
@@ -79,11 +85,13 @@ export default async function UsersPage() {
           <Card>
             <CardHeader title="Yeni kullanıcı" />
             <CardBody>
-              <CreateUserForm tenants={tenants} units={units} malls={malls.map((m) => ({ id: m.id, name: m.name }))} />
+              {locked ? <DemoLockNote /> : <CreateUserForm tenants={tenants} units={units} malls={malls.map((m) => ({ id: m.id, name: m.name }))} />}
             </CardBody>
           </Card>
           <Callout title="Güvenlik">
-            Ayrıcalıklı rollerde 15 dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz. İki adımlı doğrulama (TOTP) yol haritasında.
+            <Tx vars={{ dk: idleMinutes("denetci") }}>
+              {"Ayrıcalıklı rollerde {dk} dakika hareketsizlikte oturum kapanır; 5 hatalı denemede hesap 15 dakika kilitlenir. Şifresini unutan kullanıcıya listeden yeni geçici şifre üretebilirsiniz. İki adımlı doğrulama (TOTP) yol haritasında."}
+            </Tx>
           </Callout>
         </div>
       </div>

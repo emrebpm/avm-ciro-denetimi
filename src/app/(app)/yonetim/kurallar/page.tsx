@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Badge, CertaintyBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/form";
 import { Callout } from "@/components/ui/callout";
+import { isDemoMode } from "@/lib/demo";
+import { DemoLockNote } from "@/components/ui/demo-lock-note";
 import { ActionForm } from "@/components/forms/action-form";
 import { isRatioParam, paramInputValue, paramLabel } from "@/domain/rules/params";
 
@@ -25,6 +27,7 @@ export default async function RulesPage() {
         title="Kurallar ve eşikler"
         meta={run ? <span className="text-[12.5px] text-ink-3">Bulgu sayıları son analizden (#{run.id}, {formatDateTime(run.finishedAt)})</span> : null}
       />
+      {isDemoMode() ? <DemoLockNote className="mb-4" /> : null}
       {canRun ? (
         <Card className="mb-4 px-5 py-4">
           <ActionForm action={runAnalysisNow} submitLabel="Analizi şimdi çalıştır" resetOnSuccess={false}>

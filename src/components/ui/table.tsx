@@ -30,7 +30,7 @@ export function TableWrap({
       </SortableRegion>
     );
   return (
-    <div role="region" aria-label={label} tabIndex={0} className={cn("scroll-shadow overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500", className)}>
+    <div role="region" aria-label={label} tabIndex={0} className={cn("scroll-shadow relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500", className)}>
       {children}
     </div>
   );

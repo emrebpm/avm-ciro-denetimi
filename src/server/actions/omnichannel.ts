@@ -129,14 +129,14 @@ export async function openChannelCase(formData: FormData) {
       })
       .returning({ id: cases.id });
     const body = months
-      .map((m) => `${formatMonth(m.month)}: ${m.rec.lines.filter((l) => l.status === "eksik").map((l) => `${CHANNEL_INFO[l.channel].short} ${Math.round(l.net).toLocaleString("tr-TR")} TL`).join(", ")}`)
+      .map((m) => `${formatMonth(m.month)}: ${m.rec.lines.filter((l) => l.status === "eksik").map((l) => `${CHANNEL_INFO[l.channel].short} ${Math.round(l.net).toLocaleString("tr-TR")}\u00a0₺`).join(", ")}`)
       .join("\n");
     await tx.insert(caseEvents).values({
       caseId: c.id,
       mallId: lease.mallId,
       tenantId: lease.tenantId,
       kind: "olusturuldu",
-      body: `Omnikanal ayrıştırmasından açıldı. Sözleşmeye göre ciroya dahil olup beyan dışında kalan tutar ${Math.round(under).toLocaleString("tr-TR")} TL, tahmini ek kira ${Math.round(rent).toLocaleString("tr-TR")} TL.\n${body}`,
+      body: `Omnikanal ayrıştırmasından açıldı. Sözleşmeye göre ciroya dahil olup beyan dışında kalan tutar ${Math.round(under).toLocaleString("tr-TR")}\u00a0₺, tahmini ek kira ${Math.round(rent).toLocaleString("tr-TR")}\u00a0₺.\n${body}`,
       data: { kaynak: "omnikanal", months: months.map((m) => ({ month: m.month, under: m.rec.underDeclared, rent: m.rentEffect })) },
       createdBy: user.id,
     });

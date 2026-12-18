@@ -502,7 +502,7 @@ export function operationalResults(measures: OperationalMeasure[], base: Omit<Ba
     const minZ = parts.length ? Math.min(...parts.map((p) => p.z)) : 0;
     const status: TestStatus = !parts.length ? "yetersiz_veri" : minZ < -3.5 ? "supheli" : minZ < -2.5 ? "izle" : "normal";
     const fmt = (p: (typeof parts)[number]) =>
-      `${LABEL[p.key]} ${p.key === "kwh" ? num(p.value, 0) : Math.round(p.value).toLocaleString("tr-TR")} TL${p.peer != null ? ` (kategori ${p.key === "kwh" ? num(p.peer, 0) : Math.round(p.peer).toLocaleString("tr-TR")} TL)` : ""}`;
+      `${LABEL[p.key]} ${p.key === "kwh" ? num(p.value, 0) : Math.round(p.value).toLocaleString("tr-TR")}\u00a0₺${p.peer != null ? ` (kategori ${p.key === "kwh" ? num(p.peer, 0) : Math.round(p.peer).toLocaleString("tr-TR")}\u00a0₺)` : ""}`;
     return {
       unitId: m.unitId,
       code: "operasyonel" as const,
@@ -609,7 +609,7 @@ export function historyResult(f: HistoryFacts, base: Omit<Base, "unitId">): Test
   const score = 1 - w.reduce((p, x) => p * (1 - x), 1);
   const status: TestStatus = score >= 0.6 ? "supheli" : score >= 0.3 ? "izle" : "normal";
   const parts = [
-    f.verifiedCases ? `${f.verifiedCases} doğrulanan vaka (${Math.round(f.additionalRent).toLocaleString("tr-TR")} TL ek kira)` : null,
+    f.verifiedCases ? `${f.verifiedCases} doğrulanan vaka (${Math.round(f.additionalRent).toLocaleString("tr-TR")}\u00a0₺ ek kira)` : null,
     f.certainMonths ? `${f.certainMonths} ay kesin bulgu` : null,
     f.strongMonths ? `${f.strongMonths} ay güçlü sinyal` : null,
     f.lateDeclarations ? `${f.lateDeclarations} geç beyan` : null,
@@ -672,7 +672,7 @@ export function regressionResult(
     message: !rows.length
       ? "Regresyon tahmini için yeterli geçmiş yok."
       : below.length
-        ? `${rows.length} ayın ${below.length}'inde beyan %95 güven aralığının altında (en uzun ${maxRun} ay üst üste${status === "normal" ? "; tek ay rastlantı olabilir" : `, rastlantı olasılığı ${num(pBelow, 3)}`}). Alt sınıra göre en az ${Math.round(gapLower).toLocaleString("tr-TR")} TL, beklenene göre ${Math.round(gapExpected).toLocaleString("tr-TR")} TL eksik.`
+        ? `${rows.length} ayın ${below.length}'inde beyan %95 güven aralığının altında (en uzun ${maxRun} ay üst üste${status === "normal" ? "; tek ay rastlantı olabilir" : `, rastlantı olasılığı ${num(pBelow, 3)}`}). Alt sınıra göre en az ${Math.round(gapLower).toLocaleString("tr-TR")}\u00a0₺, beklenene göre ${Math.round(gapExpected).toLocaleString("tr-TR")}\u00a0₺ eksik.`
         : `${rows.length} ayın tamamında beyan %95 güven aralığı içinde veya üstünde (beyan/beklenen ortalaması ${num(ratio ?? 0)}).`,
   };
 }

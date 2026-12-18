@@ -21,6 +21,10 @@ const MODULE_OF: Record<string, { source: ControlSignal["source"]; href: (unitId
  * Aynı mağazada bulgunun ayını (±2 ay) kapsayan bir vaka varsa sinyal vakaya bağlanır; açık vakada öneri vakanın
  * sürdürülmesidir. Karar yalnız vakanın kendi ayları (month–month_to) için sayılır: Temmuz kararı Haziran ve
  * Ağustos bulgularını açık riskten düşürmez.
+ *
+ * Kira etkisi aynı ayın risk skorundan gelir: analiz o mağaza-ay için ciro farkını ve sözleşmeye göre kira kaybını
+ * hesaplamıştır; bulgunun farkı bu oranla kiraya çevrilir ve ayın tahminini aşmaz. Böylece karne, AI özeti ve
+ * genel bakıştaki kira hunisi aynı hesaptan beslenir (omnikanal sağlayıcısı kendi kira hesabını verir).
  */
 export const findingsProvider: SignalProvider = async (
   tx,
@@ -38,6 +42,8 @@ export const findingsProvider: SignalProvider = async (
     certainty: ControlSignal["certainty"];
     severity: number;
     gap_amount: number | null;
+    rent_rate: number | null;
+    capped_gap: number | null;
     message: string;
     case_id: number | null;
     case_status: string | null;
@@ -46,6 +52,8 @@ export const findingsProvider: SignalProvider = async (
   }>(
     tx,
     sql`select f.mall_id, f.tenant_id, f.unit_id, f.lease_id, f.month::text, f.rule_code, f.certainty::text, f.severity, f.gap_amount::float8, f.message,
+               case when rs.est_turnover_gap > 0 then (rs.est_rent_loss / rs.est_turnover_gap)::float8 end as rent_rate,
+               case when f.gap_amount > 0 then least(f.gap_amount, rs.est_turnover_gap)::float8 end as capped_gap,
                c.id as case_id, c.status::text as case_status, c.decision::text as decision, c.covers
         from findings f
         left join lateral (
@@ -53,6 +61,7 @@ export const findingsProvider: SignalProvider = async (
           where c.unit_id = f.unit_id and f.month between (c.month - interval '2 months')::date and (coalesce(c.month_to, c.month) + interval '2 months')::date
           order by (f.month between c.month and coalesce(c.month_to, c.month)) desc, abs(c.month - f.month), c.id desc limit 1
         ) c on true
+        left join risk_scores rs on rs.run_id = f.run_id and rs.unit_id = f.unit_id and rs.month = f.month
         where f.run_id = ${run.id} and not f.suppressed and ${mallIn("f.mall_id", mallIds)} and f.month between ${from} and ${to}
           and f.rule_code <> 'R50'`, // R50 omnikanal sağlayıcısından (OMN-1) güncel veriyle gelir; karnede iki kez sayılmaz
   );
@@ -75,7 +84,7 @@ export const findingsProvider: SignalProvider = async (
       // Karara bağlanmış bulgu artık açık risk değildir; doğrulanan fark tahakkuk ve tahsilat takibine geçer.
       severity: closed ? f.severity * 0.25 : f.severity,
       turnoverEffect: closed ? null : f.gap_amount,
-      rentEffect: null,
+      rentEffect: !closed && f.rent_rate != null && f.capped_gap != null && f.capped_gap > 0 ? Math.round(f.capped_gap * f.rent_rate) : null,
       message: f.case_id
         ? `${f.message} (Vaka #${f.case_id}${closed ? `: ${verified ? "fark doğrulandı" : "fark doğrulanmadı"}` : " sürüyor"})`
         : f.message,

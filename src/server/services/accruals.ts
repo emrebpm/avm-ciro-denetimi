@@ -178,7 +178,7 @@ async function writeDifference(
   );
   const delta = round2(values.additionalRent - billed);
   const draft = adjustments.find((c) => c.status === "taslak");
-  const note = `${original.kind === "yil_sonu" ? "Yıl sonu" : "Aylık"} tahakkuk #${original.id} onaylıydı; yeniden hesaplanan ek kira ${values.additionalRent.toLocaleString("tr-TR")} TL, faturalanan ${billed.toLocaleString("tr-TR")} TL.`;
+  const note = `${original.kind === "yil_sonu" ? "Yıl sonu" : "Aylık"} tahakkuk #${original.id} onaylıydı; yeniden hesaplanan ek kira ${values.additionalRent.toLocaleString("tr-TR")}\u00a0₺, faturalanan ${billed.toLocaleString("tr-TR")}\u00a0₺.`;
   if (Math.abs(delta) < 0.01) {
     if (draft) await tx.execute(sql`update accruals set status = 'iptal', cancelled_at = now(), note = ${"Fark kalmadı; " + note} where id = ${draft.id}`);
     return { action: "degismedi", id: original.id };
@@ -449,7 +449,7 @@ export async function writeAuditDifference(
                               additional_rent, status, case_id, origin, ref_accrual_id, note, audit_calculation_version)
         values (${lease.mallId}, ${lease.tenantId}, ${lease.leaseId}, ${lease.unitId}, 'denetim_farki', ${month}, ${monthEnd(month)}, ${round2(turnoverGap)}, 0,
                 ${value}, ${value}, ${value}, 'taslak', ${opts.caseId}, ${opts.origin}, ${existing[0]?.id ?? null},
-                ${existing.length ? `Aynı ay için #${existing.map((a) => a.id).join(", #")} kaydı ${covered.toLocaleString("tr-TR")} TL karşılıyor; yalnız aradaki fark eklendi.` : (opts.note ?? null)}, ${AUDIT_CALCULATION_VERSION})
+                ${existing.length ? `Aynı ay için #${existing.map((a) => a.id).join(", #")} kaydı ${covered.toLocaleString("tr-TR")}\u00a0₺ karşılıyor; yalnız aradaki fark eklendi.` : (opts.note ?? null)}, ${AUDIT_CALCULATION_VERSION})
         returning id`,
   );
   return { month, amount: value, turnoverGap, action: existing.length ? "ek_fark" : "olusturuldu", id: r.id, coveredBy: existing.map((a) => a.id) };

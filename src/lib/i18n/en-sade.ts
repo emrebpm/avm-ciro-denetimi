@@ -31,4 +31,5 @@ export const EN_SIMPLE: Record<string, string> = {
   "Dönem özeti": "Period summary",
   "Faturalanacak fark (işaretli)": "Gap to invoice (signed)",
   "Onaylı · partide · ERP'de": "Approved · in batch · in ERP",
+  "ERP'ye aktarılan": "Exported to ERP",
 };

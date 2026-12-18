@@ -150,7 +150,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
                     {access.manage ? <TH>Öncelik</TH> : null}
                     <TH>Durum</TH>
                     {access.manage ? <TH>Sorumlu</TH> : null}
-                    {access.manage ? <TH>İlk yanıt hedefi</TH> : null}
+                    {access.manage ? <TH className="leading-tight whitespace-normal">İlk yanıt hedefi</TH> : null}
                     <TH>Son hareket</TH>
                   </tr>
                 </THead>

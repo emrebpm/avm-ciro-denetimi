@@ -123,7 +123,11 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
             hint: kind === "aylik" ? [`${overMin} sözleşmede eşik aşıldı`, carried > 0 ? `Yıl sonuna devreden ${formatTLCompact(carried)}` : null] : "Yıl sonunda önceki faturalar düşülmüştür",
           },
           { label: "Onay bekleyen", value: String(totals.draft), tone: totals.draft > 0 ? "warn" : undefined, hint: totals.missing ? `${totals.missing} sözleşmede beyan bekleniyor` : "Beyanı gelen taslaklar" },
-          { label: "Onaylı · partide · ERP'de", value: `${totals.approved} · ${totals.inBatch} · ${totals.exported}`, hint: totals.approved ? `${formatTL(totals.approvedSum + totals.approvedPenalty)} partiye alınmayı bekliyor` : "Tahsilat bilgisi ERP'den gelir" },
+          {
+            label: "ERP'ye aktarılan",
+            value: String(totals.exported),
+            hint: [`onaylı ${totals.approved} · partide ${totals.inBatch}`, totals.approved ? `${formatTL(totals.approvedSum + totals.approvedPenalty)} partiye alınmayı bekliyor` : "Tahsilat bilgisi ERP'den gelir"],
+          },
           ...(kind === "aylik"
             ? [{ label: "Geç beyan cezası", value: formatTLCompact(penaltySum), hint: penalized.length ? `${penalized.length} sözleşmede · sözleşmedeki ceza maddesine göre` : "Bu dönemde geç beyan yok" }]
             : []),
@@ -201,8 +205,8 @@ export default async function RentPage({ searchParams }: { searchParams: SearchP
                   <TH numeric>Ciro kirası</TH>
                   <TH numeric>Ödenecek</TH>
                   {kind === "yil_sonu" ? <TH numeric>Faturalanan</TH> : null}
-                  <TH numeric>{kind === "aylik" ? "Asgari üstü" : "Faturalanacak"}</TH>
-                  {kind === "aylik" ? <TH numeric>Geç beyan cezası</TH> : null}
+                  <TH numeric className="leading-tight whitespace-normal">{kind === "aylik" ? "Asgari üstü" : "Faturalanacak"}</TH>
+                  {kind === "aylik" ? <TH numeric className="leading-tight whitespace-normal">Geç beyan cezası</TH> : null}
                   <TH>Durum</TH>
                   {canApprove ? <TH className="text-right">İşlem</TH> : null}
                 </tr>

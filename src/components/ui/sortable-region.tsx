@@ -165,7 +165,7 @@ export function SortableRegion({
       tabIndex={0}
       data-sticky={sticky ? "" : undefined}
       className={cn(
-        "scroll-shadow overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500",
+        "scroll-shadow relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-500",
         sticky && "max-h-[calc(100vh-190px)] min-h-[260px] overflow-y-auto",
         !pageSize && className,
       )}

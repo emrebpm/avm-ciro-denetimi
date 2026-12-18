@@ -196,7 +196,7 @@ const CERTAINTY_TEXT = { kesin: "belgeye dayalı kesin bulgu", guclu: "güçlü 
 /** Bir kontrol işaretinin sade dille açıklaması: ne bulundu, ne kadar kesin, ne tutar. */
 export function explainSignal(s: SignalLite): string {
   const g = guideFor(s);
-  const effect = s.rentEffect > 0 ? ` Tahmini kira etkisi ${tl(s.rentEffect)}.` : s.turnoverEffect > 0 ? ` Tahmini eksik beyan ${tl(s.turnoverEffect)}.` : "";
+  const effect = s.rentEffect > 0 ? ` Bu işaretin tahmini kira etkisi ${tl(s.rentEffect)}.` : s.turnoverEffect > 0 ? ` Bu işaretin tahmini eksik beyanı ${tl(s.turnoverEffect)}.` : "";
   const months = s.months > 1 ? ` ${s.months} ayda tekrarladı.` : "";
   return `${g.why} Bu ${CERTAINTY_TEXT[s.certainty]} (${s.code}).${months}${effect}`;
 }

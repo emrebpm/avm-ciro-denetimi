@@ -115,7 +115,7 @@ export default async function PortalHome() {
                       </p>
                       <p className="text-[12px] text-ink-3">
                         {u.mall} · {formatMonth(s.lastMonth)} <span className="num font-medium text-ink-2">{u.last ? formatTL(u.last.net) : "—"}</span>
-                        {yoy != null ? <span className={yoy < 0 ? "text-critical" : undefined}> ({formatPercent(yoy, 1, true)})</span> : null}
+                        {yoy != null ? <span className={yoy < 0 ? "text-critical whitespace-nowrap" : "whitespace-nowrap"}> ({formatPercent(yoy, 1, true)})</span> : null}
                       </p>
                     </div>
                     {st === "zamaninda" ? (

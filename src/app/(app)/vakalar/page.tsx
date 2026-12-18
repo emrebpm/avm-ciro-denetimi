@@ -108,7 +108,7 @@ export default async function CasesPage({ searchParams }: { searchParams: Search
                   <TH>Durum</TH>
                   <TH>Kaynak</TH>
                   <TH numeric>Risk</TH>
-                  <TH numeric>Tahmini kayıp</TH>
+                  <TH numeric className="leading-tight whitespace-normal">Tahmini kayıp</TH>
                   <TH>Sonuç</TH>
                   <TH>Açılış</TH>
                   <TH numeric>Süre</TH>

@@ -97,13 +97,16 @@ export function MonthBars({
     if (typeof value !== "number" || h <= 0) return <g key={`c-${index}`} />;
     const isFocus = index === focus;
     const opacity = isFocus ? 1 : index === hover ? 0.55 : 0.28;
+    // Etiket, çubuktan yüksekse geçen yıl çizgisinin de üstüne yazılır (çizgi rakamın üstünden geçmesin).
+    const prev = data[index]?.previous;
+    const labelTop = typeof prev === "number" && prev > value ? y + h - (prev / value) * h : y;
     return (
       <g key={`c-${index}`}>
         <path d={roundedTop(x, y, width, h)} fill="var(--chart-1)" fillOpacity={opacity} />
         {isFocus ? (
           <text
             x={index === data.length - 1 ? x + width + 2 : index === 0 ? x - 2 : x + width / 2}
-            y={y - 8}
+            y={labelTop - 8}
             textAnchor={index === data.length - 1 ? "end" : index === 0 ? "start" : "middle"}
             fontSize={11.5}
             fontWeight={700}

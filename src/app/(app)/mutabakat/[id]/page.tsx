@@ -161,7 +161,7 @@ export default async function ReconPage({ params, searchParams }: { params: Prom
                             </span>
                           ))}
                         </TD>
-                        <TD className="min-w-[220px] text-[12px]">
+                        <TD className={`text-[12px] ${m.sources.length ? "min-w-[220px]" : ""}`}>
                           {m.sources.length ? (
                             m.sources.map((s) => (
                               <span key={s.kind} className="block">

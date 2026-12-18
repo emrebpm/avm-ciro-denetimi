@@ -63,14 +63,14 @@ export function evaluateMysteryVisit(
   const amount = v.purchaseAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   if (v.receiptGiven === "verilmedi" || v.receiptType === "yok") {
-    add("GM01", 1, `${amount} TL'lik ${PAYMENT_METHODS[v.paymentMethod].toLocaleLowerCase("tr-TR")} ödemesi için fiş veya fatura verilmedi.`, v.purchaseAmount);
+    add("GM01", 1, `${amount}\u00a0₺ tutarındaki ${PAYMENT_METHODS[v.paymentMethod].toLocaleLowerCase("tr-TR")} ödemesi için fiş veya fatura verilmedi.`, v.purchaseAmount);
   } else {
     if (v.receiptGiven === "istenince") add("GM02", 0.7, "Fiş kendiliğinden verilmedi, müşteri isteyince düzenlendi. Fiş istemeyen müşterilerin satışları kayda girmiyor olabilir.");
     if (v.receiptType === "bilgi_fisi" || v.receiptType === "el_yazisi")
       add("GM03", 1, `Ödeme karşılığında ${RECEIPT_TYPES[v.receiptType].toLocaleLowerCase("tr-TR")} verildi; satış ÖKC'ye girmedi.`, v.purchaseAmount);
     if (v.receiptAmount != null && v.receiptAmount < v.purchaseAmount - 0.5) {
       const gap = v.purchaseAmount - v.receiptAmount;
-      add("GM04", 1, `Ödenen ${amount} TL, fişte ${v.receiptAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL yazıyor (fark ${gap.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL).`, gap);
+      add("GM04", 1, `Ödenen ${amount}\u00a0₺, fişte ${v.receiptAmount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}\u00a0₺ yazıyor (fark ${gap.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}\u00a0₺).`, gap);
     }
     if (v.receiptTitleMatches === false)
       add("GM05", 1, `Belge "${v.receiptTitle || "başka bir unvan"}" adına düzenlendi; kiracı ${withPeriod(ctx.tenantName)} Ciro başka şirkete (online şirketi, depo, başka şube) kaydırılıyor olabilir.`, v.purchaseAmount);

@@ -150,7 +150,7 @@ export function recalculate(args: {
     const findings: RecalcFinding[] = [];
     const declaredNet = d?.net ?? null;
     const flag = (code: string, message: string, gap: number) => findings.push({ code, month, certainty: RECON_RULES[code].certainty, title: RECON_RULES[code].title, message, gap: round2(gap) });
-    const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+    const tl = (v: number) => `${Math.round(v).toLocaleString("tr-TR")}\u00a0₺`;
 
     // Eklemeler (ÖKC dışı satış ve banka farkları)
     const documentSources = new Map<DocKind, RecalcMonth["additions"]>();

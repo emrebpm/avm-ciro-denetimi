@@ -82,7 +82,7 @@ export function moneyText(n: number): string {
   const [i, d] = round2(n).toFixed(2).split(".");
   return `${i.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${d}`;
 }
-const tl = (n: number) => `${moneyText(n)} TL`;
+const tl = (n: number) => `${moneyText(n)}\u00a0₺`;
 
 /** Seri numarasını karşılaştırma için sadeleştirir: harf ve rakam, büyük harf. */
 export const serialKey = (s: string) => s.toLocaleUpperCase("tr-TR").replace(/[^A-Z0-9]/g, "");

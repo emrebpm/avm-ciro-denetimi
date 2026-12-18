@@ -886,7 +886,7 @@ async function main() {
       { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R01, kesin bulgu; Temmuz, Ağustos ve Eylül 2026).", at: "2026-10-03T09:20:00+03:00" },
       { kind: "belge_talebi", body: "Temmuz–Eylül 2026 banka POS gün sonu raporları ve aynı döneme ait satış dökümü istendi.", at: "2026-10-03T09:35:00+03:00", data: { items: ["pos_ekstresi", "z_raporlari"], dueDate: "2026-10-17" } },
       { kind: "kiraci_yaniti", body: "Kiracı banka POS ekstrelerini ve ikinci kasaya ait satış dökümünü yükledi.", at: "2026-10-14T15:10:00+03:00", by: null },
-      { kind: "karar", body: `Bulgu doğrulandı. Ek ciro ${teknoAddTurnover.toLocaleString("tr-TR")} TL (KDV hariç), ek ciro kirası ${teknoAddRent.toLocaleString("tr-TR")} TL.\nDayanak: ${teknoBasis}`, at: "2026-11-18T16:45:00+03:00", data: { decision: "dogrulandi", additionalTurnover: teknoAddTurnover, additionalRent: teknoAddRent, basis: teknoBasis } },
+      { kind: "karar", body: `Bulgu doğrulandı. Ek ciro ${teknoAddTurnover.toLocaleString("tr-TR")}\u00a0₺ (KDV hariç), ek ciro kirası ${teknoAddRent.toLocaleString("tr-TR")}\u00a0₺.\nDayanak: ${teknoBasis}`, at: "2026-11-18T16:45:00+03:00", data: { decision: "dogrulandi", additionalTurnover: teknoAddTurnover, additionalRent: teknoAddRent, basis: teknoBasis } },
     ],
   });
   await bulk(sqlc, "accruals", [
@@ -921,8 +921,8 @@ async function main() {
     events: [
       { kind: "olusturuldu", body: "Vaka risk puanından açıldı (R08, 9 ay üst üste).", at: "2026-12-02T09:00:00+03:00" },
       { kind: "not", body: "Mart 2026'dan beri nakit payı %14'ten %7'ye düşmüş; kart tahsilatı banka POS ile uyumlu. Yerinde denetim planlandı.", at: "2026-12-02T09:30:00+03:00" },
-      { kind: "yerinde_denetim", body: "Test alışverişi: 10.12.2026 14:32, 1.850,00 TL, nakit ödeme. Fiş kesilmedi.", at: "2026-12-10T15:05:00+03:00", data: { tur: "test_alisverisi", tarihSaat: "2026-12-10T14:32", tutar: 1850, odeme: "nakit", fisNo: null, fisKesildi: false } },
-      { kind: "yerinde_denetim", body: "X raporu alındı: 10.12.2026 15:00 itibarıyla 58.420,00 TL; mağazanın son 3 aylık beyan ortalamasına göre aynı saatte beklenen kasa ~71.000 TL.", at: "2026-12-10T15:20:00+03:00", data: { tur: "x_raporu", tutar: 58420 } },
+      { kind: "yerinde_denetim", body: "Test alışverişi: 10.12.2026 14:32, 1.850,00 ₺, nakit ödeme. Fiş kesilmedi.", at: "2026-12-10T15:05:00+03:00", data: { tur: "test_alisverisi", tarihSaat: "2026-12-10T14:32", tutar: 1850, odeme: "nakit", fisNo: null, fisKesildi: false } },
+      { kind: "yerinde_denetim", body: "X raporu alındı: 10.12.2026 15:00 itibarıyla 58.420,00 ₺; mağazanın son 3 aylık beyan ortalamasına göre aynı saatte beklenen kasa ~71.000 ₺.", at: "2026-12-10T15:20:00+03:00", data: { tur: "x_raporu", tutar: 58420 } },
     ],
   });
 
@@ -999,8 +999,12 @@ async function main() {
   }
 
   /* ---------------- Denetim izi ---------------- */
-  // Analiz çalıştırması tek kaynaktan: gece işi (sistem), bugün 06:00.
-  await sqlc`update analysis_runs set triggered_by = null, started_at = ${`${TODAY}T06:00:00+03:00`}, finished_at = ${`${TODAY}T06:00:42+03:00`} where id = ${result.runId}`;
+  // Analiz çalıştırması tek kaynaktan: gece işi (sistem), bugün 06:00. Demo 06:00'dan önce kurulduysa (gece 03.00
+  // sıfırlaması, yayın) ekranda gelecek saat görünmesin: kurulumdan birkaç dakika önce.
+  const sixAm = new Date(`${TODAY}T06:00:00+03:00`);
+  const runStart = new Date(Math.min(sixAm.getTime(), Date.now() - 5 * 60_000));
+  const runEnd = new Date(runStart.getTime() + 42_000).toISOString();
+  await sqlc`update analysis_runs set triggered_by = null, started_at = ${runStart.toISOString()}, finished_at = ${runEnd} where id = ${result.runId}`;
   const audit = (a: Row) => sqlc`insert into audit_log ${sqlc({ org_id: org.id, ip: "10.20.1.15", before: null, after: null, reason: null, entity_id: null, mall_id: null, ...a } as never)}`;
   const finans = { user_id: uid("finans@avm.example.com"), user_email: "finans@avm.example.com", role: "finans" };
   const denetciA = { user_id: denetci, user_email: "denetci@avm.example.com", role: "denetci" };
@@ -1026,7 +1030,7 @@ async function main() {
   }
   await audit({ at: "2026-12-01T10:15:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.yukle", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ dosya: "modakuzey_kasim_2026.xlsx", gecerli: 2, hata: 0 }) });
   await audit({ at: "2026-12-01T10:17:00+03:00", user_id: uid("merkez@modakuzey.example.com"), user_email: "merkez@modakuzey.example.com", role: "kiraci_merkez", action: "excel.onayla", entity: "ingest_batches", entity_id: String(modaBatch), mall_id: mallIds.LAL, after: J({ islenen: modaNov.length, reddedilen: 0 }) });
-  await audit({ at: `${TODAY}T06:00:42+03:00`, user_id: null, user_email: "sistem", role: "sistem", action: "analiz.calistir", entity: "analysis_runs", entity_id: String(result.runId), after: J(result.stats) });
+  await audit({ at: runEnd, user_id: null, user_email: "sistem", role: "sistem", action: "analiz.calistir", entity: "analysis_runs", entity_id: String(result.runId), after: J(result.stats) });
 
   /* ---------------- Ek modüller: kiracı karnesi, omnikanal, hukuki takip … ---------------- */
   await seedExtras(sqlc, TODAY);

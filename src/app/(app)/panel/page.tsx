@@ -284,7 +284,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                     <tbody>
                       {d.topRisks.map((r) => (
                         <TR key={r.unit_id}>
-                          <TD className="max-w-[260px]">
+                          <TD className="max-w-[230px] 2xl:max-w-[260px]">
                             <Link href={`/magazalar/${r.unit_id}`} className="font-semibold text-brand-600 hover:underline hover:underline-offset-[3px]">
                               {r.brand}
                             </Link>
@@ -297,7 +297,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
                               <RiskLevel probability={r.probability} scoreLabel={t("Risk puanı {n} / 100", { n: Math.round(r.probability) })} />
                             </div>
                           </TD>
-                          <TD className="max-w-[340px]">
+                          <TD className="max-w-[290px] 2xl:max-w-[340px]">
                             <RuleNames codes={splitCodes(r.rules)} />
                           </TD>
                           <TD numeric>
@@ -377,7 +377,7 @@ export default async function PanelPage({ searchParams }: { searchParams: Search
             <dl className="divide-y divide-line-soft border-b border-line-soft">
               {[
                 { label: "İncelenecek", value: String(d.kpi.flagged), sub: t("{n} mağazada kesin bulgu", { n: d.kpi.certain }), alarm: d.kpi.certain > 0, title: t("Risk puanı 30 ve üstü") },
-                { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `${formatMonth(d.month, true)} · ${t("tüm mağazalar {v}", { v: formatTLCompact(d.kpi.estRentLoss) })}`, title: `Model tahmini: yalnız ${formatMonth(d.month)} ayı, incelenecek ${d.kpi.flagged} mağaza. "Öncelikli işler"deki tutar ise vakası açılmamış kesin bulguların tüm aylardaki toplamıdır.` },
+                { label: "Kira etkisi", value: formatTLCompact(d.kpi.flaggedRentLoss), sub: `${t("incelenecek {n} mağaza", { n: d.kpi.flagged })} · ${t("tümü {v}", { v: formatTLCompact(d.kpi.estRentLoss) })}`, title: `Model tahmini: yalnız ${formatMonth(d.month)} ayı, incelenecek ${d.kpi.flagged} mağaza. "Öncelikli işler"deki tutar ise vakası açılmamış kesin bulguların tüm aylardaki toplamıdır.` },
                 { label: "Açık vaka", value: String(d.kpi.openCases), sub: t("talep, denetim, karar") },
               ].map((k) => (
                 <div key={k.label} title={"title" in k ? k.title : undefined} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5 xl:px-4">

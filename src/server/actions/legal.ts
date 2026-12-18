@@ -169,7 +169,7 @@ export async function legalStep(_p: ActionState, formData: FormData): Promise<Ac
       if (amount <= 0) return { error: "Tahsil edilen tutarı girin" };
       const [{ paid }] = await tx.select({ paid: sql<number>`coalesce(sum(${legalEvents.amount}), 0)::float8` }).from(legalEvents).where(sql`${legalEvents.fileId} = ${f.id} and ${legalEvents.kind} = 'tahsilat'`);
       const totals = claimTotals({ items: f.items, interestRate: f.interestRate, status: f.status as LegalStatus }, [{ amount: paid + amount, date: d.date }], d.date);
-      body = `Tahsilat: ${amount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} TL.${d.note ? ` ${d.note}` : ""}`;
+      body = `Tahsilat: ${amount.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}\u00a0₺.${d.note ? ` ${d.note}` : ""}`;
       if (totals.balance <= 0.005) {
         set.status = "odendi";
         set.closedAt = new Date();
